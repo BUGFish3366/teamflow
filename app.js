@@ -4,7 +4,7 @@
   var SESSION_KEY = 'teamflow_session';
   // 正式部署唯一配置位置：填入你的 Supabase Project URL 与 anon public key 后推送上线，
   // 所有访客打开网页即自动连接同一云端，账号与消息以邮箱验证为准。
-  var DEFAULT_CLOUD_CONFIG = { url: 'https://xnleimbisbruwxaq.supabase.co', key: 'sb_publishable_NVt4mzCuSwEBPGjG7rGgRQ_p1QtGPwt' };
+  var DEFAULT_CLOUD_CONFIG = { url: 'https://xnleiiimbispbruaxwqd.supabase.co', key: 'sb_publishable_NVt4mzCuSwEBPGjG7rGgRQ_p1QtGPwt' };
 
   var $ = function (id) {
     var el = document.getElementById(id);
