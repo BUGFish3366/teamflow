@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#3370ff" />
+  <meta name="description" content="TeamFlow 即时通讯" />
+  <title>TeamFlow</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="app-window" id="appWindow" role="dialog" aria-label="TeamFlow">
+      <div class="window-titlebar" id="titlebar">
+        <div class="titlebar-left">
+          <span class="titlebar-logo">T</span>
+          <span class="titlebar-title">TeamFlow</span>
+          <span class="status-dot online" id="titlebarStatus" title="在线"></span>
+          <span class="coin-pill" id="coinBalance" title="金币余额"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.8"/><path d="M8 4.8v6.4M6.2 6.3h3.6M6.2 9.5h3.6" stroke-linecap="round"/></svg><span id="coinBalanceValue">0</span></span>
+        </div>
+        <div class="window-controls">
+          <button type="button" class="win-btn" id="btnMiniMode" title="迷你小窗" aria-label="迷你小窗">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="4" width="8" height="8" rx="1.4"/><path d="M9 2.6h3.2a1 1 0 0 1 1 1V8" stroke-linecap="round"/></svg>
+          </button>
+          <button type="button" class="win-btn" id="btnMinimize" title="最小化" aria-label="最小化">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.5 8h9" stroke-linecap="round"/></svg>
+          </button>
+          <button type="button" class="win-btn" id="btnMaximize" title="最大化" aria-label="最大化">
+            <svg viewBox="0 0 16 16" width="14" height="14" id="maxIcon"><rect x="3.2" y="3.2" width="9.6" height="9.6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+          </button>
+          <button type="button" class="win-btn win-close" id="btnClose" title="关闭" aria-label="关闭">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="window-body">
+        <!-- 登录 / 注册 -->
+        <section class="login-view" id="loginView">
+          <div class="login-card">
+            <div class="login-brand">
+              <span class="login-logo">T</span>
+              <div>
+                <h1>TeamFlow</h1>
+                <p>消息、礼物与庆祝，都在这里</p>
+              </div>
+            </div>
+            <div class="auth-tabs" id="authTabs">
+              <button type="button" class="auth-tab active" data-auth="login">登录</button>
+              <button type="button" class="auth-tab" data-auth="register">注册</button>
+            </div>
+            <div class="login-step" id="loginStepPassword">
+              <label class="field-label" for="loginEmail">邮箱地址</label>
+              <input id="loginEmail" class="text-input" type="email" placeholder="name@example.com" autocomplete="email" />
+              <label class="field-label" for="loginPassword">密码</label>
+              <input id="loginPassword" class="text-input" type="password" placeholder="输入密码" autocomplete="current-password" />
+              <button type="button" class="primary-btn full" id="btnLoginPassword">登录</button>
+              <button type="button" class="link-btn center-link" id="btnSwitchCodeLogin">改用邮箱验证码登录</button>
+              <p class="hint" id="loginHint">请使用已注册的邮箱与密码登录。</p>
+            </div>
+            <div class="login-step hidden" id="loginStepCode">
+              <label class="field-label" for="loginCodeEmail">邮箱地址</label>
+              <input id="loginCodeEmail" class="text-input" type="email" placeholder="name@example.com" autocomplete="email" />
+              <button type="button" class="primary-btn full" id="btnSendLoginCode">发送验证码</button>
+              <div id="loginCodeVerify" class="hidden">
+                <div class="code-sent-line"><span>验证码已发送至 <strong id="sentEmailLabel"></strong></span><button type="button" class="link-btn" id="btnChangeEmail">更换</button></div>
+                <label class="field-label" for="codeInput">6 位验证码</label>
+                <input id="codeInput" class="text-input code-input" type="text" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="one-time-code" />
+                <button type="button" class="primary-btn full" id="btnVerifyCode">验证并登录</button>
+              </div>
+              <button type="button" class="link-btn center-link" id="btnBackPasswordLogin">返回密码登录</button>
+              <p class="hint" id="codeHint">验证码将发送至你的邮箱，请查收（含垃圾箱）。</p>
+            </div>
+            <div class="login-step hidden" id="registerStep">
+              <label class="field-label" for="regEmail">邮箱地址</label>
+              <input id="regEmail" class="text-input" type="email" placeholder="name@example.com" autocomplete="email" />
+              <button type="button" class="primary-btn full" id="btnSendRegCode">发送验证码</button>
+              <div id="regDetails" class="hidden">
+                <div class="code-sent-line"><span>验证码已发送至 <strong id="regSentEmail"></strong></span><button type="button" class="link-btn" id="btnChangeRegEmail">更换</button></div>
+                <label class="field-label" for="regCode">6 位验证码</label>
+                <input id="regCode" class="text-input code-input" type="text" inputmode="numeric" maxlength="6" placeholder="••••••" />
+                <label class="field-label" for="regName">昵称</label>
+                <input id="regName" class="text-input" maxlength="20" placeholder="别人看到的名字" />
+                <label class="field-label" for="regPassword">设置密码</label>
+                <input id="regPassword" class="text-input" type="password" placeholder="至少 6 位" autocomplete="new-password" />
+                <label class="field-label" for="regPassword2">确认密码</label>
+                <input id="regPassword2" class="text-input" type="password" placeholder="再次输入密码" autocomplete="new-password" />
+                <button type="button" class="primary-btn full" id="btnConfirmRegister">创建账号并进入</button>
+              </div>
+              <p class="hint" id="regHint">完成邮箱验证后即可创建账号；首位注册的账号将自动成为管理员。</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 主应用 -->
+        <section class="main-view hidden" id="mainView">
+          <!-- 纯图标导航 -->
+          <nav class="rail" aria-label="主导航">
+            <div class="rail-top">
+              <button type="button" class="rail-btn active" data-nav="chat" title="消息">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.5a2.5 2.5 0 0 1-2.5 2.5H8l-4.5 3.5V5.5A2.5 2.5 0 0 1 6 3h12a2.5 2.5 0 0 1 2.5 2.5z"/></svg>
+                <i class="rail-badge hidden" id="railChatBadge">0</i>
+              </button>
+              <button type="button" class="rail-btn" data-nav="contacts" title="通讯录">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.2 19.5v-.8a4.2 4.2 0 0 1 4.2-4.2h3.2a4.2 4.2 0 0 1 4.2 4.2v.8"/><path d="M16.5 5.4a3 3 0 0 1 0 5.4M17.8 14.8a3.8 3.8 0 0 1 3 3.7v.8"/></svg>
+              </button>
+              <button type="button" class="rail-btn" data-nav="announcements" title="公告">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5v3a1.5 1.5 0 0 0 1.5 1.5H8l8.5 4V5.5L8 9.5H5.5A1.5 1.5 0 0 0 4 10.5z"/><path d="M20 9.5a3.5 3.5 0 0 1 0 5M7.5 15v3.2a1.3 1.3 0 0 0 2.6 0V15"/></svg>
+                <i class="rail-badge hidden" id="railNoticeBadge">0</i>
+              </button>
+              <button type="button" class="rail-btn" data-nav="tasks" title="待办与项目">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15M15.5 4.5v15M3.5 9.5h17"/></svg>
+              </button>
+              <button type="button" class="rail-btn" data-nav="notices" title="通知与提醒">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 15 18 9z"/><path d="M10.2 19.5a2 2 0 0 0 3.6 0"/></svg>
+                <i class="rail-badge hidden" id="railUnreadBadge">0</i>
+              </button>
+              <button type="button" class="rail-btn" data-nav="channels" title="渠道与受理">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4v5.4"/><circle cx="12" cy="16.3" r=".9" fill="currentColor" stroke="none"/></svg>
+              </button>
+              <button type="button" class="rail-btn" data-nav="shop" title="商场">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 8.5h15l-1.2 11H5.7z"/><path d="M8.5 8.5V6.8a3.5 3.5 0 0 1 7 0v1.7"/><path d="M9.5 13.2h5"/></svg>
+              </button>
+            </div>
+            <div class="rail-bottom">
+              <button type="button" class="rail-btn" id="btnOpenAdmin" data-nav="admin" title="管理后台">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5h16v11H4z"/><path d="M9 7.5V5.2h6v2.3M4 11h16M8 14.5h3M8 16.5h6"/></svg>
+                <i class="rail-badge hidden" id="railAdminBadge">0</i>
+              </button>
+              <button type="button" class="rail-btn" data-nav="settings" title="设置">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .32 1.77l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-1 1.47V21a2 2 0 0 1-4 0v-.09a1.6 1.6 0 0 0-1-1.47 1.6 1.6 0 0 0-1.77.32l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.6 1.6 0 0 0 4.6 15a1.6 1.6 0 0 0-1.47-1H3a2 2 0 0 1 0-4h.13a1.6 1.6 0 0 0 1.47-1 1.6 1.6 0 0 0-.32-1.77l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.6 1.6 0 0 0 1.77.32h.08A1.6 1.6 0 0 0 10 4.13V4a2 2 0 0 1 4 0v.13a1.6 1.6 0 0 0 1 1.47 1.6 1.6 0 0 0 1.77-.32l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.6 1.6 0 0 0-.32 1.77v.08a1.6 1.6 0 0 0 1.47 1H21a2 2 0 0 1 0 4h-.13a1.6 1.6 0 0 0-1.47 1z"/></svg>
+              </button>
+              <div class="user-avatar" id="railAvatar" title="当前账号">T</div>
+            </div>
+          </nav>
+
+          <!-- 消息 -->
+          <div class="page" id="pageChat">
+            <aside class="conversation-panel">
+              <div class="panel-header">
+                <div class="panel-title-row">
+                  <input type="search" class="search-input" id="conversationSearch" placeholder="搜索" />
+                  <button type="button" class="icon-btn" id="btnNewChat" title="发起会话">
+                    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+                  </button>
+                </div>
+                <div class="conv-filters" id="convFilters">
+                  <button type="button" class="filter-chip active" data-filter="all">全部</button>
+                  <button type="button" class="filter-chip" data-filter="pinned">置顶</button>
+                  <button type="button" class="filter-chip" data-filter="fav">特别关心</button>
+                  <button type="button" class="filter-chip" data-filter="group">群聊</button>
+                  <button type="button" class="filter-chip" data-filter="unread">未读</button>
+                </div>
+              </div>
+              <div class="conversation-list" id="conversationList"></div>
+            </aside>
+            <main class="chat-panel" id="chatPanel">
+              <!-- 群内庆祝背景特效层（不遮挡聊天） -->
+              <div class="celebrate-overlay hidden" id="celebrateOverlay">
+                <div class="celebrate-stage" id="celebrateStage">
+                  <div class="celebrate-art" id="celebrateArt"></div>
+                  <div class="celebrate-caption">
+                    <div class="celebrate-title" id="celebrateTitle">烟花庆祝</div>
+                    <div class="celebrate-sub" id="celebrateSub"></div>
+                  </div>
+                </div>
+              </div>
+              <header class="chat-header">
+                <div class="chat-header-info"><h3 id="chatTitle">TeamFlow</h3><span class="chat-subtitle" id="chatSubtitle"></span></div>
+                <div class="chat-header-actions">
+                  <button type="button" class="icon-btn" id="btnExitMini" title="返回完整窗口">
+                    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5h3.5V6M13.5 2.5 9.5 6.5M6 13.5H2.5V10M2.5 13.5 6.5 9.5"/></svg>
+                  </button>
+                  <button type="button" class="icon-btn hidden" id="btnGroupCelebrate" title="群内庆祝">
+                    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="6.5" r="2.4"/><path d="M2.8 15.8v-.6a3.6 3.6 0 0 1 3.6-3.6h1.6a3.6 3.6 0 0 1 3.6 3.6v.6"/><path d="M13.4 4.6a2.1 2.1 0 0 1 0 4M14.4 11.9a3 3 0 0 1 2.8 3v.9"/></svg>
+                  </button>
+                  <button type="button" class="icon-btn" id="btnShake" title="震动提醒">
+                    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.2" y="3" width="7.6" height="14" rx="1.6"/><path d="M3.4 6.2c-.9 1.1-.9 2.4 0 3.5M3.4 10.8c-.9 1.1-.9 2.4 0 3.5M16.6 6.2c.9 1.1.9 2.4 0 3.5M16.6 10.8c.9 1.1.9 2.4 0 3.5"/><path d="M9 14.6h2"/></svg>
+                  </button>
+                  <button type="button" class="icon-btn" id="btnSearchMessages" title="搜索聊天记录">
+                    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></svg>
+                  </button>
+                  <button type="button" class="icon-btn hidden" id="btnGroupSettings" title="群设置">
+                    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.6" cy="5.4" r="2"/><path d="M2 13v-.5a3.2 3.2 0 0 1 3.2-3.2h.8a3.2 3.2 0 0 1 3.2 3.2V13"/><path d="M11 3.8a1.9 1.9 0 0 1 0 3.6M11.6 9.7a2.8 2.8 0 0 1 2.4 2.8V13"/></svg>
+                  </button>
+                  <button type="button" class="icon-btn" id="btnToggleDetail" title="会话详情">
+                    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="5.8"/><path d="M8 7.2v3.6M8 5.1v.2"/></svg>
+                  </button>
+                </div>
+              </header>
+              <div class="msg-search-bar hidden" id="msgSearchBar">
+                <input type="search" class="text-input" id="msgSearchInput" placeholder="在当前会话中搜索消息…" />
+                <span class="msg-search-count" id="msgSearchCount"></span>
+                <button type="button" class="icon-btn" id="btnCloseMsgSearch" title="关闭">
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+                </button>
+              </div>
+              <div class="multi-bar hidden" id="multiBar">
+                <span id="multiBarLabel">已选 0 条消息</span>
+                <span class="multi-bar-actions">
+                  <button type="button" class="primary-btn" id="btnMergeForward">合并转发</button>
+                  <button type="button" class="ghost-btn" id="btnCancelMulti">取消</button>
+                </span>
+              </div>
+              <div class="announcement-bar hidden" id="announcementBar"></div>
+              <div class="message-list" id="messageList"></div>
+              <div class="mention-popover hidden" id="mentionPopover"></div>
+              <div class="composer" id="composer">
+                <div class="quote-bar hidden" id="quoteBar"></div>
+                <div class="composer-toolbar">
+                  <button type="button" class="tool-btn" id="btnEmoji" title="表情">
+                    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="7.2"/><path d="M7.2 8.4h.1M12.7 8.4h.1M7 12a3.6 3.6 0 0 0 6 0"/></svg>
+                  </button>
+                  <button type="button" class="tool-btn tool-at" id="btnMention" title="提及成员">@</button>
+                  <button type="button" class="tool-btn" id="btnAttach" title="发送文件">
+                    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.2 11.8 12.6 7.4a1.8 1.8 0 0 0-2.5-2.5L5.7 9.3a3.6 3.6 0 0 0 5.1 5.1l5.2-5.2a5.4 5.4 0 0 0-7.6-7.6L4.5 8.5"/></svg>
+                  </button>
+                  <span class="tool-sep"></span>
+                  <button type="button" class="tool-btn" id="btnRedPacket" title="发红包">
+                    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="2.8" width="13" height="14.4" rx="1.8"/><path d="M3.5 7.2h13M10 7.2c-1.8-1.3-3.4-1-3.4.4 0 1.3 1.7 1.7 3.4 2.6 1.7-.9 3.4-1.3 3.4-2.6 0-1.4-1.6-1.7-3.4-.4z"/></svg>
+                  </button>
+                  <button type="button" class="tool-btn" id="btnGift" title="送礼物">
+                    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="14" height="9" rx="1.3"/><path d="M2.5 8h15v2.6h-15zM10 8v9M10 8c-2.6 0-4.2-1-4.2-2.5A1.8 1.8 0 0 1 7.6 3.7C9.1 3.7 10 6 10 8zm0 0c2.6 0 4.2-1 4.2-2.5a1.8 1.8 0 0 0-1.8-1.8C11 3.7 10 6 10 8z"/></svg>
+                  </button>
+                  <button type="button" class="tool-btn" id="btnComposerMore" title="更多功能">
+                    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="4.5" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="15.5" cy="10" r="1"/></svg>
+                  </button>
+                  <input type="file" id="fileInput" class="hidden" />
+                  <span class="composer-tip" id="composerTip">Enter 发送 · Shift + Enter 换行</span>
+                </div>
+                <div class="composer-more hidden" id="composerMoreMenu">
+                  <button type="button" id="btnPoll"><span class="more-ico"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3.2" y="4" width="13.6" height="12" rx="1.6"/><path d="M6.4 8h7.2M6.4 11h4.8"/></svg></span>发起投票</button>
+                  <button type="button" id="btnGroupTodo"><span class="more-ico"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="2"/><path d="m6.8 10.1 2.1 2.1 4.3-4.4"/></svg></span>发起群待办</button>
+                  <button type="button" id="btnUrge"><span class="more-ico"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="6.8"/><circle cx="10" cy="10" r="3.4"/><circle cx="10" cy="10" r="1" fill="currentColor" stroke="none"/></svg></span>强提醒</button>
+                  <button type="button" id="btnMultiSelect"><span class="more-ico"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="4" width="3.2" height="3.2" rx=".6"/><rect x="3.2" y="12.8" width="3.2" height="3.2" rx=".6"/><path d="M9 5.6h7.8M9 14.4h7.8"/></svg></span>多选转发</button>
+                  <button type="button" id="btnMoreCelebrate"><span class="more-ico"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="6.5" r="2.4"/><path d="M2.8 15.8v-.6a3.6 3.6 0 0 1 3.6-3.6h1.6a3.6 3.6 0 0 1 3.6 3.6v.6"/><path d="M13.4 4.6a2.1 2.1 0 0 1 0 4M14.4 11.9a3 3 0 0 1 2.8 3v.9"/></svg></span>群内庆祝</button>
+                </div>
+                <div class="emoji-picker hidden" id="emojiPicker"></div>
+                <div class="reaction-picker hidden" id="reactionPicker"></div>
+                <textarea id="messageInput" class="message-input" rows="2" placeholder="输入消息…"></textarea>
+                <div class="composer-footer">
+                  <span class="sync-status" id="syncStatus"></span>
+                  <span class="typing-indicator hidden" id="typingIndicator"></span>
+                  <button type="button" class="primary-btn send-btn" id="btnSend">发送</button>
+                </div>
+              </div>
+            </main>
+            <aside class="detail-panel hidden" id="detailPanel">
+              <div class="detail-header">
+                <button type="button" class="icon-btn hidden" id="btnDetailBack" title="返回群概览">
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg>
+                </button>
+                <h3 id="detailTitle">会话详情</h3>
+                <button type="button" class="icon-btn" id="btnCloseDetail" title="关闭">
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+                </button>
+              </div>
+              <div class="detail-tabs hidden" id="groupSettingsTabs">
+                <button type="button" class="detail-tab active" data-gtab="info">群资料</button>
+                <button type="button" class="detail-tab" data-gtab="nickname">昵称头衔</button>
+                <button type="button" class="detail-tab" data-gtab="signin">签到</button>
+                <button type="button" class="detail-tab" data-gtab="mute">固定禁言</button>
+                <button type="button" class="detail-tab" data-gtab="members">群成员</button>
+                <button type="button" class="detail-tab" data-gtab="permissions">权限</button>
+                <button type="button" class="detail-tab" data-gtab="manage">群管理</button>
+              </div>
+              <div class="detail-body" id="detailBody"></div>
+              <div class="detail-body hidden" id="groupSettingsBody"></div>
+            </aside>
+          </div>
+
+          <!-- 通讯录 -->
+          <div class="page hidden" id="pageContacts">
+            <aside class="conversation-panel">
+              <div class="panel-header">
+                <div class="panel-title-row">
+                  <input type="search" class="search-input" id="contactSearch" placeholder="搜索联系人" />
+                </div>
+              </div>
+              <div class="department-list" id="departmentList"></div>
+            </aside>
+            <main class="contacts-main">
+              <div class="contacts-header"><h3 id="departmentTitle">全部联系人</h3><span id="departmentCount"></span></div>
+              <p class="hint" id="addMemberHint" style="margin:0 22px 6px">通讯录与云端账号实时同步，成员通过邮箱验证注册后自动出现在列表中。</p>
+              <div class="member-grid" id="memberGrid"></div>
+            </main>
+          </div>
+
+          <!-- 全站公告（管理员面向所有人） -->
+          <div class="page hidden" id="pageAnnouncements">
+            <main class="list-main">
+              <div class="list-header">
+                <div><h3>公告</h3><p>管理员面向全体成员发布 · 可在公告下方回复交流</p></div>
+                <button type="button" class="primary-btn hidden" id="btnPublishGlobalAnnouncement">发布公告</button>
+              </div>
+              <div class="notices-filters" id="announcementFilters">
+                <button type="button" class="filter-chip active" data-afilter="all">全部</button>
+                <button type="button" class="filter-chip" data-afilter="urgent">强提醒</button>
+                <button type="button" class="filter-chip" data-afilter="acked">已确认</button>
+              </div>
+              <div class="announcement-cards" id="announcementFeed"></div>
+            </main>
+          </div>
+
+          <!-- 待办与项目协作 -->
+          <div class="page hidden" id="pageTasks">
+            <aside class="conversation-panel">
+              <div class="panel-header">
+                <div class="panel-title-row">
+                  <input type="search" class="search-input" id="taskSearch" placeholder="搜索待办" />
+                  <button type="button" class="icon-btn" id="btnNewProject" title="新建项目">
+                    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="department-list" id="projectList"></div>
+            </aside>
+            <main class="tasks-main">
+              <div class="tasks-header">
+                <div><h3 id="tasksTitle">全部待办</h3><p id="tasksSubtitle">把想法拆成可执行的小任务</p></div>
+                <button type="button" class="primary-btn" id="btnNewTodo">+ 新建待办</button>
+              </div>
+              <div class="kanban" id="kanban"></div>
+            </main>
+          </div>
+
+          <!-- 通知与强提醒 -->
+          <div class="page hidden" id="pageNotices">
+            <main class="list-main">
+              <div class="list-header">
+                <div><h3>通知与提醒</h3><p>提及、戳一戳、震动、公告与待办提醒</p></div>
+                <button type="button" class="ghost-btn" id="btnReadAllNotices">全部标为已读</button>
+              </div>
+              <div class="notices-filters" id="noticeFilters">
+                <button type="button" class="filter-chip active" data-nfilter="all">全部</button>
+                <button type="button" class="filter-chip" data-nfilter="unread">未读</button>
+                <button type="button" class="filter-chip" data-nfilter="urgent">强提醒</button>
+              </div>
+              <div class="notices-list" id="noticesList"></div>
+            </main>
+          </div>
+
+          <!-- 渠道与受理 -->
+          <div class="page hidden" id="pageChannels">
+            <main class="settings-main" id="channelsMain">
+              <h3>渠道与受理</h3>
+              <p class="settings-lead">管理消息进入的渠道与受理规则，为后续接入更多来源预留。</p>
+              <div class="settings-block">
+                <div class="settings-block-head"><span>已启用渠道</span><span class="muted" id="channelStatusText"></span></div>
+                <div class="channel-list" id="channelList"></div>
+              </div>
+              <div class="settings-block">
+                <div class="settings-block-head"><span>受理规则</span></div>
+                <label class="setting-row"><span><strong>自动受理</strong><small>新渠道消息进入后自动归入消息列表</small></span><input type="checkbox" id="channelAutoAccept" /></label>
+                <label class="setting-row"><span><strong>受理回执</strong><small>收到消息后向来源返回已接收确认</small></span><input type="checkbox" id="channelReceipt" /></label>
+                <div class="setting-row column"><span><strong>受理邮箱</strong><small>用于接收外部渠道转发与反馈</small></span><div class="inline-input"><input type="email" id="channelEmail" class="text-input" placeholder="inbox@example.com" /><button type="button" class="ghost-btn" id="btnSaveChannel">保存</button></div></div>
+                <p class="hint" id="channelHint">渠道配置实时同步至云端，在所有设备保持一致。</p>
+              </div>
+            </main>
+          </div>
+
+          <!-- 商场 -->
+          <div class="page hidden" id="pageShop">
+            <main class="settings-main shop-main">
+              <div class="shop-header">
+                <div><h3>商场</h3><p>挑选礼物、红包与群庆祝道具，金币可在聊天中使用</p></div>
+                <div class="shop-wallet">
+                  <div class="wallet-coin"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.8"/><path d="M8 4.8v6.4M6.2 6.3h3.6M6.2 9.5h3.6" stroke-linecap="round"/></svg><span id="shopCoinValue">0</span><small>金币</small></div>
+                  <button type="button" class="primary-btn" id="btnCcwTopup">CCW 投币 1:1 充值</button>
+                </div>
+              </div>
+              <div class="notices-filters" id="shopTabs">
+                <button type="button" class="filter-chip active" data-stab="gift">礼物</button>
+                <button type="button" class="filter-chip" data-stab="packet">红包封面</button>
+                <button type="button" class="filter-chip" data-stab="celebrate">庆祝道具</button>
+                <button type="button" class="filter-chip" data-stab="background">聊天背景</button>
+                <button type="button" class="filter-chip" data-stab="bag">我的背包</button>
+                <button type="button" class="filter-chip" data-stab="ledger">金币流水</button>
+              </div>
+              <div class="shop-grid" id="shopGrid"></div>
+              <div class="ledger-list hidden" id="coinLedger"></div>
+            </main>
+          </div>
+
+          <!-- 管理后台 -->
+          <div class="page hidden" id="pageAdmin">
+            <main class="settings-main admin-main">
+              <div class="shop-header">
+                <div><h3>管理后台</h3><p>内嵌于 TeamFlow · 管理用户、群聊、公告、商城定价与举报，不存储或展示密码</p></div>
+                <span class="cloud-pill online" id="adminRolePill">管理员</span>
+              </div>
+              <div class="notices-filters" id="adminTabs">
+                <button type="button" class="filter-chip active" data-atab="overview">概览</button>
+                <button type="button" class="filter-chip" data-atab="users">用户管理</button>
+                <button type="button" class="filter-chip" data-atab="groups">群聊管理</button>
+                <button type="button" class="filter-chip" data-atab="prices">商城定价</button>
+                <button type="button" class="filter-chip" data-atab="assistant">小助手</button>
+                <button type="button" class="filter-chip" data-atab="ccw">投币核验</button>
+                <button type="button" class="filter-chip" data-atab="bans">封禁与举报</button>
+                <button type="button" class="filter-chip" data-atab="logs">审计日志</button>
+              </div>
+              <div id="adminBody"></div>
+            </main>
+          </div>
+
+          <!-- 设置 -->
+          <div class="page hidden" id="pageSettings">
+            <main class="settings-main">
+              <h3>设置</h3>
+              <div class="settings-block">
+                <div class="settings-block-head"><span>账号资料</span></div>
+                <div class="setting-row"><span><strong>个人资料</strong><small>昵称、分组、个性签名与在线状态</small></span><button type="button" class="ghost-btn" id="btnEditProfile">编辑资料</button></div>
+                <div class="setting-row"><span><strong>当前账号</strong><small id="settingsEmail">未登录</small></span><button type="button" class="link-btn" id="btnLogout">退出登录</button></div>
+              </div>
+              <div class="settings-block">
+                <div class="settings-block-head"><span>消息与输入</span></div>
+                <label class="setting-row"><span><strong>Ctrl + Enter 发送</strong><small>关闭时按 Enter 发送、Shift + Enter 换行</small></span><input type="checkbox" id="setCtrlEnter" /></label>
+                <label class="setting-row"><span><strong>消息提示音</strong><small>收到新消息时播放轻提示</small></span><input type="checkbox" id="setSound" /></label>
+                <label class="setting-row"><span><strong>已读状态</strong><small>向会话成员展示消息已读情况</small></span><input type="checkbox" id="setReadReceipt" checked /></label>
+                <label class="setting-row"><span><strong>字体大小</strong><small>调整聊天文字显示尺寸</small></span><select id="setFontSize" class="mini-input"><option value="small">紧凑</option><option value="normal" selected>标准</option><option value="large">偏大</option></select></label>
+              </div>
+              <div class="settings-block">
+                <div class="settings-block-head"><span>通知与震动</span></div>
+                <label class="setting-row"><span><strong>桌面通知</strong><small>窗口未聚焦时显示系统通知</small></span><input type="checkbox" id="setDesktopNotify" checked /></label>
+                <label class="setting-row"><span><strong>震动提醒</strong><small>收到抖动邀请或强提醒时弹出专属提示并震动窗口</small></span><input type="checkbox" id="setShakeEnabled" checked /></label>
+                <label class="setting-row"><span><strong>震动强度</strong><small>调整窗口震动幅度</small></span><select id="setShakeStrength" class="mini-input"><option value="light">轻微</option><option value="normal" selected>标准</option><option value="strong">明显</option></select></label>
+                <div class="setting-row column"><span><strong>免打扰时段</strong><small>该时段内仅放行特别关心与强提醒</small></span><div class="inline-input"><input type="time" id="setMuteStart" class="mini-input" value="22:00" /><span class="muted">至</span><input type="time" id="setMuteEnd" class="mini-input" value="08:00" /></div></div>
+                <div class="setting-row"><span><strong>预览震动效果</strong><small>立即打开震动提醒界面查看样式</small></span><button type="button" class="ghost-btn" id="btnPreviewShake">预览</button></div>
+              </div>
+              <div class="settings-block">
+                <div class="settings-block-head"><span>外观</span></div>
+                <label class="setting-row"><span><strong>主题</strong><small>界面配色方案</small></span><select id="setTheme" class="mini-input"><option value="light" selected>浅色</option><option value="slate">灰岩</option><option value="dark">深色</option></select></label>
+                <label class="setting-row"><span><strong>在线状态对他人可见</strong><small>关闭后他人看到的状态为隐身</small></span><input type="checkbox" id="setStatusVisible" checked /></label>
+              </div>
+              <div class="settings-block">
+                <div class="settings-block-head"><span>隐私与安全</span></div>
+                <label class="setting-row"><span><strong>允许通过邮箱找到我</strong><small>关闭后需通过邀请才能建立会话</small></span><input type="checkbox" id="setEmailFindable" checked /></label>
+                <div class="setting-row"><span><strong>快捷键</strong><small>Enter 发送 · Shift + Enter 换行 · Esc 关闭弹窗与菜单</small></span></div>
+              </div>
+              <div class="settings-block">
+                <div class="settings-block-head"><span>渠道与受理</span><span class="muted">扩展中</span></div>
+                <div class="setting-row"><span><strong>管理渠道与受理规则</strong><small>应用内消息、邮箱与外部渠道接入</small></span><button type="button" class="ghost-btn" id="btnOpenChannels">打开</button></div>
+              </div>
+              <div class="settings-block">
+                <div class="settings-block-head"><span>桌面应用</span></div>
+                <p class="settings-lead">安装后以独立窗口运行，保留可拖动、最小化、最大化、关闭与迷你小窗能力。</p>
+                <div class="settings-actions"><button type="button" class="ghost-btn" id="btnInstallPwa">安装为桌面应用</button></div>
+                <p class="hint" id="installHint">若未弹出安装提示，请点击地址栏右侧的安装图标。</p>
+              </div>
+            </main>
+          </div>
+        </section>
+      </div>
+
+      <!-- 右下角消息提示 -->
+      <div class="toast-stack" id="toastStack"></div>
+
+      <!-- 震动提醒专属 UI -->
+      <div class="shake-overlay hidden" id="shakeOverlay">
+        <div class="shake-card" id="shakeCard">
+          <div class="shake-icon" id="shakeWave">
+            <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="15" y="7" width="18" height="34" rx="3"/>
+              <path d="M10.5 16c-2 2.4-2 4.8 0 7.2M10.5 25c-2 2.4-2 4.8 0 7.2M37.5 16c2 2.4 2 4.8 0 7.2M37.5 25c2 2.4 2 4.8 0 7.2"/>
+              <path d="M21 36h6"/>
+            </svg>
+          </div>
+          <div class="shake-text">
+            <div class="shake-title" id="shakeOverlayTitle">窗口震动提醒</div>
+            <div class="shake-body" id="shakeOverlayBody"></div>
+          </div>
+          <div class="shake-actions">
+            <button type="button" class="ghost-btn" id="btnShakeReply">回应一下</button>
+            <button type="button" class="icon-btn" id="btnShakeDismiss" title="关闭">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="resize-handle" id="resizeHandle" title="拖动调整窗口大小"></div>
+    </div>
+
+    <button type="button" class="restore-pill hidden" id="restorePill">
+      <span class="restore-logo">T</span><span>TeamFlow</span>
+    </button>
+  </div>
+
+  <!-- 通用右键菜单 -->
+  <div class="context-menu hidden" id="contextMenu"></div>
+
+  <!-- 发起会话 -->
+  <div class="modal-backdrop hidden" id="newChatModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>发起会话</h3><button type="button" class="icon-btn" data-close="newChatModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-kind="direct">单聊</button>
+        <button type="button" class="modal-tab" data-kind="group">创建群聊</button>
+      </div>
+      <div id="newChatDirect">
+        <label class="field-label" for="directMemberSelect">选择联系人</label>
+        <select id="directMemberSelect" class="text-input"></select>
+      </div>
+      <div id="newChatGroup" class="hidden">
+        <label class="field-label" for="groupNameInput">群名称</label>
+        <input id="groupNameInput" class="text-input" placeholder="输入群名称" />
+        <label class="field-label">选择成员</label>
+        <div class="member-checklist" id="groupMemberChecklist"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelNewChat">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmNewChat">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 邀请群成员 -->
+  <div class="modal-backdrop hidden" id="inviteModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>添加群成员</h3><button type="button" class="icon-btn" data-close="inviteModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="member-checklist" id="inviteChecklist"></div>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelInvite">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmInvite">加入群聊</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 发起投票 -->
+  <div class="modal-backdrop hidden" id="pollModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>发起投票</h3><button type="button" class="icon-btn" data-close="pollModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <label class="field-label" for="pollTitleInput">投票标题</label>
+      <input id="pollTitleInput" class="text-input" maxlength="80" placeholder="输入投票问题" />
+      <label class="field-label">选项</label>
+      <div class="poll-options-editor" id="pollOptionsEditor"></div>
+      <button type="button" class="link-btn" id="btnAddPollOption">+ 添加选项</button>
+      <div class="poll-settings">
+        <label class="check-item"><input type="checkbox" id="pollMultiple" />多选</label>
+        <label class="check-item"><input type="checkbox" id="pollAnonymous" />匿名投票</label>
+        <label class="check-item">截止 <input type="datetime-local" id="pollClosesAt" class="mini-input" /></label>
+      </div>
+      <p class="hint" id="pollHint">2–10 个选项，截止前可改票或撤票。</p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelPoll">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmPoll">发布到会话</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新建待办 / 群待办 -->
+  <div class="modal-backdrop hidden" id="todoModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3 id="todoModalTitle">新建待办</h3><button type="button" class="icon-btn" data-close="todoModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <label class="field-label" for="todoTitleInput">任务内容</label>
+      <input id="todoTitleInput" class="text-input" placeholder="输入任务内容" />
+      <label class="field-label" for="todoProjectSelect">所属项目</label>
+      <select id="todoProjectSelect" class="text-input"></select>
+      <label class="field-label" for="todoAssigneeSelect">指派给</label>
+      <select id="todoAssigneeSelect" class="text-input"></select>
+      <div class="poll-settings">
+        <label class="check-item">截止 <input type="date" id="todoDueInput" class="mini-input" /></label>
+        <label class="check-item">优先级 <select id="todoPrioritySelect" class="mini-input"><option value="normal">普通</option><option value="high">高</option><option value="low">低</option></select></label>
+      </div>
+      <p class="hint" id="todoHint">创建后可在「协作」看板中管理进度。</p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelTodo">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmTodo">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新建项目 -->
+  <div class="modal-backdrop hidden" id="projectModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>新建项目</h3><button type="button" class="icon-btn" data-close="projectModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <label class="field-label" for="projectNameInput">项目名称</label>
+      <input id="projectNameInput" class="text-input" placeholder="输入项目名称" />
+      <label class="field-label" for="projectDescInput">简介</label>
+      <input id="projectDescInput" class="text-input" placeholder="一句话说明" />
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelProject">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmProject">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 群公告 -->
+  <div class="modal-backdrop hidden" id="announcementModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>群公告</h3><button type="button" class="icon-btn" data-close="announcementModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <textarea id="announcementInput" class="text-input" rows="4" placeholder="写下群公告…"></textarea>
+      <label class="check-item" style="margin-top:12px"><input type="checkbox" id="announcementUrgent" />强提醒所有人（需确认已读）</label>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelAnnouncement">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmAnnouncement">发布公告</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 发布全站公告（管理员） -->
+  <div class="modal-backdrop hidden" id="globalAnnouncementModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3 id="globalAnnouncementTitle">发布公告</h3><button type="button" class="icon-btn" data-close="globalAnnouncementModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <label class="field-label" for="globalAnnTitleInput">公告标题</label>
+      <input id="globalAnnTitleInput" class="text-input" maxlength="60" placeholder="例如：社区使用须知" />
+      <label class="field-label" for="globalAnnContentInput">公告内容</label>
+      <textarea id="globalAnnContentInput" class="text-input" rows="5" maxlength="1000" placeholder="面向所有成员发布的内容…"></textarea>
+      <div class="poll-settings" style="margin-top:12px">
+        <label class="check-item"><input type="checkbox" id="globalAnnUrgent" />强提醒（需全员确认已读）</label>
+        <label class="check-item"><input type="checkbox" id="globalAnnPinned" />置顶显示</label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelGlobalAnnouncement">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmGlobalAnnouncement">发布给所有人</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 编辑个人资料 -->
+  <div class="modal-backdrop hidden" id="profileModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>编辑个人资料</h3><button type="button" class="icon-btn" data-close="profileModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="member-code-banner">成员 ID：<strong id="profileCodeDisplay">—</strong><small>注册时自动分配，终身唯一、不可修改</small></div>
+      <label class="field-label" for="profileNameInput">昵称</label>
+      <input id="profileNameInput" class="text-input" />
+      <label class="field-label" for="profileGroupInput">分组</label>
+      <input id="profileGroupInput" class="text-input" placeholder="例如：好友" />
+      <label class="field-label" for="profileBioInput">个性签名</label>
+      <input id="profileBioInput" class="text-input" placeholder="一句话介绍" />
+      <label class="field-label" for="profileStatusSelect">在线状态</label>
+      <select id="profileStatusSelect" class="text-input">
+        <option value="online">在线</option>
+        <option value="busy">忙碌</option>
+        <option value="away">离开</option>
+        <option value="invisible">隐身</option>
+      </select>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelProfile">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmProfile">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 群名片 -->
+  <div class="modal-backdrop hidden" id="nicknameModal">
+    <div class="modal-card" style="width:340px">
+      <div class="modal-header"><h3>设置群名片</h3><button type="button" class="icon-btn" data-close="nicknameModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" id="nicknameHint" style="margin-top:0">群名片只在本群显示，不影响昵称。</p>
+      <label class="field-label" for="nicknameInput">群名片</label>
+      <input id="nicknameInput" class="text-input" maxlength="16" placeholder="留空则恢复使用昵称" />
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelNickname">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmNickname">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 转发消息 -->
+  <div class="modal-backdrop hidden" id="forwardModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3 id="forwardModalTitle">转发消息</h3><button type="button" class="icon-btn" data-close="forwardModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" id="forwardPreview" style="margin-top:0"></p>
+      <label class="field-label">选择发送到的会话</label>
+      <div class="member-checklist" id="forwardChecklist"></div>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelForward">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmForward">发送</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 发红包 -->
+  <div class="modal-backdrop hidden" id="redPacketModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>发红包</h3><button type="button" class="icon-btn" data-close="redPacketModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="wallet-inline"><span>可用金币</span><strong id="rpBalance">0</strong></div>
+      <label class="field-label" for="rpAmount">总金币数</label>
+      <input id="rpAmount" class="text-input" type="number" min="1" step="1" placeholder="例如 100" />
+      <label class="field-label" for="rpCount">红包份数</label>
+      <input id="rpCount" class="text-input" type="number" min="1" step="1" value="1" />
+      <div class="poll-settings">
+        <label class="check-item"><input type="radio" name="rpMode" value="lucky" checked />拼手气</label>
+        <label class="check-item"><input type="radio" name="rpMode" value="equal" />均分</label>
+      </div>
+      <label class="field-label" for="rpWish">祝福语</label>
+      <input id="rpWish" class="text-input" maxlength="40" placeholder="恭喜发财，大吉大利" />
+      <p class="hint" id="rpHint">红包使用虚拟金币，不可提现；未领取的金币会退回。</p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelRedPacket">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmRedPacket">塞金币并发送</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 送礼物 -->
+  <div class="modal-backdrop hidden" id="giftModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>送礼物</h3><button type="button" class="icon-btn" data-close="giftModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="wallet-inline"><span>可用金币</span><strong id="giftBalance">0</strong></div>
+      <div class="gift-grid" id="giftChooseGrid"></div>
+      <div class="inline-input" style="margin-top:12px"><span class="muted">数量</span><input type="number" id="giftCount" class="mini-input" value="1" min="1" max="99" /></div>
+      <p class="hint" id="giftHint">礼物将作为卡片发送到当前会话，对方可收下或回赠。</p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelGift">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmGift">赠送</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 群内庆祝 -->
+  <div class="modal-backdrop hidden" id="celebrateModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>群内庆祝</h3><button type="button" class="icon-btn" data-close="celebrateModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-cmode="solo">单人立即放</button>
+        <button type="button" class="modal-tab" data-cmode="group">邀请群友合力</button>
+      </div>
+      <div class="celebrate-grid" id="celebrateChooseGrid"></div>
+      <div class="inline-input" style="margin-top:12px"><span class="muted">祝福语</span><input id="celebrateWish" class="text-input" maxlength="40" placeholder="生日快乐 / 恭喜通关" /></div>
+      <div class="inline-input hidden" id="celebrateTargetRow" style="margin-top:10px"><span class="muted">触发人数</span><input id="celebrateTarget" class="mini-input" type="number" min="2" max="99" value="3" /><span class="muted">人点击参与后全群触发</span></div>
+      <p class="hint" id="celebrateHint"></p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelCelebrate">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmCelebrate">开始庆祝</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 管理员调整金币 -->
+  <div class="modal-backdrop hidden" id="adminCoinModal">
+    <div class="modal-card" style="width:360px">
+      <div class="modal-header"><h3>调整金币</h3><button type="button" class="icon-btn" data-close="adminCoinModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" id="adminCoinTarget" style="margin-top:0"></p>
+      <div class="notices-filters" style="margin-bottom:10px" id="adminCoinModes">
+        <button type="button" class="filter-chip active" data-coin-mode="delta">增减数量</button>
+        <button type="button" class="filter-chip" data-coin-mode="set">设为精确数额</button>
+      </div>
+      <label class="field-label" for="adminCoinDelta" id="adminCoinDeltaLabel">增减数量（可为负数）</label>
+      <input id="adminCoinDelta" class="text-input" type="number" step="1" placeholder="例如 200 或 -50" />
+      <label class="field-label" for="adminCoinReason">备注</label>
+      <input id="adminCoinReason" class="text-input" placeholder="后台发放 / 违规扣减" />
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelAdminCoin">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmAdminCoin">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 共创世界作品投币 1:1 核验 -->
+  <div class="modal-backdrop hidden" id="ccwTopupModal">
+    <div class="modal-card" style="width:440px">
+      <div class="modal-header"><h3>共创世界投币 1:1 核验</h3><button type="button" class="icon-btn" data-close="ccwTopupModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" style="margin-top:0">在指定共创世界作品投币后提交核验，管理员按作品投币榜单核准，投多少币即入账多少金币（1:1，只补差额，不重复发放）。同一共创账号只能绑定一个 TeamFlow 账号。</p>
+      <div class="settings-block" style="margin:12px 0"><div class="setting-row"><span><strong>投币作品</strong><small>作品 ID：6b2fdb43d78cdf713ad1ac67</small></span><a class="primary-btn" href="https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF" target="_blank" rel="noopener">去作品投币</a></div></div>
+      <label class="field-label" for="ccwUidInput">共创世界 ID 或唯一 ID</label>
+      <input id="ccwUidInput" class="text-input" placeholder="个人主页个人档案中的共创 ID" />
+      <label class="field-label" for="ccwClaimInput">你对本作品的累计投币数</label>
+      <input id="ccwClaimInput" class="text-input" type="number" min="1" step="1" placeholder="以作品投币榜单为准" />
+      <label class="field-label" for="ccwNoteInput">核验凭据 / 备注（选填）</label>
+      <input id="ccwNoteInput" class="text-input" placeholder="投币时间、作品内截图或说明" />
+      <p class="hint" id="ccwTopupStatus"></p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelCcwTopup">取消</button>
+        <button type="button" class="primary-btn" id="btnSubmitCcwTopup">提交核验</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 管理员核准投币 -->
+  <div class="modal-backdrop hidden" id="ccwApproveModal">
+    <div class="modal-card" style="width:380px">
+      <div class="modal-header"><h3>核准 CCW 投币 1:1 入账</h3><button type="button" class="icon-btn" data-close="ccwApproveModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" id="ccwApproveTarget" style="margin-top:0"></p>
+      <label class="field-label" for="ccwApproveAmount">核准确认的累计投币数（自动只补差额）</label>
+      <input id="ccwApproveAmount" class="text-input" type="number" min="0" step="1" placeholder="从作品投币榜单读取的真实数值" />
+      <label class="field-label" for="ccwApproveNote">审核备注</label>
+      <input id="ccwApproveNote" class="text-input" placeholder="已对照作品投币榜单" />
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelCcwApprove">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmCcwApprove">确认 1:1 入账</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 举报消息 -->
+  <div class="modal-backdrop hidden" id="reportModal">
+    <div class="modal-card" style="width:420px">
+      <div class="modal-header"><h3>举报消息</h3><button type="button" class="icon-btn" data-close="reportModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" id="reportTargetInfo" style="margin-top:0"></p>
+      <label class="field-label">举报原因</label>
+      <div class="member-checklist" id="reportReasons">
+        <label class="check-item"><input type="radio" name="reportReason" value="垃圾广告" checked /><span>垃圾广告</span></label>
+        <label class="check-item"><input type="radio" name="reportReason" value="骚扰或辱骂" /><span>骚扰或辱骂</span></label>
+        <label class="check-item"><input type="radio" name="reportReason" value="虚假信息" /><span>虚假信息</span></label>
+        <label class="check-item"><input type="radio" name="reportReason" value="违规内容" /><span>违规内容</span></label>
+        <label class="check-item"><input type="radio" name="reportReason" value="其他" /><span>其他</span></label>
+      </div>
+      <label class="field-label" for="reportDetail">补充说明（可选）</label>
+      <textarea id="reportDetail" class="text-input" rows="3" maxlength="200" placeholder="补充情况，便于管理员判断"></textarea>
+      <p class="hint" id="reportHint">举报会直接送达管理员后台，你的身份对普通成员不可见。</p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelReport">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmReport">提交举报</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

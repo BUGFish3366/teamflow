@@ -1,0 +1,3918 @@
+(function () {
+  'use strict';
+
+  var SESSION_KEY = 'teamflow_session';
+  // 正式部署唯一配置位置：填入你的 Supabase Project URL 与 anon public key 后推送上线，
+  // 所有访客打开网页即自动连接同一云端，账号与消息以邮箱验证为准。
+  var DEFAULT_CLOUD_CONFIG = { url: 'https://xnleimbisbruwxaq.supabase.co', key: 'sb_publishable_NVt4mzCuSwEBPGjG7rGgRQ_p1QtGPwt' };
+
+  var $ = function (id) {
+    var el = document.getElementById(id);
+    if (el) return el;
+    if (id.indexOf('btnClose') === 0) {
+      var rest = id.slice(8);
+      return document.querySelector('[data-close="' + rest.charAt(0).toLowerCase() + rest.slice(1) + 'Modal"]');
+    }
+    return null;
+  };
+  var ICONS = {
+    message: '<path d="M13.6 10.3a2 2 0 0 1-2 2H5.5l-2.6 2V4.2a2 2 0 0 1 2-2h6.7a2 2 0 0 1 2 2z"/>',
+    star: '<path d="m8 2 1.8 3.8 4.2.6-3 2.9.7 4.2-3.7-2-3.7 2 .7-4.2-3-2.9 4.2-.6z"/>',
+    mute: '<path d="M9 2.5a3 3 0 0 0-3 3v3.2L4.2 11h7.6L10 8.7V5.5a3 3 0 0 0-1-2.2M6.8 12.6a1.7 1.7 0 0 0 3 0M2.5 2.5l11 11"/>',
+    pin: '<path d="M6.2 2.5h5.6l-.7 4 2 2v1.2H4.9V8.5l2-2zM8 9.7v4.3"/>',
+    at: '<circle cx="8" cy="8" r="2.1"/><path d="M10.1 8v1.1a1.8 1.8 0 0 0 3.6 0V8a5.7 5.7 0 1 0-2.3 4.6"/>',
+    copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="1.2"/><path d="M10.5 5V3.8a1.2 1.2 0 0 0-1.2-1.2H3.8a1.2 1.2 0 0 0-1.2 1.2v5.5a1.2 1.2 0 0 0 1.2 1.2H5"/>',
+    reply: '<path d="M6 4.5 2.5 8 6 11.5M2.8 8h6.6a3.6 3.6 0 0 1 3.6 3.6V12"/>',
+    forward: '<path d="M10 4.5 13.5 8 10 11.5M13.2 8H6.6A3.6 3.6 0 0 0 3 11.6V12"/>',
+    recall: '<path d="M3.2 7A5 5 0 1 1 4.5 11M3 3.5V7h3.5"/>',
+    trash: '<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.2a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.2"/>',
+    poke: '<path d="M7 8.5V3.6a1.1 1.1 0 0 1 2.2 0v3.6M9.2 7.2V5.4a1.1 1.1 0 0 1 2.2 0v2M11.4 7.4V6.3a1.1 1.1 0 0 1 2.2 0v4.1c0 2.4-1.6 4.1-4 4.1H8.2c-1.6 0-2.6-.8-3.3-2.2L3.4 10a1.1 1.1 0 0 1 1.8-1.2L7 10.4"/>',
+    file: '<path d="M4 2.5h5l3.5 3.5v7.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1zM9 2.5V6h3.5M5 9h6M5 11.5h4"/>',
+    megaphone: '<path d="M2.5 6.5v3a1 1 0 0 0 1 1h2l6 3V3.5l-6 2h-2a1 1 0 0 0-1 1zM13.5 6a2.5 2.5 0 0 1 0 4M5 10.5v2.6a1 1 0 0 0 2 0v-2"/>',
+    check: '<rect x="2.5" y="2.5" width="11" height="11" rx="1.6"/><path d="m5.5 8 1.8 1.8 3.3-3.6"/>',
+    poll: '<rect x="2.5" y="3" width="11" height="10" rx="1.4"/><path d="M5.2 6.2h5.6M5.2 9.5h3.6"/>',
+    target: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.5"/><circle cx="8" cy="8" r=".8" fill="currentColor" stroke="none"/>',
+    bell: '<path d="M12 6.5a4 4 0 0 0-8 0c0 4.2-1.6 5.2-1.6 5.2h11.2S12 10.7 12 6.5zM6.8 13.3a1.4 1.4 0 0 0 2.4 0"/>',
+    github: '<path d="M8 1.8a6.2 6.2 0 0 0-2 12.1V12c-1.6.3-2-.7-2.2-1.1-.2-.5-1-1.1-1.6-1.2-.6-.1-.7.4-.4.8.5.7.9 1.6 1 2.4.1.6.7 1.1 1.4 1V13c-2.4.4-2.6-1.6-3.3-2-.3-.2-.7-.4-.9-.1-.3.3.1.7.3 1 .4.6.6 1.3.8 2 .3 1.1 1.4 1.6 2.6 1.4v1.2A6.2 6.2 0 0 0 8 1.8z"/>',
+    cloud: '<path d="M4.8 12.4a3 3 0 0 1-.3-6 4.2 4.2 0 0 1 8-.9 2.7 2.7 0 0 1 .1 6.9z"/>',
+    eye: '<path d="M1.8 8s2.3-3.8 6.2-3.8S14.2 8 14.2 8s-2.3 3.8-6.2 3.8S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.6"/>',
+    coin: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.7v6.6M6 6.2h4M6 9.6h4"/>',
+    gift: '<rect x="2.5" y="7" width="11" height="6.5" rx="1"/><path d="M2 7h12v2H2zM8 7v6.5M8 7c-2 0-3.2-.8-3.2-1.9A1.4 1.4 0 0 1 6.2 3.7C7.5 3.7 8 5.7 8 7zm0 0c2 0 3.2-.8 3.2-1.9a1.4 1.4 0 0 0-1.4-1.4C8.5 3.7 8 5.7 8 7z"/>',
+    packet: '<rect x="2.6" y="2" width="10.8" height="12" rx="1.5"/><path d="M2.6 5.8h10.8M8 5.8c-1.5-1-2.7-.8-2.7.3 0 1 1.3 1.3 2.7 2 1.4-.7 2.7-1 2.7-2 0-1.1-1.2-1.3-2.7-.3z"/>',
+    celebrate: '<path d="M8 1.8v2.2M3 4l1.6 1.6M13 4l-1.6 1.6M2 9h2.2M11.8 9H14"/><circle cx="8" cy="9" r="2.2"/><path d="M8 11.2v3M5.5 14.5l2.5-1.3 2.5 1.3"/>',
+    users: '<circle cx="5.6" cy="5.4" r="2"/><path d="M2 13v-.5a3.2 3.2 0 0 1 3.2-3.2h.8a3.2 3.2 0 0 1 3.2 3.2V13"/><path d="M11 3.8a1.9 1.9 0 0 1 0 3.6M11.6 9.7a2.8 2.8 0 0 1 2.4 2.8V13"/>',
+    shield: '<path d="M8 1.8 13 3.6v4.2c0 3.2-2.1 5.3-5 6.4-2.9-1.1-5-3.2-5-6.4V3.6z"/><path d="m5.8 8 1.5 1.5 2.9-3"/>',
+    report: '<path d="M8 2 14.4 13.4H1.6z"/><path d="M8 6.2v3.4M8 11.2v.2"/>',
+    ban: '<circle cx="8" cy="8" r="5.8"/><path d="m4 4 8 8"/>',
+    checkSmall: '<path d="m3.2 8 3 3 6.6-6.6"/>'
+  };
+  function ico(name) {
+    return '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || '') + '</svg>';
+  }
+  var INITIAL_COINS = 0; // 金币只来自共创世界作品 1:1 投币核验入账，注册不赠送
+  var LOBBY_ID = '00000000-0000-4000-8000-000000000001'; // 统一大群固定 ID，与 supabase/schema.sql 保持一致
+  var ASSISTANT_NAME = 'TeamFlow 小助手';
+  var CCW_WORK_OID = '6b2fdb43d78cdf713ad1ac67';
+  var CCW_DONATE_URL = 'https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF';
+  var SHOP_ITEMS = [
+    { id: 'coffee', cat: 'gift', name: '一杯咖啡', desc: '给熬夜写代码的伙伴提提神', price: 20, bg: '#fdf2e7',
+      art: '<circle cx="24" cy="24" r="20" fill="#fce8d5"/><path d="M13 20h21v10a8 8 0 0 1-8 8h-5a8 8 0 0 1-8-8z" fill="#fffdf9" stroke="#a66b45" stroke-width="2"/><path d="M34 23h4a4 4 0 0 1 0 8h-4" fill="none" stroke="#a66b45" stroke-width="2"/><path d="M15 30h17" stroke="#c99167" stroke-width="2" stroke-linecap="round"/><path d="M19 15c0-2 2-2.5 2-4.5M25 15c0-2 2-2.5 2-4.5M31 15c0-2 2-2.5 2-4.5" fill="none" stroke="#d99f6c" stroke-width="1.8" stroke-linecap="round"/>' },
+    { id: 'flower', cat: 'gift', name: '一束小花', desc: '送上一点好心情', price: 30, bg: '#fff0f3',
+      art: '<circle cx="24" cy="24" r="20" fill="#ffe0e8"/><path d="M24 26v13" stroke="#3f9e6b" stroke-width="2.4" stroke-linecap="round"/><path d="M24 32c-5 0-7-3-7-6 4 0 7 2 7 6zm0 0c5 0 7-3 7-6-4 0-7 2-7 6z" fill="#63bd8b"/><circle cx="17" cy="19" r="5" fill="#f27a9b"/><circle cx="31" cy="19" r="5" fill="#f79cb4"/><circle cx="24" cy="14" r="5.5" fill="#ff6f91"/><circle cx="24" cy="14" r="2.2" fill="#ffd166"/><circle cx="17" cy="19" r="1.8" fill="#ffd166"/><circle cx="31" cy="19" r="1.8" fill="#ffd166"/>' },
+    { id: 'star', cat: 'gift', name: '幸运星', desc: '愿这次灵感一次就过', price: 50, bg: '#fff8e3',
+      art: '<circle cx="24" cy="24" r="20" fill="#ffedbf"/><path d="m24 8 4.6 9.4 10.4 1.5-7.5 7.3 1.8 10.3L24 31.7l-9.3 4.8 1.8-10.3-7.5-7.3 10.4-1.5z" fill="#ffc845" stroke="#e29c1b" stroke-width="1.6" stroke-linejoin="round"/><path d="m24 15 2.2 4.5" stroke="#fff6d6" stroke-width="2" stroke-linecap="round"/><circle cx="37" cy="12" r="2" fill="#ffe08a"/>' },
+    { id: 'badge', cat: 'gift', name: '纪念徽章', desc: '送给一起扛过版本的伙伴', price: 80, bg: '#edf3ff',
+      art: '<circle cx="24" cy="24" r="20" fill="#dce9ff"/><path d="m17 25-3 14 10-5 10 5-3-14z" fill="#6c9dff"/><circle cx="24" cy="19" r="10" fill="#4a86ff" stroke="#2f6ad9" stroke-width="1.5"/><path d="m24 12 2 4.1 4.5.7-3.3 3.2.8 4.5-4-2.1-4 2.1.8-4.5-3.3-3.2 4.5-.7z" fill="#ffd166"/>' },
+    { id: 'rocket', cat: 'gift', name: '小火箭', desc: '祝项目一飞冲天', price: 150, bg: '#ebf6ff',
+      art: '<circle cx="24" cy="24" r="20" fill="#d6ecff"/><path d="M31 10c5-1.3 7.6 1.3 6.3 6.3-1.5 5.8-5.8 10-11.4 12l-6.9-6.9c2-5.6 6.2-9.9 12-11.4z" fill="#f8fbff" stroke="#4b8de3" stroke-width="1.8"/><circle cx="29" cy="17" r="3" fill="#63b3ff" stroke="#2f7ad6" stroke-width="1.3"/><path d="m18.9 21.2-5.4 1.3 1.8 3.2 3.8-.7M22 26.5l-1.3 5.4-3.2-1.8.7-3.8" fill="#7fa8e8"/><path d="M17 30c-2 4-1 7 1 9 2-2 3-5 1-9z" fill="#ff8a5b"/>' },
+    { id: 'crown', cat: 'gift', name: '皇冠', desc: '今日最佳贡献者', price: 300, bg: '#fff6e1',
+      art: '<circle cx="24" cy="24" r="20" fill="#ffebc2"/><path d="M9 33 12 15l8 6 4-10 4 10 8-6 3 18z" fill="#ffc94d" stroke="#dc9a1e" stroke-width="1.7" stroke-linejoin="round"/><rect x="10" y="33" width="28" height="5" rx="2" fill="#e8a72c"/><circle cx="24" cy="26" r="2.6" fill="#ff6b8b"/><circle cx="16" cy="27" r="2" fill="#63b3ff"/><circle cx="32" cy="27" r="2" fill="#63b3ff"/>' },
+    { id: 'cover_minimal', cat: 'packet', name: '极简封面', desc: '克制的灰阶线条，默认可用', price: 0, bg: '#f1f3f7',
+      art: '<rect x="11" y="8" width="26" height="32" rx="4" fill="#ffffff" stroke="#b9c0cc" stroke-width="1.8"/><path d="M11 18h26" stroke="#d5dae2" stroke-width="1.8"/><circle cx="24" cy="24" r="5" fill="#3370ff"/><path d="M21 24h6M24 21v6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>' },
+    { id: 'cover_night', cat: 'packet', name: '星夜封面', desc: '点亮深夜的聊天窗口', price: 50, bg: '#ebefff',
+      art: '<rect x="11" y="8" width="26" height="32" rx="4" fill="#2c3a66"/><path d="M11 18h26" stroke="#485a8f" stroke-width="1.8"/><path d="m19 25 1.2 2.6 2.8.4-2 2 .5 2.8-2.5-1.3-2.5 1.3.5-2.8-2-2 2.8-.4z" fill="#ffd66b"/><circle cx="31" cy="29" r="1.8" fill="#a7c4ff"/><circle cx="29" cy="22" r="1.2" fill="#fff"/>' },
+    { id: 'cover_party', cat: 'packet', name: '庆典封面', desc: '适合生日与庆祝时刻', price: 100, bg: '#fff0ea',
+      art: '<rect x="11" y="8" width="26" height="32" rx="4" fill="#ff7a6b"/><path d="M11 18h26" stroke="#ffb0a4" stroke-width="1.8"/><circle cx="24" cy="25" r="5.5" fill="#ffd166"/><path d="M24 17v2M15 21l2 1M33 21l-2 1M15 30l2-1M33 30l-2-1" stroke="#fff2c2" stroke-width="1.8" stroke-linecap="round"/><path d="M24 22v6M21 25h6" stroke="#e88332" stroke-width="1.6" stroke-linecap="round"/>' }
+  ];
+  var CELEBRATIONS = [
+    { id: 'fireworks', name: '烟花', desc: '在全群点亮夜空', cost: 60, target: 3, bg: '#eef0ff',
+      art: '<circle cx="24" cy="24" r="20" fill="#dfe4ff"/><g stroke-linecap="round" stroke-width="2.4"><path d="M24 7v8M24 33v8M7 24h8M33 24h8M12 12l5.5 5.5M30.5 30.5 36 36M36 12l-5.5 5.5M17.5 30.5 12 36" stroke="#5b7cfa"/></g><circle cx="24" cy="24" r="4" fill="#ffc845"/><circle cx="14" cy="9" r="2" fill="#ff7a9b"/><circle cx="36" cy="16" r="2" fill="#ff9d5c"/>' },
+    { id: 'birthday', name: '生日', desc: '为伙伴庆祝生日', cost: 80, target: 3, bg: '#fff0f4',
+      art: '<circle cx="24" cy="24" r="20" fill="#ffe0ea"/><rect x="11" y="24" width="26" height="14" rx="3" fill="#fff6f8" stroke="#f07a9c" stroke-width="1.6"/><path d="M11 30c3 2 6 2 9 0 3 2 6 2 9 0 3 2 6 2 8 0" fill="none" stroke="#ff8dae" stroke-width="2"/><rect x="22" y="13" width="4" height="10" rx="1.5" fill="#72b5ff"/><path d="M24 13c-2-3 2-4 0-7" fill="none" stroke="#ff9d3d" stroke-width="2" stroke-linecap="round"/><circle cx="24" cy="5" r="1.8" fill="#ffd166"/>' },
+    { id: 'confetti', name: '撒花', desc: '轻量庆祝，一起撒花', cost: 40, target: 2, bg: '#e8f9f2',
+      art: '<circle cx="24" cy="24" r="20" fill="#d4f3e5"/><rect x="12" y="12" width="5" height="5" rx="1.4" transform="rotate(20 14 14)" fill="#ff7a9b"/><rect x="29" y="10" width="5" height="5" rx="1.4" transform="rotate(-18 31 12)" fill="#ffc845"/><rect x="9" y="27" width="5" height="5" rx="1.4" transform="rotate(-30 11 29)" fill="#5b8cff"/><rect x="33" y="28" width="5" height="5" rx="1.4" transform="rotate(25 35 30)" fill="#3fc49a"/><circle cx="24" cy="20" r="3" fill="#ff8a5b"/><path d="m24 26-2 10M24 26l4 10" stroke="#7c8798" stroke-width="1.8" stroke-linecap="round"/>' },
+    { id: 'cannon', name: '礼炮', desc: '重要节点的全群礼炮', cost: 100, target: 4, bg: '#f2edff',
+      art: '<circle cx="24" cy="24" r="20" fill="#e5dbff"/><path d="M10 35 29 21l4 5-17 13z" fill="#7b61ff" stroke="#5d44d6" stroke-width="1.5"/><path d="m29 14 2 4M36 13l-1 4M39 20l-4 1M24 10l1 4" stroke="#ffb84d" stroke-width="2.2" stroke-linecap="round"/><circle cx="34" cy="25" r="2.2" fill="#ff7a9b"/><circle cx="24" cy="20" r="1.8" fill="#3fc49a"/>' }
+  ];
+  var CHAT_BACKGROUNDS = [
+    { id: 'bg_mist', cat: 'background', name: '浅雾白', desc: '默认清爽底纹，让消息更清晰', price: 0, bg: '#f2f4f8',
+      art: '<rect width="48" height="48" rx="10" fill="#eef1f7"/><circle cx="14" cy="14" r="9" fill="#ffffff" opacity=".8"/><circle cx="36" cy="34" r="12" fill="#dfe6f2"/><path d="M6 38c8-7 16-7 24 0s12 6 14 4" fill="none" stroke="#c4cee0" stroke-width="2"/>' },
+    { id: 'bg_dawn', cat: 'background', name: '晨光橘', desc: '柔和暖阳渐变，聊天更温暖', price: 60, bg: '#fff1e6',
+      art: '<defs><linearGradient id="bga1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff6e8"/><stop offset="1" stop-color="#ffd7bd"/></linearGradient></defs><rect width="48" height="48" rx="10" fill="url(#bga1)"/><circle cx="32" cy="16" r="8" fill="#ffb26b"/><path d="M4 36c9-6 17-6 26 0s12 4 18 1v11H4z" fill="#ffc6a3" opacity=".7"/>' },
+    { id: 'bg_sakura', cat: 'background', name: '樱花粉', desc: '轻盈花瓣底纹，适合轻松闲聊', price: 80, bg: '#fff0f5',
+      art: '<rect width="48" height="48" rx="10" fill="#ffe8f0"/><circle cx="14" cy="18" r="5" fill="#ff9ebb"/><circle cx="28" cy="12" r="4" fill="#ffc2d4"/><circle cx="34" cy="30" r="6" fill="#ff8fae"/><circle cx="18" cy="34" r="3.5" fill="#ffb6cb"/><path d="M8 42c10-5 22-4 34 0" fill="none" stroke="#f4a6bf" stroke-width="2" stroke-linecap="round"/>' },
+    { id: 'bg_mint', cat: 'background', name: '薄荷绿', desc: '清透薄荷色，久看也舒服', price: 70, bg: '#e8f8f2',
+      art: '<rect width="48" height="48" rx="10" fill="#ddf5eb"/><path d="M8 40c4-16 16-24 32-26-2 16-12 26-28 28" fill="#a5e5cc"/><path d="M10 40c8-10 18-17 30-24" fill="none" stroke="#58c39c" stroke-width="1.8" stroke-linecap="round"/><circle cx="36" cy="12" r="3" fill="#fff" opacity=".8"/>' },
+    { id: 'bg_night', cat: 'background', name: '静夜蓝', desc: '深蓝夜色，专注深夜对话', price: 120, bg: '#253457',
+      art: '<rect width="48" height="48" rx="10" fill="#26365a"/><circle cx="34" cy="14" r="7" fill="#e8eeff"/><circle cx="37" cy="12" r="6" fill="#26365a"/><circle cx="10" cy="12" r="1.5" fill="#ffd66b"/><circle cx="19" cy="20" r="1.2" fill="#fff"/><circle cx="14" cy="33" r="1.4" fill="#a7c4ff"/><circle cx="30" cy="36" r="1.2" fill="#fff"/>' },
+    { id: 'bg_starry', cat: 'background', name: '星河紫', desc: '紫调星河，庆祝时刻更出彩', price: 150, bg: '#efeaff',
+      art: '<defs><linearGradient id="bga2" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3b2c6b"/><stop offset="1" stop-color="#7a5bd0"/></linearGradient></defs><rect width="48" height="48" rx="10" fill="url(#bga2)"/><path d="m18 14 2 4.5 4.8.7-3.5 3.4.8 4.8-4.1-2.2-4.1 2.2.8-4.8-3.5-3.4 4.8-.7z" fill="#ffd76b"/><circle cx="35" cy="12" r="1.6" fill="#fff"/><circle cx="10" cy="34" r="1.5" fill="#b7a8ff"/><circle cx="36" cy="34" r="1.8" fill="#fff"/>' }
+  ];
+  var SETTINGS_KEY = 'teamflow_settings_v1';
+  var defaultSettings = {
+    ctrlEnter: false, sound: false, readReceipt: true, fontSize: 'normal',
+    desktopNotify: true, shakeEnabled: true, shakeStrength: 'normal',
+    muteStart: '22:00', muteEnd: '08:00', theme: 'light', statusVisible: true,
+    emailFindable: true,
+    channelAutoAccept: true, channelReceipt: true, channelEmail: '',
+    channels: { app: true, email: true, webhook: false }
+  };
+  var settings = Object.assign({}, defaultSettings, readJson(SETTINGS_KEY, {}));
+  settings.channels = Object.assign({}, defaultSettings.channels, settings.channels || {});
+  function saveSettings() { writeJson(SETTINGS_KEY, settings); applySettings(); }
+  function applySettings() {
+    document.documentElement.setAttribute('data-theme', settings.theme || 'light');
+    document.documentElement.setAttribute('data-font', settings.fontSize || 'normal');
+    var tip = $('composerTip');
+    if (tip) tip.textContent = settings.ctrlEnter ? 'Ctrl + Enter 发送 · Enter 换行' : 'Enter 发送 · Shift + Enter 换行';
+  }
+  var config = DEFAULT_CLOUD_CONFIG;
+  var session = readJson(SESSION_KEY, null);
+  var isCloud = !!(config && config.url && config.key);
+  var state = {
+    currentUser: null,
+    activeConv: null,
+    activeDept: '全部联系人',
+    activeProject: 'all',
+    convFilter: 'all',
+    noticeFilter: 'all',
+    conversations: [],
+    messages: {},
+    members: [],
+    departments: ['全部联系人'],
+    projects: [],
+    todos: [],
+    notifications: [],
+    favorites: [],
+    groupNicknames: {},
+    status: 'online',
+    quote: null,
+    reactionTarget: null,
+    lastSendAt: 0,
+    pollTimer: null,
+    newChatKind: 'direct',
+    todoFromGroup: false,
+    multiSelect: false,
+    selectedMsgIds: [],
+    forwardSource: [],
+    nicknameTarget: null,
+    realtimeSocket: null,
+    realtimeRetryTimer: null,
+    refreshTimer: null,
+    typingTimer: null,
+    lastTypingSentAt: 0,
+    wallet: { coins: 0, ledger: [] },
+    shopBag: {},
+    shopTab: 'gift',
+    adminTab: 'overview',
+    adminTarget: null,
+    bans: [],
+    reports: [],
+    auditLogs: [],
+    giftChoice: 'coffee',
+    celebrateMode: 'solo',
+    celebrateChoice: 'fireworks',
+    celebrateTimer: null,
+    seenCelebrations: {},
+    globalAnnouncements: [],
+    announcementAcks: [],
+    announcementComments: {},
+    shopPrices: {},
+    activeChatBg: '',
+    groupCheckins: {},
+    detailMode: 'overview',
+    groupSettingsTab: 'info',
+    groupSettingsConvId: null,
+    reportTarget: null,
+    coinMode: 'delta',
+    ccwBindings: {},
+    ccwVerifications: [],
+    ccwApproveTarget: null
+  };
+  var deferredInstallPrompt = null;
+
+  function readJson(key, fallback) {
+    try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+    catch (e) { return fallback; }
+  }
+  function writeJson(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
+  function escapeHtml(text) {
+    return String(text == null ? '' : text).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function uid() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    var h = '0123456789abcdef', p = '';
+    for (var i = 0; i < 32; i++) p += h[Math.floor(Math.random() * 16)];
+    return p.slice(0, 8) + '-' + p.slice(8, 12) + '-4' + p.slice(13, 16) + '-a' + p.slice(17, 20) + '-' + p.slice(20, 32);
+  }
+  function nowLabel() {
+    var d = new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function todayLabel() {
+    var d = new Date();
+    return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+  function formatBytes(n) {
+    return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  }
+  function renderTextWithMentions(text) {
+    return escapeHtml(text).replace(/(@[\u4e00-\u9fa5A-Za-z0-9_]{1,12})/g, '<span class="mention">$1</span>');
+  }
+  function isAdmin() { return !!(state.currentUser && state.currentUser.role === 'admin'); }
+  function updateCoinDisplays() {
+    var val = state.wallet.coins || 0;
+    ['coinBalanceValue', 'shopCoinValue', 'rpBalance', 'giftBalance'].forEach(function (id) {
+      var el = $(id); if (el) el.textContent = String(val);
+    });
+  }
+  function adjustCoins(targetId, delta, reason) {
+    delta = Math.round(Number(delta) || 0);
+    if (!delta) return false;
+    var target = state.members.find(function (m) { return m.id === targetId; }) || state.currentUser;
+    if (!target) return false;
+    var next = Math.max(0, (target.coins || 0) + delta);
+    var actual = next - (target.coins || 0);
+    if (!actual) return false;
+    target.coins = next;
+    var isSelf = state.currentUser && targetId === state.currentUser.id;
+    if (isSelf) {
+      state.wallet.coins = next;
+      state.wallet.ledger.unshift({ id: uid(), delta: actual, reason: reason || '金币变动', time: nowLabel() });
+      state.wallet.ledger = state.wallet.ledger.slice(0, 100);
+      updateCoinDisplays();
+    }
+    cloudApplyCoins(target.id, actual, reason || '金币变动').catch(function () {
+      $('syncStatus').textContent = '金币同步失败，请检查云端 RPC 是否已安装';
+    });
+    if (!$('pageShop').classList.contains('hidden')) renderShop();
+    if (!$('pageAdmin').classList.contains('hidden')) renderAdmin();
+    return true;
+  }
+  function adminLog(action, detail) {
+    state.auditLogs.unshift({ id: uid(), action: action, detail: detail || '', time: nowLabel(), admin: state.currentUser ? state.currentUser.name : '' });
+    state.auditLogs = state.auditLogs.slice(0, 100);
+    api('/rest/v1/admin_audit_logs', {
+      method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+      body: JSON.stringify({ admin_id: state.currentUser.id, action: action, detail: detail || '' })
+    }).catch(function () {});
+  }
+  function allShopCatalog() { return SHOP_ITEMS.concat(CELEBRATIONS, CHAT_BACKGROUNDS); }
+  function applyShopPrices() {
+    allShopCatalog().forEach(function (item) {
+      var p = state.shopPrices[item.id];
+      if (typeof p === 'number' && isFinite(p) && p >= 0) {
+        if (item.price !== undefined) item.price = Math.round(p);
+        else item.cost = Math.round(p);
+      }
+    });
+  }
+  function applyChatBackground() {
+    var panel = $('chatPanel');
+    if (panel) panel.setAttribute('data-chat-bg', state.activeChatBg || '');
+  }
+  function itemById(id) { return allShopCatalog().find(function (x) { return x.id === id; }) || SHOP_ITEMS[0]; }
+  function celebrationById(id) { return CELEBRATIONS.find(function (x) { return x.id === id; }) || CELEBRATIONS[0]; }
+  function drawSvg(paths, size) {
+    return '<svg viewBox="0 0 16 16" width="' + (size || 20) + '" height="' + (size || 20) + '" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>';
+  }
+  function drawShopArt(item, size) {
+    var s = size || 40;
+    return '<svg viewBox="0 0 48 48" width="' + s + '" height="' + s + '" xmlns="http://www.w3.org/2000/svg">' + (item.art || '') + '</svg>';
+  }
+  function artStyle(item) { return ' style="--art-bg:' + (item.bg || '#f4f6f9') + '"'; }
+  var announcementFilter = 'all';
+  var STATUS_LABELS = { online: '在线', busy: '忙碌', away: '离开', invisible: '隐身' };
+  function statusOf(m) {
+    var st = (m && m.status) || 'online';
+    if (settings && !settings.statusVisible && !(state.currentUser && m && m.id === state.currentUser.id)) return 'invisible';
+    return st;
+  }
+  function updateStatusIndicator() {
+    var dot = $('titlebarStatus');
+    var st = state.currentUser ? (state.currentUser.status || state.status || 'online') : 'online';
+    dot.className = 'status-dot ' + st;
+    dot.title = STATUS_LABELS[st] || '在线';
+    var avatar = $('railAvatar');
+    if (avatar) avatar.title = (state.currentUser ? state.currentUser.name : '') + ' · ' + (STATUS_LABELS[st] || '在线');
+  }
+  function avatarWithStatus(m, round) {
+    return '<span class="avatar-wrap">' + avatarHtml(m, round) + '<span class="status-dot ' + escapeHtml(statusOf(m)) + '" title="' + escapeHtml(STATUS_LABELS[statusOf(m)] || '在线') + '"></span></span>';
+  }
+  function isAssistantMessageFromBot(conv, m) {
+    if (!conv || !conv.isAssistant || !m || !state.currentUser) return false;
+    var isOther = m.sender !== state.currentUser.id;
+    return isAdmin() ? !isOther : isOther;
+  }
+  function displayNameInConv(conv, m) {
+    if (conv && conv.isAssistant) {
+      var isOther = m.id !== state.currentUser.id;
+      return (isAdmin() ? isOther : !isOther) ? (m.name || '成员') : ASSISTANT_NAME;
+    }
+    if (!conv || conv.type !== 'group') return m.name;
+    var map = state.groupNicknames[conv.id] || {};
+    return map[m.id] || m.name;
+  }
+  function toggleFavorite(memberId) {
+    var idx = state.favorites.indexOf(memberId);
+    var added = idx < 0;
+    if (added) state.favorites.push(memberId); else state.favorites.splice(idx, 1);
+     renderMembers(state.activeDept); renderConversations();
+    pushNotice({ type: 'special', title: added ? '已设为特别关心' : '已取消特别关心',
+      body: memberById(memberId).name + (added ? ' 的消息将优先提醒你' : ' 不再特别提醒') });
+  }
+  function isFavorite(memberId) { return state.favorites.indexOf(memberId) >= 0; }
+  function convIsFavorite(conv) {
+    if (!conv) return false;
+    return conv.memberIds.some(function (id) { return isFavorite(id); });
+  }
+  var shakeOverlayTimer = null;
+  var shakeReplyConv = null;
+  function shakeWindow() {
+    if (!settings.shakeEnabled) return;
+    var el = $('appWindow');
+    if (el.classList.contains('is-mini')) toggleMiniMode(false);
+    var cls = 'shake-' + (settings.shakeStrength || 'normal');
+    el.classList.remove('shake-light', 'shake-normal', 'shake-strong');
+    void el.offsetWidth;
+    el.classList.add(cls);
+    setTimeout(function () { el.classList.remove(cls); }, 700);
+  }
+  function openShakeOverlay(fromName, convId, outgoing) {
+    if (!settings.shakeEnabled && !outgoing && convId !== 'preview') return;
+    var overlay = $('shakeOverlay');
+    shakeReplyConv = convId || null;
+    $('shakeOverlayTitle').textContent = outgoing ? '震动提醒已发送' : '窗口震动提醒';
+    var conv = state.conversations.find(function (c) { return c.id === convId; });
+    var convName = conv ? convDisplayName(conv) : '当前会话';
+    $('shakeOverlayBody').textContent = convId === 'preview'
+      ? '这是震动提醒的专属提示界面，可在设置中调整强度与开关。'
+      : (outgoing ? '已向「' + convName + '」发送窗口震动提醒。' : fromName + ' 在「' + convName + '」向你发送了震动提醒。');
+    $('btnShakeReply').classList.toggle('hidden', !!outgoing || convId === 'preview');
+    overlay.classList.remove('hidden');
+    if (shakeOverlayTimer) clearTimeout(shakeOverlayTimer);
+    shakeOverlayTimer = setTimeout(function () { overlay.classList.add('hidden'); }, 7000);
+  }
+  $('btnShakeDismiss').addEventListener('click', function () { $('shakeOverlay').classList.add('hidden'); });
+  $('btnShakeReply').addEventListener('click', function () {
+    $('shakeOverlay').classList.add('hidden');
+    if (shakeReplyConv && shakeReplyConv !== 'preview') {
+      var conv = state.conversations.find(function (c) { return c.id === shakeReplyConv; });
+      if (conv) {
+        state.activeConv = conv.id;
+        setNav('chat'); selectConversation(conv.id); triggerShake(conv, true);
+      }
+    }
+  });
+  function flashWindow() {
+    if (document.hidden) return;
+    var el = $('appWindow');
+    el.classList.remove('urgent-flash');
+    void el.offsetWidth;
+    el.classList.add('urgent-flash');
+    setTimeout(function () { el.classList.remove('urgent-flash'); }, 1900);
+  }
+  function playBeep() {
+    if (!settings.sound) return;
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      var ctx = new Ctx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'sine'; osc.frequency.value = 660;
+      gain.gain.setValueAtTime(.04, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + .12);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + .13);
+      setTimeout(function () { ctx.close(); }, 300);
+    } catch (e) {}
+  }
+  function desktopNotice(title, body) {
+    if (!settings.desktopNotify || !('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+    try { new Notification(title, { body: body }); } catch (e) {}
+  }
+  function toggleMiniMode(force) {
+    var el = $('appWindow');
+    var next = typeof force === 'boolean' ? force : !el.classList.contains('is-mini');
+    if (next && isMaximized) toggleMaximize();
+    el.classList.toggle('is-mini', next);
+    $('btnMiniMode').title = next ? '展开完整窗口' : '迷你小窗';
+    if (!isMaximized) setTimeout(centerWindow, 0);
+  }
+  function pushNotice(n, targetUserId) {
+    var item = Object.assign({ id: uid(), read: false, urgent: false, time: nowLabel(), created_at: new Date().toISOString() }, n);
+    state.notifications.unshift(item);
+    var receiver = targetUserId || (state.currentUser && state.currentUser.id);
+    if (isCloud && receiver) {
+      cloudUpsert('notifications', {
+        id: item.id, user_id: receiver, type: item.type, title: item.title,
+        body: item.body || '', conv_id: item.convId || null, urgent: item.urgent, read: false
+      }).catch(function () {});
+    }
+    updateBadges();
+        return item;
+  }
+  function currentConv() {
+    return state.conversations.find(function (c) { return c.id === state.activeConv; }) || null;
+  }
+  function convDisplayName(conv) {
+    if (!conv) return 'TeamFlow';
+    if (conv.isAssistant) {
+      if (!isAdmin()) return ASSISTANT_NAME;
+      var uid0 = conv.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || conv.memberIds[0];
+      return memberById(uid0).name + ' · 小助手会话';
+    }
+    if (conv.type === 'direct') {
+      var otherId = conv.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || conv.memberIds[0];
+      return memberById(otherId).name;
+    }
+    return conv.name;
+  }
+  function assistantAvatar() {
+    return avatarWithStatus({ name: ASSISTANT_NAME, color: '#4f46e5' }, true);
+  }
+
+  /* ---------------- 浮动窗口控制 ---------------- */
+  var win = $('appWindow');
+  var isMaximized = false;
+  var drag = null;
+  var resizing = null;
+
+  function setWindowPosition(left, top) {
+    win.style.left = left + 'px';
+    win.style.top = top + 'px';
+    win.style.transform = 'none';
+  }
+  function centerWindow() {
+    var rect = win.getBoundingClientRect();
+    setWindowPosition(Math.max(12, (window.innerWidth - rect.width) / 2), Math.max(12, (window.innerHeight - rect.height) / 2));
+  }
+  function toggleMaximize() {
+    isMaximized = !isMaximized;
+    win.classList.toggle('is-maximized', isMaximized);
+    $('maxIcon').innerHTML = isMaximized
+      ? '<rect x="2.8" y="2.8" width="5.6" height="5.6" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4.2 2.2V1.6h6.2v6.2h-.6" fill="none" stroke="currentColor" stroke-width="1.2"/>'
+      : '<rect x="2.2" y="2.2" width="7.6" height="7.6" fill="none" stroke="currentColor" stroke-width="1.3"/>';
+    if (!isMaximized) setTimeout(centerWindow, 0);
+  }
+  function hideWindow() { win.classList.add('is-hidden'); $('restorePill').classList.remove('hidden'); }
+  function showWindow() { win.classList.remove('is-hidden'); $('restorePill').classList.add('hidden'); if (!isMaximized) centerWindow(); }
+  $('btnMinimize').addEventListener('click', hideWindow);
+  $('btnClose').addEventListener('click', hideWindow);
+  $('btnMaximize').addEventListener('click', toggleMaximize);
+  $('btnMiniMode').addEventListener('click', function () { toggleMiniMode(); });
+  $('btnExitMini').addEventListener('click', function () { toggleMiniMode(false); });
+  $('titlebarStatus').addEventListener('click', function () {
+    var order = ['online', 'busy', 'away', 'invisible'];
+    var cur = state.currentUser ? (state.currentUser.status || 'online') : 'online';
+    var next = order[(order.indexOf(cur) + 1) % order.length];
+    state.status = next;
+    if (state.currentUser) {
+      state.currentUser.status = next;
+      var idx = state.members.findIndex(function (m) { return m.id === state.currentUser.id; });
+      if (idx >= 0) state.members[idx].status = next;
+      if (isCloud) cloudUpsert('profiles', profileRow(state.currentUser)).catch(function () {});
+    }
+    updateStatusIndicator();  renderConversations(); renderMembers(state.activeDept); renderChat();
+  });
+  $('restorePill').addEventListener('click', showWindow);
+  $('titlebar').addEventListener('dblclick', function (e) { if (!e.target.closest('.window-controls')) toggleMaximize(); });
+  $('titlebar').addEventListener('mousedown', function (e) {
+    if (e.target.closest('.window-controls') || isMaximized) return;
+    var rect = win.getBoundingClientRect();
+    drag = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    setWindowPosition(rect.left, rect.top);
+    document.body.style.userSelect = 'none';
+  });
+  $('resizeHandle').addEventListener('mousedown', function (e) {
+    if (isMaximized) return;
+    e.stopPropagation();
+    var rect = win.getBoundingClientRect();
+    resizing = { x: e.clientX, y: e.clientY, w: rect.width, h: rect.height };
+  });
+  document.addEventListener('mousemove', function (e) {
+    if (drag) setWindowPosition(Math.min(window.innerWidth - 120, Math.max(0, e.clientX - drag.x)), Math.min(window.innerHeight - 60, Math.max(0, e.clientY - drag.y)));
+    if (resizing) {
+      win.style.width = Math.max(620, resizing.w + e.clientX - resizing.x) + 'px';
+      win.style.height = Math.max(420, Math.min(window.innerHeight - 24, resizing.h + e.clientY - resizing.y)) + 'px';
+    }
+  });
+  document.addEventListener('mouseup', function () { drag = null; resizing = null; document.body.style.userSelect = ''; });
+  window.addEventListener('resize', function () {
+    if (isMaximized || win.classList.contains('is-hidden')) return;
+    var r = win.getBoundingClientRect();
+    if (r.right > window.innerWidth || r.bottom > window.innerHeight) {
+      win.style.left = Math.max(0, Math.min(r.left, window.innerWidth - r.width)) + 'px';
+      win.style.top = Math.max(0, Math.min(r.top, window.innerHeight - r.height)) + 'px';
+    }
+  });
+
+  /* ---------------- Supabase REST 适配 ---------------- */
+  function api(path, options) {
+    var opts = options || {};
+    var attempt = function (retried) {
+      var headers = Object.assign({ apikey: config.key, 'Content-Type': 'application/json' }, opts.headers || {});
+      return fetch(config.url.replace(/\/$/, '') + path, Object.assign({}, opts, { headers: headers }))
+        .then(function (r) { return r.text().then(function (t) {
+          var data = null;
+          try { data = t ? JSON.parse(t) : null; } catch (e) { data = t; }
+          if (r.status === 401 && !retried && session && session.refresh_token) {
+            return cloudRefreshSession().then(function () { return attempt(true); });
+          }
+          if (!r.ok) throw new Error((data && (data.msg || data.message || data.error_description)) || ('请求失败 ' + r.status));
+          return data;
+        }); });
+    };
+    return attempt(false);
+  }
+  function saveSession(data) {
+    var expiresAt = data.expires_at ? Math.round(data.expires_at * 1000) : (Date.now() + (data.expires_in || 3600) * 1000);
+    session = { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: expiresAt, user: data.user };
+    writeJson(SESSION_KEY, session);
+    return data.user;
+  }
+  function cloudRefreshSession() {
+    if (!config || !session || !session.refresh_token) return Promise.reject(new Error('登录已过期'));
+    return fetch(config.url.replace(/\/$/, '') + '/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST',
+      headers: { apikey: config.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: session.refresh_token })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('登录已过期，请重新登录');
+      return r.json();
+    }).then(saveSession);
+  }
+  function cloudHeaders() { return { Authorization: 'Bearer ' + (session && session.access_token) }; }
+  function cloudUpsert(table, row) {
+    var list = Array.isArray(row) ? row : [row];
+    var r = list[0] || {};
+    var filters = [];
+    if (r.id) filters.push('id=eq.' + encodeURIComponent(r.id));
+    else if (r.conversation_id && r.user_id) {
+      filters.push('conversation_id=eq.' + encodeURIComponent(r.conversation_id));
+      filters.push('user_id=eq.' + encodeURIComponent(r.user_id));
+    } else if (r.user_id && r.item_id) {
+      filters.push('user_id=eq.' + encodeURIComponent(r.user_id));
+      filters.push('item_id=eq.' + encodeURIComponent(r.item_id));
+    }
+    if (filters.length) {
+      return api('/rest/v1/' + table + '?' + filters.join('&'), {
+        method: 'PATCH', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+        body: JSON.stringify(list)
+      }).then(function (rows) {
+        if (rows && rows.length) return rows;
+        return api('/rest/v1/' + table, {
+          method: 'POST', headers: Object.assign({ Prefer: 'resolution=merge-duplicates,return=representation' }, cloudHeaders()),
+          body: JSON.stringify(list)
+        });
+      });
+    }
+    return api('/rest/v1/' + table, {
+      method: 'POST', headers: Object.assign({ Prefer: 'resolution=merge-duplicates,return=representation' }, cloudHeaders()),
+      body: JSON.stringify(list)
+    });
+  }
+  function cloudSendCode(email) {
+    return api('/auth/v1/otp', { method: 'POST', body: JSON.stringify({ email: email, create_user: true, should_create_user: true }) });
+  }
+  function cloudVerifyCode(email, code) {
+    return api('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ email: email, token: code, type: 'email' }) })
+      .then(saveSession)
+      .then(function () { return session.user; });
+  }
+  function cloudSignInPassword(email, password) {
+    return api('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: email, password: password }) })
+      .then(saveSession)
+      .then(function () { return session.user; });
+  }
+  function cloudSetPassword(password) {
+    return api('/auth/v1/user', { method: 'PUT', headers: cloudHeaders(), body: JSON.stringify({ password: password }) });
+  }
+  function cloudApplyCoins(userId, delta, reason) {
+    return api('/rest/v1/rpc/apply_coin_delta', {
+      method: 'POST', headers: cloudHeaders(),
+      body: JSON.stringify({ p_user_id: userId, p_delta: delta, p_reason: reason || '金币变动' })
+    });
+  }
+  function formatCloudTime(iso) {
+    if (!iso) return nowLabel();
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? nowLabel() : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function cloudEnsureLobby(profile) {
+    // 服务端触发器负责注册即入大群；此处幂等兜底，兼容先建库后升级脚本
+    var lobby = { id: LOBBY_ID, name: 'TeamFlow 大群', type: 'group', created_by: profile.id, is_lobby: true, pinned: true, description: '所有成员加入后自动进入的统一大群', allow_invite: false };
+    return api('/rest/v1/conversations?select=id&id=eq.' + encodeURIComponent(LOBBY_ID), { headers: cloudHeaders() })
+      .then(function (rows) {
+        if (rows && rows.length) return LOBBY_ID;
+        return api('/rest/v1/conversations', {
+          method: 'POST', headers: Object.assign({ Prefer: 'resolution=ignore-duplicates' }, cloudHeaders()),
+          body: JSON.stringify(lobby)
+        }).then(function () { return LOBBY_ID; }).catch(function () { return LOBBY_ID; });
+      })
+      .then(function (cid) {
+        return api('/rest/v1/conversation_members', {
+          method: 'POST', headers: Object.assign({ Prefer: 'resolution=ignore-duplicates' }, cloudHeaders()),
+          body: JSON.stringify({ conversation_id: cid, user_id: profile.id, role: profile.role === 'admin' ? 'admin' : 'member' })
+        }).catch(function () {});
+      })
+      .then(function () { return profile; });
+  }
+  function cloudBootstrap(user, opts) {
+    var email = user.email || '';
+    var displayName = (opts && opts.displayName) || email.split('@')[0] || '用户';
+    return api('/rest/v1/profiles?select=*&id=eq.' + encodeURIComponent(user.id), { headers: cloudHeaders() })
+      .then(function (rows) {
+        if (rows && rows.length) return rows[0];
+        return api('/rest/v1/rpc/is_first_user', { method: 'POST', headers: cloudHeaders(), body: '{}' })
+          .catch(function () { return false; })
+          .then(function (first) {
+            return api('/rest/v1/profiles', {
+              method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+              body: JSON.stringify({ id: user.id, email: email, display_name: displayName, group_name: '未分组', bio: '', color: '#3370ff', online_status: 'online', role: first ? 'admin' : 'member', coins: INITIAL_COINS })
+            }).then(function (created) {
+              cloudApplyCoins(user.id, INITIAL_COINS, '注册赠送').catch(function () {});
+              return created[0];
+            });
+          });
+      })
+      .then(function (profile) {
+        state.currentUser = { id: profile.id, code: profile.member_code || '', name: profile.display_name, email: email, group: profile.group_name, bio: profile.bio, color: profile.color || '#3370ff', status: profile.online_status || 'online', role: profile.role || 'member', coins: profile.coins || 0, banned: !!profile.is_banned, createdAt: profile.created_at, lastLogin: profile.last_login_at, chatBackground: profile.chat_background || '' };
+        state.activeChatBg = profile.chat_background || '';
+        applyChatBackground();
+        state.status = state.currentUser.status;
+        updateAdminVisibility();
+        return cloudEnsureLobby(profile).catch(function () {}).then(function () { return profile; });
+      })
+      .then(function () {
+        return Promise.all([
+          api('/rest/v1/public_profiles?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/conversation_members?select=conversation_id,role,group_nickname,group_title,is_muted,muted_until&user_id=eq.' + encodeURIComponent(profile.id), { headers: cloudHeaders() }),
+          api('/rest/v1/projects?select=*', { headers: cloudHeaders() }),
+          api('/rest/v1/todos?select=*&order=created_at.asc', { headers: cloudHeaders() }),
+          api('/rest/v1/notifications?select=*&user_id=eq.' + encodeURIComponent(profile.id) + '&order=created_at.desc&limit=100', { headers: cloudHeaders() }),
+          api('/rest/v1/wallets?select=*&user_id=eq.' + encodeURIComponent(profile.id), { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/coin_ledger?select=*&user_id=eq.' + encodeURIComponent(profile.id) + '&order=created_at.desc&limit=100', { headers: cloudHeaders() }).catch(function () { return []; }),
+          isAdmin() ? api('/rest/v1/profiles?select=*&order=created_at.asc', { headers: cloudHeaders() }).catch(function () { return []; }) : Promise.resolve([]),
+          isAdmin() ? api('/rest/v1/admin_audit_logs?select=*&order=created_at.desc&limit=100', { headers: cloudHeaders() }).catch(function () { return []; }) : Promise.resolve([]),
+          api('/rest/v1/reports?select=*&order=created_at.desc&limit=100', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/shop_bag?select=*&user_id=eq.' + encodeURIComponent(profile.id), { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/announcements?select=*&order=created_at.desc&limit=100', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/announcement_comments?select=*&order=created_at.asc&limit=500', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/shop_prices?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/group_checkins?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/ccw_bindings?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/ccw_donation_verifications?select=*&order=created_at.desc&limit=100', { headers: cloudHeaders() }).catch(function () { return []; })
+        ]);
+      })
+      .then(function (res) {
+        var profiles = res[0] || [];
+        var links = res[1] || [];
+        if (isAdmin() && res[7] && res[7].length) {
+          state.members = res[7].map(function (p) {
+            return { id: p.id, code: p.member_code || '', name: p.display_name, email: p.email, group: p.group_name, bio: p.bio, color: p.color || '#3370ff', status: p.online_status || 'online', role: p.role || 'member', coins: p.coins || 0, banned: !!p.is_banned, createdAt: p.created_at, lastLogin: p.last_login_at };
+          });
+          state.auditLogs = (res[8] || []).map(function (l) { return { id: l.id, action: l.action, detail: l.detail || '', time: formatCloudTime(l.created_at), admin: l.admin_id || '' }; });
+        } else {
+          state.members = profiles.map(function (p) {
+            return { id: p.id, code: p.member_code || '', name: p.display_name, group: p.group_name, bio: p.bio, color: p.color || '#3370ff', status: p.online_status || 'online' };
+          });
+          var selfIdx = state.members.findIndex(function (m) { return m.id === state.currentUser.id; });
+          if (selfIdx >= 0) state.members[selfIdx] = Object.assign({}, state.currentUser);
+          else state.members.push(Object.assign({}, state.currentUser));
+        }
+        var wallet = (res[5] || [])[0];
+        state.wallet = { coins: wallet ? wallet.coins : (state.currentUser.coins || 0), ledger: (res[6] || []).map(function (l) { return { id: l.id, delta: l.delta, reason: l.reason || '', time: formatCloudTime(l.created_at) }; }) };
+        state.shopBag = {};
+        (res[10] || []).forEach(function (b) { state.shopBag[b.item_id] = b.qty; });
+        var nameOf = function (mid) { var m = state.members.find(function (x) { return x.id === mid; }); return m ? m.name : '成员'; };
+        state.reports = (res[9] || []).map(function (r) {
+          return { id: r.id, convId: r.conv_id, msgId: r.target_id, reporterId: r.reporter_id, targetId: r.target_user_id || r.target_id,
+            reporterName: nameOf(r.reporter_id), targetName: nameOf(r.target_id),
+            reason: r.reason, detail: r.detail || '', snippet: r.snippet || '', convName: r.conv_name || '',
+            status: r.status || 'open', time: formatCloudTime(r.created_at) };
+        });
+        state.globalAnnouncements = (res[11] || []).map(function (a) {
+          return { id: a.id, title: a.title, content: a.content, urgent: !!a.urgent, pinned: !!a.pinned,
+            ackedBy: a.acked_by || [], createdAt: a.created_at || '' };
+        });
+        state.announcementComments = {};
+        (res[12] || []).forEach(function (c) {
+          if (!state.announcementComments[c.announcement_id]) state.announcementComments[c.announcement_id] = [];
+          state.announcementComments[c.announcement_id].push({ id: c.id, authorId: c.author_id, authorName: c.author_name, text: c.content, time: formatCloudTime(c.created_at) });
+        });
+        state.shopPrices = {};
+        (res[13] || []).forEach(function (p) { state.shopPrices[p.item_id] = p.price; });
+        applyShopPrices();
+        state.groupCheckins = {};
+        (res[14] || []).forEach(function (c) {
+          var d = String(c.checkin_date || '').slice(0, 10);
+          var key = c.conversation_id + ':' + d;
+          if (!state.groupCheckins[key]) state.groupCheckins[key] = [];
+          state.groupCheckins[key].push(c.user_id);
+        });
+        state.ccwBindings = {};
+        (res[15] || []).forEach(function (b) { state.ccwBindings[b.user_id] = b; });
+        state.ccwVerifications = (res[16] || []).map(function (v) {
+          return { id: v.id, userId: v.user_id, ccwUid: v.ccw_uid || '', claimed: v.claimed_donated || 0,
+            approved: v.approved_donated || 0, status: v.status || 'pending', note: v.note || '',
+            time: formatCloudTime(v.created_at), createdAt: v.created_at };
+        });
+        updateCoinDisplays();
+        state.projects = (res[2] || []).map(function (p) { return { id: p.id, name: p.name, desc: p.description, color: p.color || '#3370ff' }; });
+        state.todos = (res[3] || []).map(todoFromRow);
+        state.notifications = (res[4] || []).map(noticeFromRow);
+        refreshDepartments();
+        var ids = links.map(function (x) { return x.conversation_id; });
+        if (ids.indexOf(LOBBY_ID) < 0) ids.push(LOBBY_ID);
+        if (!ids.length) { state.conversations = []; state.messages = {}; return; }
+        return api('/rest/v1/conversations?select=*&id=in.(' + ids.join(',') + ')', { headers: cloudHeaders() })
+          .then(function (rows) {
+            return Promise.all(rows.map(function (r) {
+                return api('/rest/v1/conversation_members?select=user_id,role,group_nickname,group_title,is_muted,muted_until&conversation_id=eq.' + encodeURIComponent(r.id), { headers: cloudHeaders() })
+                  .then(function (ms) {
+                    var nicks = {}, titles = {}, roles = {}, mutes = {};
+                    ms.forEach(function (m) {
+                      if (m.group_nickname) nicks[m.user_id] = m.group_nickname;
+                      if (m.group_title) titles[m.user_id] = m.group_title;
+                      if (m.role) roles[m.user_id] = m.role;
+                      if (m.is_muted && (!m.muted_until || new Date(m.muted_until).getTime() > Date.now())) {
+                        mutes[m.user_id] = m.muted_until ? new Date(m.muted_until).getTime() : 'forever';
+                      }
+                    });
+                    state.groupNicknames[r.id] = nicks;
+                    return {
+                      id: r.id, name: r.name, type: r.type, memberIds: ms.map(function (m) { return m.user_id; }),
+                      ownerId: r.created_by, isLobby: r.id === LOBBY_ID || !!r.is_lobby,
+                      isAssistant: !!r.is_assistant,
+                      pinned: !!r.pinned || r.id === LOBBY_ID, muted: !!r.muted, slowMode: !!r.slow_mode,
+                      announcement: r.announcement || '', announcementUrgent: !!r.announcement_urgent,
+                      announcementAck: r.announcement_acks || [], unread: 0,
+                      desc: r.description || '', allowInvite: r.allow_invite !== false,
+                      muteAll: !!r.mute_all, inviteConfirm: !!r.invite_confirm,
+                      memberRoles: roles, memberMute: mutes, memberTitles: titles
+                    };
+                  });
+            }));
+          })
+          .then(function (convs) {
+            state.conversations = convs;
+            state.messages = {};
+            return Promise.all(convs.map(cloudLoadMessages));
+          });
+      });
+  }
+  function todoFromRow(t) {
+    return { id: t.id, title: t.title, projectId: t.project_id || '', assigneeId: t.assignee_id || '', creatorId: t.creator_id,
+      due: t.due_date || '', priority: t.priority || 'normal', status: t.status || 'todo', createdAt: t.created_at };
+  }
+  function noticeFromRow(n) {
+    return { id: n.id, type: n.type, title: n.title, body: n.body || '', convId: n.conv_id, urgent: !!n.urgent,
+      read: !!n.read, time: formatCloudTime(n.created_at) };
+  }
+  function cloudLoadMessages(conv) {
+    return api('/rest/v1/messages?select=*&conversation_id=eq.' + encodeURIComponent(conv.id) + '&order=created_at.asc&limit=200', { headers: cloudHeaders() })
+      .then(function (rows) {
+        state.messages[conv.id] = (rows || []).map(function (m) {
+          return { id: m.id, sender: m.sender_id, text: m.content, kind: m.kind, meta: m.meta, time: formatCloudTime(m.created_at), createdAt: m.created_at };
+        });
+      });
+  }
+  function cloudSendMessage(convId, text, kind, meta) {
+    return api('/rest/v1/messages', {
+      method: 'POST',
+      headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+      body: JSON.stringify({ conversation_id: convId, sender_id: state.currentUser.id, content: text, kind: kind || 'text', meta: meta || null })
+    }).then(function (rows) {
+      var m = rows && rows[0];
+      return { id: m ? m.id : uid(), sender: state.currentUser.id, text: text, kind: kind || 'text', meta: meta || null, time: formatCloudTime(m ? m.created_at : new Date().toISOString()) };
+    });
+  }
+  function profileRow(u) {
+    return {
+      id: u.id, display_name: u.name, group_name: u.group || '未分组',
+      bio: u.bio || '', color: u.color || '#3370ff', online_status: u.status || 'online'
+    };
+  }
+  var wsRef = 0;
+  function sendWs(payload) {
+    if (state.realtimeSocket && state.realtimeSocket.readyState === 1) state.realtimeSocket.send(JSON.stringify(payload));
+  }
+  function realtimeJoinTopics() {
+    var tables = ['messages', 'notifications', 'todos', 'conversations', 'profiles', 'wallets', 'coin_ledger', 'reports', 'shop_bag', 'announcements', 'announcement_comments', 'shop_prices', 'group_checkins', 'ccw_bindings', 'ccw_donation_verifications'];
+    var token = session && session.access_token;
+    var list = tables.map(function (t) {
+      return { topic: 'realtime:public:' + t, event: 'phx_join',
+        payload: { config: { postgres_changes: [{ event: '*', schema: 'public', table: t }] }, access_token: token }, ref: 'j' + (++wsRef) };
+    });
+    if (state.activeConv) {
+      state.realtimeConvTopic = 'realtime:teamflow:conv:' + state.activeConv;
+      list.push({ topic: state.realtimeConvTopic, event: 'phx_join',
+        payload: { config: { broadcast: { self: false }, presence: {} }, access_token: token }, ref: 'j' + (++wsRef) });
+    }
+    return list;
+  }
+  function syncRealtimeChannel() {
+    if (!state.realtimeSocket || state.realtimeSocket.readyState !== 1) return;
+    var nextTopic = state.activeConv ? 'realtime:teamflow:conv:' + state.activeConv : null;
+    if (nextTopic === state.realtimeConvTopic) return;
+    if (state.realtimeConvTopic) sendWs({ topic: state.realtimeConvTopic, event: 'phx_leave', payload: {}, ref: 'l' + (++wsRef) });
+    state.realtimeConvTopic = nextTopic;
+    if (nextTopic) sendWs({ topic: nextTopic, event: 'phx_join',
+      payload: { config: { broadcast: { self: false }, presence: {} }, access_token: session && session.access_token }, ref: 'j' + (++wsRef) });
+  }
+  function startRealtime() {
+    if (!isCloud || !session || !session.access_token || !config) return;
+    stopRealtime();
+    var url = config.url.replace(/^http/, 'ws').replace(/\/$/, '') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(config.key) + '&vsn=1.0.0';
+    var sock;
+    try { sock = new WebSocket(url); } catch (e) { return; }
+    state.realtimeSocket = sock;
+    sock.onopen = function () {
+      if (state.realtimeSocket !== sock) return;
+      $('syncStatus').textContent = '实时同步已连接';
+      realtimeJoinTopics().forEach(sendWs);
+    };
+    sock.onmessage = function (ev) {
+      var msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (msg.event === 'postgres_change' || msg.event === 'INSERT' || msg.event === 'UPDATE' || msg.event === 'DELETE') {
+        scheduleRefresh();
+      } else if (msg.event === 'broadcast' && msg.payload && msg.payload.event === 'typing') {
+        var p = msg.payload.payload || {};
+        if (p.userId && state.currentUser && p.userId !== state.currentUser.id) showTyping(p.name || '对方');
+      } else if (msg.event === 'broadcast' && msg.payload && msg.payload.event === 'celebrate') {
+        var cp = msg.payload.payload || {};
+        if (cp.msgId && !state.seenCelebrations[cp.msgId]) {
+          state.seenCelebrations[cp.msgId] = true;
+          openCelebrateOverlay(celebrationById(cp.type), celebrationById(cp.type).name + '庆祝 · ' + (cp.count || '') + ' 人合力',
+            cp.wish || ((cp.names || []).join('、') + ' 共同触发了庆祝'));
+        }
+      }
+    };
+    sock.onclose = function () {
+      if (state.realtimeSocket !== sock) return;
+      state.realtimeSocket = null; state.realtimeConvTopic = null;
+      if (isCloud && session && session.access_token) {
+        $('syncStatus').textContent = '实时同步重连中…';
+        if (state.realtimeRetryTimer) clearTimeout(state.realtimeRetryTimer);
+        state.realtimeRetryTimer = setTimeout(startRealtime, 5000);
+      }
+    };
+    sock.onerror = function () {};
+  }
+  function stopRealtime() {
+    if (state.realtimeSocket) { try { state.realtimeSocket.close(); } catch (e) {} state.realtimeSocket = null; }
+    if (state.realtimeRetryTimer) { clearTimeout(state.realtimeRetryTimer); state.realtimeRetryTimer = null; }
+    state.realtimeConvTopic = null;
+  }
+  function scheduleRefresh() {
+    if (state.refreshTimer) return;
+    state.refreshTimer = setTimeout(function () { state.refreshTimer = null; refreshCloudData(); }, 350);
+  }
+  function refreshCloudData() {
+    if (!isCloud || !state.currentUser || !session) return;
+    var before = {};
+    state.conversations.forEach(function (c) { before[c.id] = (state.messages[c.id] || []).length; });
+    cloudBootstrap({ id: state.currentUser.id, email: state.currentUser.email }).then(function () {
+      state.conversations.forEach(function (c) {
+        var list = state.messages[c.id] || [];
+        var start = before[c.id] || 0;
+        if (list.length <= start) return;
+        list.slice(start).forEach(function (m) {
+          if (!state.currentUser || m.sender === state.currentUser.id) return;
+          playBeep();
+          desktopNotice('TeamFlow', displayNameInConv(c, memberById(m.sender)) + '：' + (m.text || '[消息]').slice(0, 60));
+          if (m.meta && m.meta.system_event === 'conversation.shake') {
+            shakeWindow(); flashWindow();
+            openShakeOverlay(memberById(m.sender).name, c.id, false);
+          } else if (convIsFavorite(c)) {
+            flashWindow();
+            pushNotice({ type: 'special', title: '特别关心的消息',
+              body: convDisplayName(c) + '：' + (m.text || '[消息]').slice(0, 60), convId: c.id });
+          }
+        });
+      });
+      state.conversations.forEach(function (c) {
+        (state.messages[c.id] || []).forEach(function (m) {
+          if (m.kind === 'celebrate' && m.meta && m.meta.celebrate && m.meta.celebrate.mode === 'group' &&
+              m.meta.celebrate.status === 'active' && !state.seenCelebrations[m.id] &&
+              (!m.createdAt || Date.now() - new Date(m.createdAt).getTime() < 180000)) {
+            state.seenCelebrations[m.id] = true;
+            var cc = m.meta.celebrate;
+            openCelebrateOverlay(celebrationById(cc.type), celebrationById(cc.type).name + '庆祝 · ' + (cc.participants || []).length + ' 人合力',
+              cc.wish || '群友合力触发了庆祝');
+          }
+        });
+      });
+      updateStatusIndicator();
+      renderConversations(); renderDepartments(); renderMembers(state.activeDept);
+      renderProjects(); renderTodos(); renderNotices(); renderAnnouncementFeed(); renderChat(); updateBadges();
+      updateCoinDisplays();
+      if (!$('pageShop').classList.contains('hidden')) renderShop();
+      if (isAdmin() && !$('pageAdmin').classList.contains('hidden')) renderAdmin();
+      syncRealtimeChannel();
+    }).catch(function () { $('syncStatus').textContent = '同步重试中…'; });
+  }
+  function showTyping(name) {
+    var el = $('typingIndicator');
+    el.textContent = name + ' 正在输入';
+    el.classList.remove('hidden');
+    if (state.typingTimer) clearTimeout(state.typingTimer);
+    state.typingTimer = setTimeout(function () { el.classList.add('hidden'); }, 3000);
+  }
+  function sendTypingSignal() {
+    if (!state.realtimeConvTopic || !state.currentUser) return;
+    var now = Date.now();
+    if (now - state.lastTypingSentAt < 1500) return;
+    state.lastTypingSentAt = now;
+    sendWs({ topic: state.realtimeConvTopic, event: 'broadcast',
+      payload: { event: 'typing', payload: { userId: state.currentUser.id, name: state.currentUser.name } }, ref: 't' + (++wsRef) });
+  }
+  function startPolling() {
+    stopPolling();
+    if (!isCloud) return;
+    startRealtime();
+    state.pollTimer = setInterval(function () { scheduleRefresh(); }, 12000);
+  }
+  function stopPolling() {
+    if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+    stopRealtime();
+  }
+
+  /* ---------------- 登录 ---------------- */
+  var UNCONFIGURED_TIP = '正式云端尚未配置：请在 app.js 顶部填写 Supabase Project URL 与 anon public key 后重新部署。';
+  function updateModeBadge() {
+    $('syncStatus').textContent = isCloud ? '实时同步已连接' : '云端未配置';
+    $('addMemberHint').textContent = '通讯录与云端账号实时同步，成员通过邮箱验证注册后自动出现在列表中。';
+    if (!isCloud) {
+      $('loginHint').textContent = UNCONFIGURED_TIP;
+      $('regHint').textContent = UNCONFIGURED_TIP;
+      $('codeHint').textContent = UNCONFIGURED_TIP;
+    }
+  }
+  function updateAdminVisibility() {
+    var btn = $('btnOpenAdmin');
+    if (btn) btn.classList.toggle('hidden', !isAdmin());
+    var pill = $('adminRolePill');
+    if (pill) pill.textContent = isAdmin() ? '管理员' : '仅管理员可见';
+  }
+  function resetToLogin() {
+    $('mainView').classList.add('hidden');
+    $('loginView').classList.remove('hidden');
+    $('loginStepCode').classList.add('hidden');
+    $('loginStepPassword').classList.remove('hidden');
+    $('loginStepCode').classList.add('hidden');
+    $('registerStep').classList.add('hidden');
+    $('regDetails').classList.add('hidden');
+    $('loginCodeVerify').classList.add('hidden');
+    setAuthTab('login');
+    $('loginPassword').value = '';
+    $('codeInput').value = '';
+  }
+  function setAuthTab(mode) {
+    Array.prototype.forEach.call(document.querySelectorAll('.auth-tab'), function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-auth') === mode);
+    });
+    $('loginStepPassword').classList.toggle('hidden', mode !== 'login');
+    $('loginStepCode').classList.add('hidden');
+    $('registerStep').classList.toggle('hidden', mode !== 'register');
+    $('loginHint').textContent = isCloud ? '请使用已注册的邮箱与密码登录。' : UNCONFIGURED_TIP;
+    $('regHint').textContent = isCloud ? '完成邮箱验证后即可创建账号；首位注册的账号将自动成为管理员。' : UNCONFIGURED_TIP;
+  }
+  function enterApp() {
+    $('loginView').classList.add('hidden');
+    $('mainView').classList.remove('hidden');
+    $('railAvatar').textContent = (state.currentUser.name || 'T').slice(0, 1);
+    $('settingsEmail').textContent = state.currentUser.email || state.currentUser.name;
+    state.status = state.currentUser.status || state.status || 'online';
+    updateStatusIndicator(); updateAdminVisibility(); updateCoinDisplays();
+    renderConversations(); renderDepartments(); renderMembers('全部联系人');
+    renderProjects(); renderTodos(); renderNotices(); renderAnnouncementFeed(); renderChannels();
+    renderShop(); if (isAdmin()) renderAdmin();
+    var pubBtn = $('btnPublishGlobalAnnouncement');
+    if (pubBtn) pubBtn.classList.toggle('hidden', !isAdmin());
+    renderChat(); updateBadges(); updateModeBadge(); startPolling();
+    if (!state.activeConv && state.conversations.length) {
+      var lobby = state.conversations.find(function (c) { return c.id === LOBBY_ID; }) || state.conversations[0];
+      selectConversation(lobby.id);
+    }
+  }
+  function updateBadges() {
+    var unreadConv = state.conversations.filter(function (c) { return !c.muted && c.unread > 0; }).length;
+    var unreadNotice = state.notifications.filter(function (n) { return !n.read; }).length;
+    var urgentNotice = state.notifications.filter(function (n) { return !n.read && n.urgent; }).length;
+    var pendingAnn = state.globalAnnouncements.filter(function (a) {
+      return a.urgent && ((a.ackedBy || []).indexOf(state.currentUser && state.currentUser.id) < 0) &&
+        state.announcementAcks.indexOf(a.id) < 0;
+    }).length;
+    var pendingReports = isAdmin() ? state.reports.filter(function (r) { return r.status === 'open'; }).length : 0;
+    setBadge('railChatBadge', unreadConv, false);
+    setBadge('railNoticeBadge', pendingAnn, true);
+    setBadge('railUnreadBadge', urgentNotice || unreadNotice, urgentNotice > 0);
+    setBadge('railAdminBadge', pendingReports, true);
+    setRailAlert('chat', unreadConv);
+    setRailAlert('announcements', pendingAnn);
+    setRailAlert('notices', urgentNotice || unreadNotice);
+    setRailAlert('admin', pendingReports);
+  }
+  function setRailAlert(nav, count) {
+    var btn = document.querySelector('.rail-btn[data-nav="' + nav + '"]');
+    if (btn) btn.classList.toggle('has-alert', count > 0);
+  }
+  function setBadge(id, count, urgent) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = count > 99 ? '99+' : String(count);
+    el.classList.toggle('hidden', count < 1);
+    el.classList.toggle('urgent', !!urgent);
+  }
+  function ensureSelfInMembers() {
+    if (!state.currentUser) return;
+    var exists = state.members.some(function (m) { return m.id === state.currentUser.id; });
+    if (!exists) { state.members.push(state.currentUser);  }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.auth-tab'), function (btn) {
+    btn.addEventListener('click', function () { setAuthTab(btn.getAttribute('data-auth')); });
+  });
+  $('btnSwitchCodeLogin').addEventListener('click', function () {
+    $('loginStepPassword').classList.add('hidden'); $('loginStepCode').classList.remove('hidden');
+    $('loginCodeEmail').value = $('loginEmail').value;
+    $('loginHint').textContent = '';
+  });
+  $('btnBackPasswordLogin').addEventListener('click', function () {
+    $('loginStepCode').classList.add('hidden'); $('loginStepPassword').classList.remove('hidden');
+  });
+  function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+
+  // 密码登录（Supabase Auth）
+  $('btnLoginPassword').addEventListener('click', function () {
+    if (!isCloud) { $('loginHint').textContent = UNCONFIGURED_TIP; return; }
+    var email = $('loginEmail').value.trim().toLowerCase();
+    var password = $('loginPassword').value;
+    if (!validEmail(email) || !password) { $('loginHint').textContent = '请填写邮箱与密码。'; return; }
+    $('loginHint').textContent = '正在登录…';
+    cloudSignInPassword(email, password).then(cloudBootstrap).then(function () {
+      ensureSelfInMembers(); enterApp();
+    }).catch(function (err) { $('loginHint').textContent = '登录失败：' + err.message; });
+  });
+  $('loginPassword').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnLoginPassword').click(); });
+
+  // 验证码登录（真实邮件 OTP）
+  $('btnSendLoginCode').addEventListener('click', function () {
+    if (!isCloud) { $('codeHint').textContent = UNCONFIGURED_TIP; return; }
+    var email = $('loginCodeEmail').value.trim().toLowerCase();
+    if (!validEmail(email)) { $('codeHint').textContent = '请输入有效的邮箱地址。'; return; }
+    var btn = $('btnSendLoginCode'); btn.disabled = true; btn.textContent = '发送中…';
+    cloudSendCode(email).then(function () {
+      btn.disabled = false; btn.textContent = '发送验证码';
+      $('sentEmailLabel').textContent = email;
+      $('loginCodeVerify').classList.remove('hidden');
+      $('codeHint').textContent = '请查收邮件（含垃圾箱），输入其中的 6 位验证码。';
+      $('codeInput').focus();
+    }).catch(function (err) {
+      btn.disabled = false; btn.textContent = '发送验证码'; $('codeHint').textContent = '发送失败：' + err.message;
+    });
+  });
+  $('btnChangeEmail').addEventListener('click', function () {
+    $('loginCodeVerify').classList.add('hidden'); $('loginCodeEmail').focus();
+  });
+  $('btnVerifyCode').addEventListener('click', function () {
+    if (!isCloud) { $('codeHint').textContent = UNCONFIGURED_TIP; return; }
+    var code = $('codeInput').value.trim();
+    if (!/^\d{6}$/.test(code)) { $('codeHint').textContent = '请输入 6 位数字验证码。'; return; }
+    var email = $('sentEmailLabel').textContent.toLowerCase();
+    $('btnVerifyCode').disabled = true;
+    cloudVerifyCode(email, code).then(function (user) {
+      $('btnVerifyCode').disabled = false;
+      return cloudBootstrap(user);
+    }).then(function () { ensureSelfInMembers(); enterApp(); }).catch(function (err) {
+      $('btnVerifyCode').disabled = false; $('codeHint').textContent = '验证失败：' + err.message;
+    });
+  });
+  $('codeInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnVerifyCode').click(); });
+  $('loginCodeEmail').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnSendLoginCode').click(); });
+
+  // 注册：真实邮箱验证码 + 昵称 + 密码
+  var regSentEmail = '';
+  $('btnSendRegCode').addEventListener('click', function () {
+    if (!isCloud) { $('regHint').textContent = UNCONFIGURED_TIP; return; }
+    var email = $('regEmail').value.trim().toLowerCase();
+    if (!validEmail(email)) { $('regHint').textContent = '请输入有效的邮箱地址。'; return; }
+    var btn = $('btnSendRegCode'); btn.disabled = true; btn.textContent = '发送中…';
+    cloudSendCode(email).then(function () {
+      btn.disabled = false; btn.textContent = '发送验证码';
+      regSentEmail = email; $('regSentEmail').textContent = email;
+      $('regDetails').classList.remove('hidden');
+      $('regHint').textContent = '请查收邮件（含垃圾箱），填写验证码、昵称和密码。';
+      $('regCode').focus();
+    }).catch(function (err) {
+      btn.disabled = false; btn.textContent = '发送验证码'; $('regHint').textContent = '发送失败：' + err.message;
+    });
+  });
+  $('btnChangeRegEmail').addEventListener('click', function () {
+    $('regDetails').classList.add('hidden'); $('regEmail').focus();
+  });
+  $('btnConfirmRegister').addEventListener('click', function () {
+    if (!isCloud) { $('regHint').textContent = UNCONFIGURED_TIP; return; }
+    var code = $('regCode').value.trim();
+    var name = $('regName').value.trim();
+    var pass = $('regPassword').value;
+    var pass2 = $('regPassword2').value;
+    if (!/^\d{6}$/.test(code)) { $('regHint').textContent = '请输入邮件中的 6 位数字验证码。'; return; }
+    if (!name) { $('regHint').textContent = '请填写昵称。'; return; }
+    if (pass.length < 6) { $('regHint').textContent = '密码至少 6 位。'; return; }
+    if (pass !== pass2) { $('regHint').textContent = '两次输入的密码不一致。'; return; }
+    var button = $('btnConfirmRegister'); button.disabled = true; button.textContent = '创建中…';
+    cloudVerifyCode(regSentEmail, code)
+      .then(function (user) { return cloudSetPassword(pass).then(function () { return cloudBootstrap(user, { displayName: name }); }); })
+      .then(function () { button.disabled = false; button.textContent = '创建账号并进入'; ensureSelfInMembers(); enterApp(); })
+      .catch(function (err) { button.disabled = false; button.textContent = '创建账号并进入'; $('regHint').textContent = '注册失败：' + err.message; });
+  });
+  $('btnLogout').addEventListener('click', function () {
+    session = null; localStorage.removeItem(SESSION_KEY);
+    state.currentUser = null; state.activeConv = null; stopPolling();
+    $('typingIndicator').classList.add('hidden'); resetToLogin();
+  });
+  $('btnEditProfile').addEventListener('click', function () {
+    $('profileCodeDisplay').textContent = state.currentUser.code || '—';
+    $('profileNameInput').value = state.currentUser.name || '';
+    $('profileGroupInput').value = state.currentUser.group || '';
+    $('profileBioInput').value = state.currentUser.bio || '';
+    $('profileStatusSelect').value = state.currentUser.status || state.status || 'online';
+    $('profileModal').classList.remove('hidden'); $('profileNameInput').focus();
+  });
+  $('btnCloseProfile').addEventListener('click', function () { $('profileModal').classList.add('hidden'); });
+  $('btnCancelProfile').addEventListener('click', function () { $('profileModal').classList.add('hidden'); });
+  $('btnConfirmProfile').addEventListener('click', function () {
+    var name = $('profileNameInput').value.trim();
+    if (!name) return;
+    state.currentUser.name = name;
+    state.currentUser.group = $('profileGroupInput').value.trim() || '未分组';
+    state.currentUser.bio = $('profileBioInput').value.trim();
+    state.currentUser.status = $('profileStatusSelect').value;
+    state.status = state.currentUser.status;
+    var idx = state.members.findIndex(function (m) { return m.id === state.currentUser.id; });
+    if (idx >= 0) state.members[idx] = Object.assign({}, state.currentUser);
+    else state.members.push(Object.assign({}, state.currentUser));
+    if (isCloud) cloudUpsert('profiles', profileRow(state.currentUser)).catch(function () {});
+    $('profileModal').classList.add('hidden');
+    $('railAvatar').textContent = name.slice(0, 1);
+    updateStatusIndicator();
+    refreshDepartments();  renderDepartments(); renderMembers(state.activeDept); renderConversations(); renderChat();
+  });
+
+  /* ---------------- 成员与分组 ---------------- */
+  function memberById(id) {
+    return state.members.find(function (m) { return m.id === id; }) || { id: id, name: '用户', color: '#8f959e', group: '未分组', bio: '' };
+  }
+  function avatarHtml(m, round) {
+    return '<span class="avatar' + (round ? ' round' : '') + '" style="background:' + escapeHtml(m.color || '#3370ff') + '">' + escapeHtml((m.name || '?').slice(0, 1)) + '</span>';
+  }
+  function refreshDepartments() {
+    var names = ['全部联系人'];
+    state.members.forEach(function (m) { var d = m.group || '未分组'; if (names.indexOf(d) < 0) names.push(d); });
+    state.departments = names;
+  }
+  function renderDepartments() {
+    var q = ($('contactSearch').value || '').trim();
+    $('departmentList').innerHTML = state.departments.map(function (d) {
+      var count = d === '全部联系人' ? state.members.length : state.members.filter(function (m) { return (m.group || '未分组') === d; }).length;
+      return '<button type="button" class="dept-item' + (state.activeDept === d ? ' active' : '') + '" data-dept="' + escapeHtml(d) + '"><span>' + escapeHtml(d) + '</span><span>' + count + '</span></button>';
+    }).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('.dept-item'), function (btn) {
+      btn.addEventListener('click', function () { state.activeDept = btn.getAttribute('data-dept'); renderDepartments(); renderMembers(state.activeDept); });
+    });
+    if (q) renderMembers(null, q);
+  }
+  function renderMembers(dept, query) {
+    var q = (query || $('contactSearch').value || '').trim().toLowerCase();
+    var list = state.members.filter(function (m) {
+      if (q) return ((m.name || '') + (m.code || '') + (m.group || '') + (m.bio || '') + (m.email || '')).toLowerCase().indexOf(q) >= 0;
+      return dept === '全部联系人' || (m.group || '未分组') === dept;
+    });
+    $('departmentTitle').textContent = q ? '搜索结果' : (dept || '全部联系人');
+    $('departmentCount').textContent = list.length + ' 位联系人';
+    $('memberGrid').innerHTML = list.length
+      ? list.map(function (m) {
+          var fav = isFavorite(m.id);
+          var isMe = m.id === (state.currentUser && state.currentUser.id);
+          return '<div class="member-card" data-id="' + escapeHtml(m.id) + '">' + avatarWithStatus(m, true) +
+            '<div style="min-width:0;flex:1"><div class="member-name">' + escapeHtml(m.name) + (isMe ? '（我）' : '') + (m.code ? ' <span class="member-code">' + escapeHtml(m.code) + '</span>' : '') + '</div>' +
+            '<div class="member-meta">' + escapeHtml((m.group || '未分组') + (m.bio ? ' · ' + m.bio : '')) + '</div></div>' +
+            (isMe ? '' : '<button type="button" class="fav-toggle' + (fav ? ' on' : '') + '" data-fav="' + escapeHtml(m.id) + '" title="' + (fav ? '取消特别关心' : '设为特别关心') + '">' + ico('star') + '</button>') +
+            '</div>';
+        }).join('')
+      : '<div class="empty-state" style="grid-column:1/-1"><div class="empty-illustration">' + ico('message') + '</div><h4>还没有联系人</h4><p>成员通过邮箱验证注册后会自动出现在通讯录中。</p></div>';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-fav]'), function (btn) {
+      btn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        toggleFavorite(btn.getAttribute('data-fav'));
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.member-card'), function (card) {
+      card.addEventListener('click', function () {
+        var id = card.getAttribute('data-id');
+        if (id !== (state.currentUser && state.currentUser.id)) startDirectChat(id);
+      });
+    });
+  }
+  $('contactSearch').addEventListener('input', function () { renderDepartments(); renderMembers(state.activeDept); });
+  /* ---------------- 会话与群聊 ---------------- */
+  function convPreview(conv) {
+    var list = state.messages[conv.id] || [];
+    var last = list[list.length - 1];
+    if (!last) return '暂无消息';
+    if (last.kind === 'system') return last.text;
+    var sender = memberById(last.sender).name;
+    var prefix = conv.type === 'group' ? sender + '：' : '';
+    var body = last.kind === 'poll' ? '[投票] ' + (last.meta && last.meta.poll ? last.meta.poll.title : '')
+      : last.kind === 'todo' ? '[群待办] ' + (last.meta && last.meta.todoTitle ? last.meta.todoTitle : '')
+      : last.kind === 'forward' ? '[合并转发] ' + (last.meta && last.meta.forward ? last.meta.forward.title : '')
+      : last.meta && last.meta.fileName ? '[文件] ' + last.meta.fileName : last.text;
+    return prefix + body;
+  }
+  function renderConversations() {
+    var q = ($('conversationSearch').value || '').trim().toLowerCase();
+    var list = state.conversations.filter(function (c) {
+      if (c.isAssistant && isAdmin() && c.id !== state.activeConv) return false;
+      if (state.convFilter === 'pinned' && !c.pinned) return false;
+      if (state.convFilter === 'group' && c.type !== 'group') return false;
+      if (state.convFilter === 'unread' && !(c.unread > 0)) return false;
+      if (state.convFilter === 'fav' && !convIsFavorite(c)) return false;
+      if (!q) return true;
+      return convDisplayName(c).toLowerCase().indexOf(q) >= 0 || convPreview(c).toLowerCase().indexOf(q) >= 0 ||
+        (state.messages[c.id] || []).some(function (m) { return (m.text || '').toLowerCase().indexOf(q) >= 0; });
+    }).sort(function (a, b) {
+      var rank = function (c) { return c.id === LOBBY_ID ? 3 : (c.isAssistant ? 2 : (c.pinned ? 1 : 0)); };
+      return rank(b) - rank(a);
+    });
+    $('conversationList').innerHTML = list.length
+      ? list.map(function (c) {
+          var other = c.type === 'direct' ? memberById(c.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || c.memberIds[0]) : null;
+          var last = (state.messages[c.id] || []).slice(-1)[0];
+          var av = c.isAssistant && !isAdmin() ? assistantAvatar()
+            : (other ? avatarWithStatus(other, true) : '<span class="avatar" style="background:#3370ff">群</span>');
+          var favMark = convIsFavorite(c) ? '<span class="fav-star" title="特别关心">' + ico('star') + '</span>' : '';
+          return '<div class="conv-item' + (state.activeConv === c.id ? ' active' : '') + (convIsFavorite(c) ? ' is-fav' : '') + '" data-conv="' + escapeHtml(c.id) + '">' +
+            av + '<div class="conv-main"><div class="conv-top"><span class="conv-name">' + favMark + escapeHtml(convDisplayName(c)) + '</span>' +
+            '<span class="conv-time">' + escapeHtml(last ? last.time : '') + '</span></div>' +
+            '<div class="conv-top"><span class="conv-preview">' + escapeHtml(convPreview(c)) + '</span>' +
+            '<span class="conv-icons">' + (c.pinned ? '<span class="conv-flag" title="置顶">↑</span>' : '') +
+            (c.muted ? '<span class="conv-flag" title="免打扰">' + ico('mute') + '</span>' : '') +
+            (c.unread ? '<span class="unread-dot">' + c.unread + '</span>' : '') + '</span></div></div></div>';
+        }).join('')
+      : '<div class="empty-state"><div class="empty-illustration">+</div><h4>' + (q || state.convFilter !== 'all' ? '没有匹配的会话' : '还没有会话') + '</h4><p>' +
+        (q ? '换个关键词试试。' : '点击左上角「+」发起单聊或创建群聊。') + '</p>' +
+        (q || state.convFilter !== 'all' ? '' : '<button type="button" class="primary-btn" id="btnEmptyNewChat">发起会话</button>') + '</div>';
+    var emptyBtn = $('btnEmptyNewChat');
+    if (emptyBtn) emptyBtn.addEventListener('click', openNewChat);
+    Array.prototype.forEach.call(document.querySelectorAll('.conv-item'), function (el) {
+      el.addEventListener('click', function () { selectConversation(el.getAttribute('data-conv')); });
+    });
+    updateBadges();
+  }
+  $('conversationSearch').addEventListener('input', renderConversations);
+  Array.prototype.forEach.call(document.querySelectorAll('#convFilters .filter-chip'), function (chip) {
+    chip.addEventListener('click', function () {
+      state.convFilter = chip.getAttribute('data-filter');
+      Array.prototype.forEach.call(document.querySelectorAll('#convFilters .filter-chip'), function (c) { c.classList.toggle('active', c === chip); });
+      renderConversations();
+    });
+  });
+  function selectConversation(id) {
+    state.activeConv = id;
+    var conv = currentConv();
+    if (!conv) return;
+    conv.unread = 0;
+    state.quote = null; $('quoteBar').classList.add('hidden');
+    state.multiSelect = false; state.selectedMsgIds = []; $('multiBar').classList.add('hidden');
+    $('msgSearchBar').classList.add('hidden'); $('msgSearchInput').value = '';
+    $('typingIndicator').classList.add('hidden');
+    setDetailMode('overview');
+    $('detailTitle').textContent = conv.type === 'group' ? '群资料概览' : '会话详情';
+    renderConversations(); renderChat(); syncRealtimeChannel();
+  }
+  function renderAnnouncementBar(conv) {
+    var bar = $('announcementBar');
+    if (!conv || !conv.announcement) { bar.classList.add('hidden'); return; }
+    var acked = (conv.announcementAck || []).indexOf(state.currentUser.id) >= 0;
+    bar.classList.remove('hidden');
+    bar.innerHTML = '<span class="announcement-text"><strong>群公告</strong>：' + escapeHtml(conv.announcement) + '</span>' +
+      '<span class="announcement-actions">' +
+      (conv.announcementUrgent && !acked ? '<button type="button" class="link-btn" id="btnAckAnnouncement">我已读</button>' : (acked ? '<span style="font-size:11px;color:#c96a00">已确认</span>' : '')) +
+      '<button type="button" class="link-btn" id="btnEditAnnouncement">编辑</button></span>';
+    var ack = $('btnAckAnnouncement');
+    if (ack) ack.addEventListener('click', function () {
+      conv.announcementAck = (conv.announcementAck || []).concat([state.currentUser.id]);
+      state.notifications.forEach(function (n) {
+        if (n.convId === conv.id && n.type === 'announcement') n.read = true;
+      });
+      if (isCloud) cloudUpsert('conversations', convRow(conv)).catch(function () {});
+       renderAnnouncementBar(conv); renderNotices(); updateBadges();
+    });
+    $('btnEditAnnouncement').addEventListener('click', openAnnouncement);
+  }
+  function renderChat() {
+    var conv = currentConv();
+    if (!conv) {
+      $('chatTitle').textContent = 'TeamFlow';
+      $('chatSubtitle').textContent = '';
+      $('announcementBar').classList.add('hidden');
+      var groupBtn = $('btnGroupCelebrate');
+      if (groupBtn) groupBtn.classList.add('hidden');
+      var moreCele = $('btnMoreCelebrate');
+      if (moreCele) moreCele.classList.add('hidden');
+      var gsBtn = $('btnGroupSettings');
+      if (gsBtn) gsBtn.classList.add('hidden');
+      $('messageList').innerHTML = '<div class="empty-state"><div class="empty-illustration">' + ico('message') + '</div><h4>开始聊天</h4><p>选择左侧会话，或点击「+」发起单聊、创建群聊。</p><button type="button" class="primary-btn" id="btnChatEmptyNew">发起会话</button></div>';
+      var b = $('btnChatEmptyNew'); if (b) b.addEventListener('click', openNewChat);
+      $('composer').classList.add('hidden'); $('detailPanel').classList.add('hidden');
+      setDetailMode('overview');
+      return;
+    }
+    var other = conv.type === 'direct' ? memberById(conv.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || conv.memberIds[0]) : null;
+    $('chatTitle').textContent = convDisplayName(conv);
+    $('chatSubtitle').textContent = conv.isAssistant
+      ? (isAdmin() ? '你以「' + ASSISTANT_NAME + '」身份回复 · ' + (other ? other.name : '') : '官方助手 · 管理员或 AI 接管回复')
+      : (conv.type === 'group'
+      ? conv.memberIds.length + ' 位成员' + (conv.muteAll ? ' · 全员禁言' : '') + (conv.slowMode ? ' · 慢速模式' : '') + (conv.muted ? ' · 免打扰' : '')
+      : (other ? ((STATUS_LABELS[statusOf(other)] || '在线') + ' · ' + (other.group || '未分组') + (other.bio ? ' · ' + other.bio : '')) : ''));
+    $('composer').classList.remove('hidden');
+    var groupBtn = $('btnGroupCelebrate');
+    if (groupBtn) groupBtn.classList.toggle('hidden', conv.type !== 'group');
+    var moreCele = $('btnMoreCelebrate');
+    if (moreCele) moreCele.classList.toggle('hidden', conv.type !== 'group');
+    var gsBtn = $('btnGroupSettings');
+    if (gsBtn) gsBtn.classList.toggle('hidden', conv.type !== 'group');
+    renderAnnouncementBar(conv);
+    var list = state.messages[conv.id] || [];
+    var searchQ = ($('msgSearchInput').value || '').trim().toLowerCase();
+    var html = '<div class="date-divider"><span>' + todayLabel() + '</span></div>';
+    if (!list.length) {
+      html += '<div class="empty-state"><div class="empty-illustration">' + ico('message') + '</div><h4>还没有消息</h4><p>发送第一条消息，或用工具栏发起投票、群待办、强提醒。</p></div>';
+    } else {
+      html += list.map(function (m) {
+        if (m.kind === 'system') {
+          var urgentCls = m.meta && m.meta.urgent ? ' urgent' : '';
+          return '<div class="system-msg' + urgentCls + '"><span>' + escapeHtml(m.text) + '</span></div>';
+        }
+        var mine = state.currentUser && m.sender === state.currentUser.id;
+        var sender = memberById(m.sender);
+        var senderName = displayNameInConv(conv, sender);
+        var matchCls = searchQ && (m.text || '').toLowerCase().indexOf(searchQ) >= 0 ? ' match' : '';
+        var bubble = '';
+        if (m.kind === 'poll' && m.meta && m.meta.poll) bubble = renderPollCard(m, mine);
+        else if (m.kind === 'todo' && m.meta && m.meta.todoId) bubble = renderTodoCard(m);
+        else if (m.kind === 'forward' && m.meta && m.meta.forward) bubble = renderForwardCard(m);
+        else if (m.kind === 'gift' && m.meta && m.meta.gift) bubble = renderGiftCard(m);
+        else if (m.kind === 'redpacket' && m.meta && m.meta.packet) bubble = renderRedPacketCard(m);
+        else if (m.kind === 'celebrate' && m.meta && m.meta.celebrate) bubble = renderCelebrateCard(m);
+        else if (m.meta && m.meta.fileName) {
+          bubble = '<div class="bubble file-card"><span class="file-icon">' + ico('file') + '</span><div><div class="file-name">' + escapeHtml(m.meta.fileName) + '</div><div class="file-size">' + formatBytes(m.meta.fileSize) + '</div></div></div>';
+        } else {
+          var quoteHtml = m.replyTo ? '<div class="quote-ref">↩ ' + escapeHtml(m.replyTo.name) + '：' + escapeHtml(m.replyTo.text.slice(0, 60)) + '</div>' : '';
+          bubble = '<div class="bubble' + matchCls + '">' + quoteHtml + renderTextWithMentions(m.text) + '</div>';
+        }
+        var reactions = m.reactions || {};
+        var reactionHtml = Object.keys(reactions).length
+          ? '<div class="reaction-chips">' + Object.keys(reactions).map(function (e) {
+              var ids = reactions[e] || [];
+              var selected = state.currentUser && ids.indexOf(state.currentUser.id) >= 0;
+              return '<button type="button" class="reaction-chip' + (selected ? ' mine' : '') + '" data-reaction="' + escapeHtml(e) + '" data-msg="' + escapeHtml(m.id) + '">' + escapeHtml(e) + ' ' + ids.length + '</button>';
+            }).join('') + '</div>'
+          : '';
+        var actions = '<div class="msg-actions">' +
+          '<button type="button" class="msg-action-btn" data-act="reply" data-msg="' + escapeHtml(m.id) + '">' + ico('reply') + '引用</button>' +
+          '<button type="button" class="msg-action-btn" data-act="react" data-msg="' + escapeHtml(m.id) + '">' + ico('star') + '回应</button>' +
+          '<button type="button" class="msg-action-btn" data-act="forward" data-msg="' + escapeHtml(m.id) + '">' + ico('forward') + '转发</button>' +
+          (mine ? '<button type="button" class="msg-action-btn" data-act="recall" data-msg="' + escapeHtml(m.id) + '">' + ico('recall') + '撤回</button>' : '') +
+          '</div>';
+        var selected = state.multiSelect && state.selectedMsgIds.indexOf(m.id) >= 0;
+        var selectBox = state.multiSelect
+          ? '<input type="checkbox" class="msg-select-box" data-msg-select="' + escapeHtml(m.id) + '"' + (selected ? ' checked' : '') + '/>' : '';
+        var avHtml = isAssistantMessageFromBot(conv, m) ? assistantAvatar() : avatarWithStatus(sender, false);
+        return '<div class="msg-row' + (mine ? ' mine' : '') + (selected ? ' is-selected' : '') + '" data-row-msg="' + escapeHtml(m.id) + '">' +
+          selectBox + avHtml +
+          '<div class="msg-body"><div class="msg-meta"><span class="msg-sender">' + escapeHtml(senderName) + '</span><span>' + escapeHtml(m.time) + '</span></div>' +
+          bubble + reactionHtml + actions + '</div></div>';
+      }).join('');
+    }
+    $('messageList').innerHTML = html;
+    if (searchQ) {
+      var first = $('messageList').querySelector('.bubble.match');
+      if (first) first.scrollIntoView({ block: 'center' });
+      $('msgSearchCount').textContent = $('messageList').querySelectorAll('.bubble.match').length + ' 条匹配';
+    } else {
+      $('msgSearchCount').textContent = '';
+      $('messageList').scrollTop = $('messageList').scrollHeight;
+    }
+    renderDetail(conv);
+  }
+  function renderPollCard(m, mine) {
+    var p = m.meta.poll;
+    var totalVotes = p.options.reduce(function (s, o) { return s + o.votes; }, 0);
+    var closed = p.closed || (p.closesAt && new Date(p.closesAt).getTime() < Date.now());
+    var opts = p.options.map(function (o) {
+      var pct = totalVotes ? Math.round(o.votes * 100 / totalVotes) : 0;
+      var selected = (p.myOptionIds || []).indexOf(o.id) >= 0;
+      return '<button type="button" class="poll-option' + (selected ? ' selected' : '') + '" data-poll-opt="' + o.id + '" data-msg="' + escapeHtml(m.id) + '"' + (closed ? ' disabled' : '') + '>' +
+        '<span class="poll-bar" style="width:' + pct + '%"></span>' +
+        '<span class="poll-option-label">' + (selected ? '✓ ' : '') + escapeHtml(o.text) + '</span>' +
+        '<span class="poll-option-pct">' + pct + '% (' + o.votes + ')</span></button>';
+    }).join('');
+    return '<div class="card-msg"><div class="card-msg-head"><span class="card-tag">投票</span>' +
+      (p.anonymous ? '<span style="font-size:10.5px;color:#8f959e">匿名</span>' : '') + '</div>' +
+      '<div class="card-title">' + escapeHtml(p.title) + '</div>' + opts +
+      '<div class="card-foot"><span>' + p.totalVoters + ' 人参与 · ' + (closed ? '已结束' : (p.closesAt ? '截止 ' + escapeHtml(p.closesAt.replace('T', ' ').slice(0, 16)) : '进行中')) + '</span>' +
+      ((mine || (state.currentUser && convOwnerId(currentConv()) === state.currentUser.id)) && !closed
+        ? '<button type="button" class="link-btn" data-poll-close="' + escapeHtml(m.id) + '">结束</button>' : '') + '</div></div>';
+  }
+  function convOwnerId(conv) {
+    return conv ? conv.ownerId : null;
+  }
+  function renderTodoCard(m) {
+    var todo = state.todos.find(function (t) { return t.id === m.meta.todoId; });
+    var done = todo ? todo.status === 'done' : !!m.meta.todoDone;
+    var title = todo ? todo.title : (m.meta.todoTitle || '群待办');
+    var who = todo && todo.assigneeId ? memberById(todo.assigneeId).name : '';
+    return '<div class="card-msg"><div class="card-msg-head"><span class="card-tag urgent">群待办</span></div>' +
+      '<label class="todo-card-line' + (done ? ' done' : '') + '"><input type="checkbox" data-todo-check="' + escapeHtml(m.meta.todoId) + '"' + (done ? ' checked' : '') + '/><span>' + escapeHtml(title) + '</span></label>' +
+      '<div class="card-foot"><span>' + (who ? '指派给 ' + escapeHtml(who) : '未指派') + (todo && todo.due ? ' · ' + escapeHtml(todo.due) : '') + '</span></div></div>';
+  }
+  function renderForwardCard(m) {
+    var f = m.meta.forward;
+    return '<div class="card-msg forward-card"><div class="card-msg-head"><span class="card-tag">' + (f.single ? '转发消息' : '合并转发') + '</span></div>' +
+      '<div class="card-title">' + escapeHtml(f.title) + '</div>' +
+      '<div class="forward-lines">' + (f.lines || []).map(function (line) {
+        return '<div class="forward-line">' + escapeHtml(line.name) + '：' + escapeHtml(line.text) + '</div>';
+      }).join('') + '</div></div>';
+  }
+  function renderGiftCard(m) {
+    var g = m.meta.gift;
+    var item = SHOP_ITEMS.find(function (x) { return x.id === g.itemId; }) || SHOP_ITEMS[0];
+    var mine = state.currentUser && m.sender === state.currentUser.id;
+    var status = g.accepted ? '已收下' : (mine ? '等待对方收下' : '可收下或回赠');
+    return '<div class="card-msg gift-card"><div class="card-msg-head"><span class="card-tag">' + (g.returned ? '回赠礼物' : '礼物') + '</span></div>' +
+      '<div class="packet-head"><span class="gift-art"' + artStyle(item) + '>' + drawShopArt(item, 30) + '</span><div><div class="card-title">' + escapeHtml(item.name) + ' × ' + (g.count || 1) + '</div><div class="card-foot" style="margin-top:2px">' + escapeHtml(status) + '</div></div></div>' +
+      '<div class="card-btn-row"><span class="muted">' + escapeHtml(g.wish || '送给会话里的伙伴') + '</span>' +
+      (!g.accepted && !mine ? '<button type="button" class="ghost-btn" data-act="acceptGift" data-msg="' + escapeHtml(m.id) + '">收下</button>' : '') +
+      (!mine ? '<button type="button" class="ghost-btn" data-act="returnGift" data-msg="' + escapeHtml(m.id) + '">回赠</button>' : '') +
+      '</div></div>';
+  }
+  function renderRedPacketCard(m) {
+    var p = m.meta.packet;
+    var mine = state.currentUser && m.sender === state.currentUser.id;
+    var claims = p.claims || {};
+    var claimedKeys = Object.keys(claims);
+    var myClaim = state.currentUser ? claims[state.currentUser.id] : null;
+    var remain = Math.max(0, p.count - claimedKeys.length);
+    var action = mine
+      ? '<span class="muted">' + claimedKeys.length + '/' + p.count + ' 已领取</span>'
+      : (myClaim ? '<span class="muted">已领取 ' + myClaim + ' 金币</span>' : (remain > 0 ? '<button type="button" class="ghost-btn" data-act="openPacket" data-msg="' + escapeHtml(m.id) + '">领取</button>' : '<span class="muted">已领完</span>'));
+    var detail = p.detailOpen ? '<div class="forward-lines">' + (claimedKeys.length ? claimedKeys.map(function (uid) {
+      return '<div class="forward-line">' + escapeHtml(memberById(uid).name) + '：' + claims[uid] + ' 金币</div>';
+    }).join('') : '<div class="forward-line">暂无领取记录</div>') + '</div>' : '';
+    return '<div class="card-msg packet-card"><div class="card-msg-head"><span class="card-tag">红包</span></div>' +
+      '<div class="packet-head"><span class="packet-art" style="--art-bg:#fff0ea">' + drawShopArt(itemById(p.cover || 'cover_minimal'), 30) + '</span><div><div class="card-title">' + escapeHtml(p.wish || '恭喜发财') + '</div><div class="card-foot" style="margin-top:2px">' + (p.mode === 'lucky' ? '拼手气' : '均分') + ' · ' + p.count + ' 份 · ' + p.total + ' 金币</div></div></div>' +
+      '<div class="card-btn-row"><button type="button" class="link-btn" data-act="packetDetail" data-msg="' + escapeHtml(m.id) + '">' + (p.detailOpen ? '收起记录' : '领取记录') + '</button>' + action + '</div>' + detail + '</div>';
+  }
+  function renderCelebrateCard(m) {
+    var c = m.meta.celebrate;
+    var item = celebrationById(c.type);
+    var participants = c.participants || [];
+    var target = Math.max(1, Number(c.target) || item.target || 3);
+    var joined = state.currentUser && participants.indexOf(state.currentUser.id) >= 0;
+    var active = c.mode === 'solo' || c.status === 'active';
+    var pct = active ? 100 : Math.min(100, Math.round(participants.length / target * 100));
+    var names = participants.map(function (id) { return memberById(id).name; });
+    var statusText = c.mode === 'solo'
+      ? '单人庆祝 · 已为全群点亮'
+      : (active ? '合力成功 · ' + participants.length + ' 人共同触发' : '还需 ' + Math.max(0, target - participants.length) + ' 人点击参与（' + participants.length + '/' + target + '）');
+    var btns = c.mode === 'group' && !active
+      ? (joined
+        ? '<span class="muted">已参与 · 等待群友</span>'
+        : '<button type="button" class="primary-btn" data-act="joinCelebrate" data-msg="' + escapeHtml(m.id) + '">我也参与</button>')
+      : '<button type="button" class="ghost-btn" data-act="replayCelebrate" data-msg="' + escapeHtml(m.id) + '">再看一次</button>';
+    return '<div class="card-msg celebrate-card' + (active ? ' is-active' : '') + '"><div class="card-msg-head"><span class="card-tag">' +
+      (c.mode === 'solo' ? '单人庆祝' : '多人共同庆祝') + '</span></div>' +
+      '<div class="packet-head"><span class="celebrate-art-mini"' + artStyle(item) + '>' + drawShopArt(item, 30) + '</span><div><div class="card-title">' + escapeHtml(item.name) + (c.wish ? ' · ' + escapeHtml(c.wish) : '') + '</div><div class="card-foot" style="margin-top:2px">' + escapeHtml(statusText) + '</div></div></div>' +
+      (c.mode === 'group' ? '<div class="celebrate-progress"><div class="celebrate-progress-bar"><span style="width:' + pct + '%"></span></div>' +
+        '<div class="celebrate-participants">' + escapeHtml(names.length ? ('已参与：' + names.join('、')) : '等待第一位参与者') + '</div></div>' : '') +
+      '<div class="card-btn-row"><span class="muted">' + escapeHtml(memberById(m.sender).name) + ' 发起</span>' + btns + '</div></div>';
+  }
+
+  /* ---------------- 消息区交互 ---------------- */
+  var quickReactions = ['👍', '❤️', '😂', '🚀', '🎉', '👀', '🔥', '💡'];
+  $('reactionPicker').innerHTML = quickReactions.map(function (e) {
+    return '<button type="button" data-quick-react="' + e + '">' + e + '</button>';
+  }).join('');
+  $('messageList').addEventListener('click', function (e) {
+    if (state.multiSelect && !e.target.closest('button') && !e.target.closest('input')) {
+      var row = e.target.closest('[data-row-msg]');
+      if (row) toggleSelectedMsg(row.getAttribute('data-row-msg'));
+      return;
+    }
+    var chip = e.target.closest('[data-reaction]');
+    if (chip) {
+      toggleReaction(chip.getAttribute('data-msg'), chip.getAttribute('data-reaction'));
+      return;
+    }
+    var opt = e.target.closest('[data-poll-opt]');
+    if (opt && !opt.disabled) { votePoll(opt.getAttribute('data-msg'), opt.getAttribute('data-poll-opt')); return; }
+    var closeBtn = e.target.closest('[data-poll-close]');
+    if (closeBtn) { closePoll(closeBtn.getAttribute('data-poll-close')); return; }
+    var actBtn = e.target.closest('[data-act]');
+    if (!actBtn) return;
+    var act = actBtn.getAttribute('data-act');
+    var msgId = actBtn.getAttribute('data-msg');
+    var conv = currentConv();
+    if (!conv) return;
+    var msg = (state.messages[conv.id] || []).find(function (m) { return m.id === msgId; });
+    if (!msg) return;
+    if (act === 'acceptGift') {
+      msg.meta.gift.accepted = true;
+      pushNotice({ type: 'gift', title: '已收下礼物', body: '你收下了 ' + memberById(msg.sender).name + ' 的礼物', convId: conv.id });
+      persistMessageUpdate(conv, msg);  renderChat(); renderNotices();
+    } else if (act === 'returnGift') {
+      var item = itemById(msg.meta.gift.itemId);
+      var cnt = msg.meta.gift.count || 1;
+      if (state.wallet.coins < item.price * cnt) { $('syncStatus').textContent = '金币不足，无法回赠'; return; }
+      adjustCoins(state.currentUser.id, -item.price * cnt, '回赠礼物：' + item.name);
+      appendMessage({ id: uid(), sender: state.currentUser.id, text: '[礼物] ' + item.name, kind: 'gift', time: nowLabel(),
+        meta: { gift: { itemId: item.id, count: cnt, accepted: false, returned: true, wish: '回赠给你' } } });
+    } else if (act === 'openPacket') {
+      claimRedPacket(msg, conv, state.currentUser.id);
+    } else if (act === 'packetDetail') {
+      msg.meta.packet.detailOpen = !msg.meta.packet.detailOpen;
+      persistMessageUpdate(conv, msg);  renderChat();
+    } else if (act === 'joinCelebrate') {
+      joinCelebration(msg, conv, state.currentUser.id);
+    } else if (act === 'replayCelebrate') {
+      var ci = celebrationById(msg.meta.celebrate.type);
+      openCelebrateOverlay(ci, ci.name + '庆祝', msg.meta.celebrate.wish || '一起庆祝这一刻');
+    } else if (act === 'reply') startReply(msg);
+    else if (act === 'react') startReaction(msgId);
+    else if (act === 'forward') openForwardModal([msg]);
+    else if (act === 'recall') recallMessage(msg, conv);
+  });
+  function startReply(msg) {
+    state.quote = { id: msg.id, name: displayNameInConv(currentConv(), memberById(msg.sender)), text: msg.text || (msg.meta && msg.meta.fileName) || '' };
+    $('quoteBar').innerHTML = '<span>引用 ' + escapeHtml(state.quote.name) + '：' + escapeHtml(state.quote.text.slice(0, 60)) + '</span><button type="button" class="icon-btn" id="btnClearQuote" title="取消引用">×</button>';
+    $('quoteBar').classList.remove('hidden');
+    $('btnClearQuote').addEventListener('click', function () { state.quote = null; $('quoteBar').classList.add('hidden'); });
+    $('messageInput').focus();
+  }
+  function startReaction(msgId) {
+    state.reactionTarget = msgId; $('emojiPicker').classList.add('hidden'); $('mentionPopover').classList.add('hidden');
+    $('reactionPicker').classList.toggle('hidden');
+  }
+  function recallMessage(msg, conv) {
+    msg.kind = 'system'; msg.text = '你撤回了一条消息'; msg.meta = { system_event: 'message.recalled' }; msg.reactions = {};
+    persistMessageUpdate(conv, msg);  renderChat(); renderConversations();
+  }
+  $('messageList').addEventListener('change', function (e) {
+    var sel = e.target.closest('[data-msg-select]');
+    if (sel) { toggleSelectedMsg(sel.getAttribute('data-msg-select')); return; }
+    var box = e.target.closest('[data-todo-check]');
+    if (!box) return;
+    var todoId = box.getAttribute('data-todo-check');
+    var todo = state.todos.find(function (t) { return t.id === todoId; });
+    if (todo) {
+      todo.status = box.checked ? 'done' : 'todo';
+      if (isCloud) cloudUpsert('todos', todoRow(todo)).catch(function () {});
+    }
+    var conv = currentConv();
+    if (conv) (state.messages[conv.id] || []).forEach(function (m) {
+      if (m.kind === 'todo' && m.meta && m.meta.todoId === todoId) m.meta.todoDone = box.checked;
+    });
+     renderChat(); renderTodos();
+  });
+  $('reactionPicker').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-quick-react]');
+    if (btn && state.reactionTarget) toggleReaction(state.reactionTarget, btn.getAttribute('data-quick-react'));
+    $('reactionPicker').classList.add('hidden');
+  });
+  function persistMessageUpdate(conv, msg) {
+    if (!isCloud) return;
+    cloudUpsert('messages', { id: msg.id, conversation_id: conv.id, sender_id: msg.sender, content: msg.text, kind: msg.kind, meta: msg.meta }).catch(function () {});
+  }
+  function toggleReaction(msgId, emoji) {
+    var conv = currentConv(); if (!conv) return;
+    var msg = (state.messages[conv.id] || []).find(function (m) { return m.id === msgId; });
+    if (!msg) return;
+    msg.reactions = msg.reactions || {};
+    var ids = msg.reactions[emoji] || [];
+    var idx = ids.indexOf(state.currentUser.id);
+    if (idx >= 0) ids.splice(idx, 1); else ids.push(state.currentUser.id);
+    if (!ids.length) delete msg.reactions[emoji]; else msg.reactions[emoji] = ids;
+    var meta = Object.assign({}, msg.meta || {}, { reactions: msg.reactions });
+    msg.meta = meta;
+    persistMessageUpdate(conv, msg);  renderChat();
+  }
+  function votePoll(msgId, optionId) {
+    var conv = currentConv(); if (!conv) return;
+    var msg = (state.messages[conv.id] || []).find(function (m) { return m.id === msgId; });
+    if (!msg || !msg.meta || !msg.meta.poll) return;
+    var p = msg.meta.poll;
+    if (p.closed || (p.closesAt && new Date(p.closesAt).getTime() < Date.now())) return;
+    var optId = Number(optionId);
+    var old = p.myOptionIds || [];
+    var next;
+    if (p.multiple) next = old.indexOf(optId) >= 0 ? old.filter(function (x) { return x !== optId; }) : old.concat([optId]);
+    else next = old.indexOf(optId) >= 0 ? [] : [optId];
+    p.options.forEach(function (o) { o.votes = Math.max(0, o.votes - (old.indexOf(o.id) >= 0 ? 1 : 0)); });
+    next.forEach(function (id) {
+      var o = p.options.find(function (x) { return x.id === id; });
+      if (o) o.votes += 1;
+    });
+    p.myOptionIds = next;
+    p.totalVoters = Math.max(0, p.totalVoters - (old.length ? 1 : 0)) + (next.length ? 1 : 0);
+    persistMessageUpdate(conv, msg);  renderChat();
+  }
+  function closePoll(msgId) {
+    var conv = currentConv(); if (!conv) return;
+    var msg = (state.messages[conv.id] || []).find(function (m) { return m.id === msgId; });
+    if (!msg || !msg.meta || !msg.meta.poll) return;
+    msg.meta.poll.closed = true;
+    persistMessageUpdate(conv, msg);  renderChat();
+  }
+
+  /* ---------------- 右键菜单 ---------------- */
+  var ctxMenu = $('contextMenu');
+  function closeContextMenu() { ctxMenu.classList.add('hidden'); ctxMenu.innerHTML = ''; }
+  function showContextMenu(x, y, items) {
+    ctxMenu.innerHTML = items.map(function (it) {
+      if (it.sep) return '<div class="ctx-sep"></div>';
+      return '<button type="button" class="ctx-item' + (it.danger ? ' danger' : '') + '" data-ctx="' + escapeHtml(it.id) + '">' +
+        (it.icon ? ico(it.icon) : '<span style="width:14px"></span>') + '<span>' + escapeHtml(it.label) + '</span></button>';
+    }).join('');
+    ctxMenu.classList.remove('hidden');
+    var rect = ctxMenu.getBoundingClientRect();
+    ctxMenu.style.left = Math.max(6, Math.min(x, window.innerWidth - rect.width - 10)) + 'px';
+    ctxMenu.style.top = Math.max(6, Math.min(y, window.innerHeight - rect.height - 10)) + 'px';
+    Array.prototype.forEach.call(ctxMenu.querySelectorAll('[data-ctx]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var item = items.find(function (i) { return i.id === btn.getAttribute('data-ctx'); });
+        closeContextMenu();
+        if (item && item.run) item.run();
+      });
+    });
+  }
+  function copyText(text) {
+    var fallback = function () {
+      var ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(fallback);
+    else fallback();
+    $('syncStatus').textContent = '已复制';
+    setTimeout(function () { $('syncStatus').textContent = '实时同步已连接'; }, 1800);
+  }
+  function openMessageContextMenu(ev, msgId) {
+    var conv = currentConv(); if (!conv) return;
+    var msg = (state.messages[conv.id] || []).find(function (m) { return m.id === msgId; });
+    if (!msg) return;
+    var mine = state.currentUser && msg.sender === state.currentUser.id;
+    var text = msg.text || (msg.meta && (msg.meta.fileName || (msg.meta.poll && '[投票] ' + msg.meta.poll.title) ||
+      (msg.meta.forward && msg.meta.forward.title) || (msg.meta.todoTitle && '[群待办] ' + msg.meta.todoTitle))) || '';
+    var items = [];
+    if (text && msg.kind !== 'system') items.push({ id: 'copy', label: '复制', icon: 'copy', run: function () { copyText(text); } });
+    items.push({ id: 'reply', label: '引用', icon: 'reply', run: function () { startReply(msg); } });
+    items.push({ id: 'react', label: '表情回应', icon: 'star', run: function () { startReaction(msg.id); } });
+    items.push({ id: 'forward', label: '转发', icon: 'forward', run: function () { openForwardModal([msg]); } });
+    items.push({ id: 'multi', label: '多选消息', icon: 'check', run: function () { setMultiSelect(true); toggleSelectedMsg(msg.id); } });
+    if (!mine) {
+      items.push({ id: 'shake', label: '发送震动提醒', icon: 'target', run: function () { triggerShake(conv, true); } });
+      if (msg.kind !== 'system') items.push({ id: 'report', label: '举报消息', icon: 'report', run: function () { openReportModal(msg, conv); } });
+    }
+    if (mine) {
+      items.push({ sep: true });
+      items.push({ id: 'recall', label: '撤回', icon: 'recall', run: function () { recallMessage(msg, conv); } });
+    }
+    showContextMenu(ev.clientX, ev.clientY, items);
+  }
+  function openReportModal(msg, conv) {
+    if (!msg || !conv || !state.currentUser) return;
+    state.reportTarget = { msgId: msg.id, convId: conv.id };
+    var sender = memberById(msg.sender);
+    var snippet = msg.text || (msg.meta && (msg.meta.fileName || (msg.meta.poll && '[投票]') || (msg.meta.gift && '[礼物]'))) || '[消息]';
+    $('reportTargetInfo').innerHTML = '被举报人：<strong>' + escapeHtml(sender.name) + '</strong> · 来自「' + escapeHtml(convDisplayName(conv)) + '」<br>内容摘录：' + escapeHtml(snippet.slice(0, 70));
+    $('reportDetail').value = '';
+    var first = $('reportModal').querySelector('input[name="reportReason"]');
+    if (first) first.checked = true;
+    $('reportHint').textContent = '举报会直接送达管理员后台，你的身份对普通成员不可见。';
+    $('reportModal').classList.remove('hidden');
+  }
+  function submitReport() {
+    var t = state.reportTarget;
+    if (!t || !state.currentUser) return;
+    var conv = state.conversations.find(function (c) { return c.id === t.convId; });
+    var msg = (state.messages[t.convId] || []).find(function (m) { return m.id === t.msgId; });
+    if (!conv || !msg) { $('reportModal').classList.add('hidden'); return; }
+    var reasonEl = $('reportModal').querySelector('input[name="reportReason"]:checked');
+    var reason = reasonEl ? reasonEl.value : '其他';
+    var detail = $('reportDetail').value.trim();
+    var sender = memberById(msg.sender);
+    var snippet = msg.text || (msg.meta && msg.meta.fileName) || '[卡片消息]';
+    var report = {
+      id: uid(), convId: conv.id, convName: convDisplayName(conv), msgId: msg.id,
+      reporterId: state.currentUser.id, reporterName: state.currentUser.name,
+      targetId: msg.sender, targetName: sender.name,
+      snippet: snippet.slice(0, 120), reason: reason, detail: detail,
+      status: 'open', time: nowLabel()
+    };
+    state.reports.unshift(report);
+    if (isCloud) {
+      api('/rest/v1/reports', {
+        method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+        body: JSON.stringify({ id: report.id, reporter_id: state.currentUser.id, conv_id: conv.id, conv_name: convDisplayName(conv),
+          target_id: msg.id, target_user_id: msg.sender, target_name: sender.name, reporter_name: state.currentUser.name, snippet: snippet.slice(0, 120),
+          reason: reason, detail: detail, status: 'open' })
+      }).catch(function () {});
+    }
+    adminLog('收到举报', reason + ' · ' + sender.name + ' @ ' + convDisplayName(conv));
+    var admins = state.members.filter(function (m) { return m.role === 'admin'; });
+    admins.forEach(function (a) {
+      pushNotice({ type: 'report', title: '新的消息举报', body: reason + '：' + sender.name + '（' + convDisplayName(conv) + '）', urgent: true }, a.id);
+    });
+    if (!admins.length) pushNotice({ type: 'report', title: '举报已提交', body: reason + '，管理员可在后台受理' });
+    $('reportModal').classList.add('hidden');
+    updateBadges();
+        $('syncStatus').textContent = '举报已提交给管理员';
+  }
+  $('btnCancelReport').addEventListener('click', function () { $('reportModal').classList.add('hidden'); });
+  $('btnCloseReport').addEventListener('click', function () { $('reportModal').classList.add('hidden'); });
+  $('btnConfirmReport').addEventListener('click', submitReport);
+  function openConvContextMenu(ev, convId) {
+    var conv = state.conversations.find(function (c) { return c.id === convId; });
+    if (!conv) return;
+    var otherId = conv.type === 'direct'
+      ? (conv.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || conv.memberIds[0]) : null;
+    var saveConv = function () {
+      if (isCloud) cloudUpsert('conversations', convRow(conv)).catch(function () {});
+       renderConversations(); renderChat();
+    };
+    var items = [
+      { id: 'pin', label: conv.pinned ? '取消置顶' : '置顶会话', icon: 'pin', run: function () { conv.pinned = !conv.pinned; saveConv(); } },
+      { id: 'mute', label: conv.muted ? '取消免打扰' : '消息免打扰', icon: 'mute', run: function () { conv.muted = !conv.muted; saveConv(); } },
+      { id: 'unread', label: '标记为未读', icon: 'message', run: function () { conv.unread = Math.max(1, conv.unread + 1); renderConversations(); updateBadges(); } },
+      { id: 'shake', label: '发送震动提醒', icon: 'target', run: function () { selectConversation(conv.id); triggerShake(conv, false); } },
+      { id: 'detail', label: '会话详情', icon: 'eye', run: function () { selectConversation(conv.id); $('detailPanel').classList.remove('hidden'); } }
+    ];
+    if (otherId) items.push({ id: 'fav', label: isFavorite(otherId) ? '取消特别关心' : '设为特别关心', icon: 'star', run: function () { toggleFavorite(otherId); } });
+    if (conv.type === 'group') {
+      items.push({ id: 'gsettings', label: '群设置', icon: 'users', run: function () { selectConversation(conv.id); openGroupSettings(); } });
+      items.push({ id: 'ann', label: '群公告', icon: 'megaphone', run: function () { selectConversation(conv.id); openAnnouncement(); } });
+    }
+    items.push({ sep: true });
+    items.push({ id: 'remove', label: conv.type === 'group' ? '移除会话' : '删除会话', icon: 'trash', danger: true, run: function () {
+      if (!window.confirm('确定从列表中移除该会话？')) return;
+      state.conversations = state.conversations.filter(function (c) { return c.id !== conv.id; });
+      delete state.messages[conv.id];
+      if (state.activeConv === conv.id) { state.activeConv = null; renderChat(); }
+       renderConversations();
+    }});
+    showContextMenu(ev.clientX, ev.clientY, items);
+  }
+  document.addEventListener('contextmenu', function (e) {
+    if (e.target.closest('#contextMenu')) { e.preventDefault(); return; }
+    var row = e.target.closest('[data-row-msg]');
+    if (row && $('messageList').contains(row)) { e.preventDefault(); openMessageContextMenu(e, row.getAttribute('data-row-msg')); return; }
+    var convItem = e.target.closest('[data-conv]');
+    if (convItem && $('conversationList').contains(convItem)) { e.preventDefault(); openConvContextMenu(e, convItem.getAttribute('data-conv')); }
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('#contextMenu') && !e.target.closest('[data-row-msg]') && !e.target.closest('[data-conv]')) closeContextMenu();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeContextMenu(); $('shakeOverlay').classList.add('hidden'); }
+  });
+
+  /* ---------------- 多选与转发（QQ 式） ---------------- */
+  function setMultiSelect(on) {
+    state.multiSelect = !!on;
+    if (!state.multiSelect) state.selectedMsgIds = [];
+    $('multiBar').classList.toggle('hidden', !state.multiSelect);
+    updateMultiBar();
+    renderChat();
+  }
+  function updateMultiBar() {
+    $('multiBarLabel').textContent = '已选 ' + state.selectedMsgIds.length + ' 条消息';
+    $('btnMergeForward').disabled = state.selectedMsgIds.length === 0;
+  }
+  function toggleSelectedMsg(msgId) {
+    var idx = state.selectedMsgIds.indexOf(msgId);
+    if (idx >= 0) state.selectedMsgIds.splice(idx, 1); else state.selectedMsgIds.push(msgId);
+    updateMultiBar(); renderChat();
+  }
+  function forwardSummary(msgs) {
+    return msgs.map(function (m) {
+      var text = m.text || (m.meta && m.meta.fileName ? '[文件] ' + m.meta.fileName
+        : (m.kind === 'poll' ? '[投票] ' + ((m.meta && m.meta.poll && m.meta.poll.title) || '')
+        : (m.kind === 'todo' ? '[群待办] ' + ((m.meta && m.meta.todoTitle) || '')
+        : (m.kind === 'forward' ? '[转发卡片]' : '[消息]'))));
+      return { name: memberById(m.sender).name, text: text.slice(0, 120) };
+    });
+  }
+  function openForwardModal(msgs) {
+    if (!msgs || !msgs.length) return;
+    state.forwardSource = msgs;
+    var lines = forwardSummary(msgs);
+    $('forwardModalTitle').textContent = msgs.length > 1 ? '合并转发（' + msgs.length + ' 条）' : '转发消息';
+    $('forwardPreview').textContent = msgs.length === 1
+      ? lines[0].name + '：' + lines[0].text
+      : '将把 ' + msgs.length + ' 条消息合并为一张卡片发送';
+    var targets = state.conversations.filter(function (c) { return c.id !== state.activeConv; });
+    $('forwardChecklist').innerHTML = targets.length
+      ? targets.map(function (c) {
+          return '<label class="check-item"><input type="checkbox" value="' + escapeHtml(c.id) + '" checked /><span>' + escapeHtml(convDisplayName(c)) + '</span></label>';
+        }).join('')
+      : '<div style="padding:10px;color:#8f959e;font-size:12px">暂无其他会话，请先创建一个会话再转发</div>';
+    $('forwardModal').classList.remove('hidden');
+  }
+  function appendToConversation(convId, msg) {
+    if (!state.messages[convId]) state.messages[convId] = [];
+    state.messages[convId].push(msg);
+    if (isCloud) {
+      api('/rest/v1/messages', {
+        method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+        body: JSON.stringify({ id: msg.id, conversation_id: convId, sender_id: state.currentUser.id, content: msg.text, kind: msg.kind, meta: msg.meta || null })
+      }).catch(function (err) { $('syncStatus').textContent = '同步失败：' + err.message; });
+    }
+    var conv = state.conversations.find(function (c) { return c.id === convId; });
+    if (conv && state.activeConv !== convId) conv.unread += 1;
+    if (conv && convIsFavorite(conv) && state.activeConv !== convId) flashWindow();
+    renderChat(); renderConversations();   }
+  $('btnMultiSelect').addEventListener('click', function () {
+    if (!currentConv()) return;
+    setMultiSelect(!state.multiSelect);
+  });
+  $('btnCancelMulti').addEventListener('click', function () { setMultiSelect(false); });
+  $('btnMergeForward').addEventListener('click', function () {
+    var conv = currentConv(); if (!conv || !state.selectedMsgIds.length) return;
+    var msgs = (state.messages[conv.id] || []).filter(function (m) { return state.selectedMsgIds.indexOf(m.id) >= 0; });
+    openForwardModal(msgs);
+  });
+  $('btnCloseForward').addEventListener('click', function () { $('forwardModal').classList.add('hidden'); });
+  $('btnCancelForward').addEventListener('click', function () { $('forwardModal').classList.add('hidden'); });
+  $('btnConfirmForward').addEventListener('click', function () {
+    var ids = Array.prototype.slice.call($('forwardChecklist').querySelectorAll('input:checked')).map(function (i) { return i.value; });
+    var msgs = state.forwardSource || [];
+    var lines = forwardSummary(msgs);
+    var title = msgs.length > 1 ? '合并转发 · ' + msgs.length + ' 条消息' : '转发：' + lines[0].text.slice(0, 28);
+    ids.forEach(function (convId) {
+      appendToConversation(convId, {
+        id: uid(), sender: state.currentUser.id, text: '[合并转发] ' + title, kind: 'forward',
+        meta: { forward: { title: title, lines: lines, single: msgs.length === 1 } }, time: nowLabel()
+      });
+    });
+    setMultiSelect(false);
+    $('forwardModal').classList.add('hidden');
+  });
+
+  /* ---------------- 会话详情 ---------------- */
+  function convRow(conv) {
+    return {
+      id: conv.id, name: conv.name, type: conv.type, created_by: conv.ownerId || (state.currentUser && state.currentUser.id),
+      pinned: !!conv.pinned, muted: !!conv.muted, slow_mode: !!conv.slowMode,
+      announcement: conv.announcement || '', announcement_urgent: !!conv.announcementUrgent,
+      announcement_acks: conv.announcementAck || [],
+      description: conv.desc || '', allow_invite: conv.allowInvite !== false,
+      mute_all: !!conv.muteAll, invite_confirm: !!conv.inviteConfirm
+    };
+  }
+  function isGroupOwner(conv) {
+    return !!(conv && conv.type === 'group' && state.currentUser && conv.ownerId === state.currentUser.id);
+  }
+  function isGroupAdminOf(conv) {
+    if (!conv || conv.type !== 'group' || !state.currentUser) return false;
+    if (isGroupOwner(conv) || isAdmin()) return true;
+    var r = (conv.memberRoles || {})[state.currentUser.id];
+    return r === 'admin' || r === 'owner';
+  }
+  function canManageGroupSettings(conv) {
+    return isGroupAdminOf(conv);
+  }
+  function groupRoleLabel(conv, uid0) {
+    if (!conv || conv.type !== 'group') return '';
+    if (conv.ownerId === uid0) return '群主';
+    var r = (conv.memberRoles || {})[uid0];
+    return r === 'admin' ? '管理员' : '';
+  }
+  function isMemberMuted(conv, id) {
+    var until = (conv.memberMute || {})[id];
+    if (!until) return false;
+    if (until === 'forever') return true;
+    if (Number(until) > Date.now()) return true;
+    delete conv.memberMute[id];
+    return false;
+  }
+  function renderDetail(conv) {
+    if (!conv) { $('detailBody').innerHTML = ''; return; }
+    var members = conv.memberIds.map(memberById);
+    var isGroup = conv.type === 'group';
+    var html = '';
+    if (isGroup) {
+      var latestGlobal = state.globalAnnouncements.slice().sort(function (a, b) {
+        if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      })[0];
+      html = '<div class="qq-side-card">' +
+        '<div class="qq-card-section"><div class="qq-card-head"><strong>群公告</strong>' +
+        (canManageGroupSettings(conv) ? '<button type="button" class="link-btn" data-dact="announcement">编辑</button>' : '') + '</div>' +
+        (conv.announcement ? '<div class="qq-announce-box">' + escapeHtml(conv.announcement).replace(/\n/g, '<br>') + '</div>'
+          : '<div class="qq-announce-empty">群主暂未发布群公告</div>') +
+        (latestGlobal ? '<div class="qq-global-ann"><b>全站公告</b> · ' + escapeHtml(latestGlobal.title || '公告') + '</div>' : '') +
+        '</div>' +
+        '<div class="qq-card-section"><div class="qq-card-head"><strong>群成员（' + members.length + '）</strong>' +
+        '<button type="button" class="link-btn" data-dact="invite">+ 邀请</button></div>' +
+        '<div class="qq-member-grid">' + members.map(function (m) {
+          var role = m.id === conv.ownerId ? '群主' : groupRoleLabel(conv, m.id) || ((conv.memberTitles || {})[m.id] || '');
+          return '<div class="qq-member" data-dact="memberCard" data-id="' + escapeHtml(m.id) + '" title="' + escapeHtml(displayNameInConv(conv, m)) + '">' +
+            avatarWithStatus(m, true) +
+            '<div class="qq-member-name">' + escapeHtml(displayNameInConv(conv, m)) + '</div>' +
+            '<div class="qq-member-role">' + escapeHtml(role) + '</div></div>';
+        }).join('') + '</div></div>' +
+        '<div class="qq-card-foot"><button type="button" class="ghost-btn" data-dact="groupSettings">群管理 · 资料 / 头衔 / 签到 / 禁言</button></div></div>' +
+        '<div class="detail-block"><div class="detail-section-title"><span>本群设置</span></div>' +
+        '<label class="detail-setting"><span>置顶会话</span><input type="checkbox" data-setting="pinned"' + (conv.pinned ? ' checked' : '') + '/></label>' +
+        '<label class="detail-setting"><span>消息免打扰</span><input type="checkbox" data-setting="muted"' + (conv.muted ? ' checked' : '') + '/></label>' +
+        '<div style="margin-top:8px"><button type="button" class="link-btn" data-dact="groupTodo">+ 发起群待办</button></div></div>';
+    } else {
+      html = '<div class="detail-section-title"><span>会话设置</span></div>' +
+        '<label class="detail-setting"><span>置顶会话</span><input type="checkbox" data-setting="pinned"' + (conv.pinned ? ' checked' : '') + '/></label>' +
+        '<label class="detail-setting"><span>免打扰</span><input type="checkbox" data-setting="muted"' + (conv.muted ? ' checked' : '') + '/></label>' +
+        '<div class="detail-block"><div class="detail-section-title"><span>会话成员（' + members.length + '）</span></div>' +
+        members.map(function (m) {
+          var isMe = m.id === (state.currentUser && state.currentUser.id);
+          return '<div class="detail-member">' + avatarWithStatus(m, true) +
+            '<div class="detail-member-main"><div class="detail-member-name">' + escapeHtml(displayNameInConv(conv, m)) + (m.code ? ' <span class="member-code">' + escapeHtml(m.code) + '</span>' : '') + '</div>' +
+            '<div class="detail-member-meta">' + escapeHtml(STATUS_LABELS[statusOf(m)] || '在线') + '</div></div>' +
+            (isMe ? '' : '<button type="button" class="link-btn" data-dact="poke" data-id="' + escapeHtml(m.id) + '">戳</button>') + '</div>';
+        }).join('') + '</div>';
+    }
+    $('detailBody').innerHTML = html;
+    Array.prototype.forEach.call($('detailBody').querySelectorAll('[data-setting]'), function (input) {
+      input.addEventListener('change', function () {
+        conv[input.getAttribute('data-setting')] = input.checked;
+        if (isCloud) cloudUpsert('conversations', convRow(conv)).catch(function () {});
+         renderConversations(); renderChat();
+      });
+    });
+    Array.prototype.forEach.call($('detailBody').querySelectorAll('[data-dact]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var act = btn.getAttribute('data-dact');
+        var id = btn.getAttribute('data-id');
+        if (act === 'invite') openInvite();
+        else if (act === 'groupSettings') openGroupSettings();
+        else if (act === 'announcement') openAnnouncement();
+        else if (act === 'groupTodo') openTodoModal(true);
+        else if (act === 'poke') pokeMember(id);
+        else if (act === 'remove') removeMember(id);
+        else if (act === 'nickname') openNicknameModal(id);
+        else if (act === 'memberCard') {
+          if (id === (state.currentUser && state.currentUser.id)) {
+            state.groupSettingsTab = 'nickname'; openGroupSettings();
+          } else {
+            var rect = btn.getBoundingClientRect();
+            showContextMenu(rect.left, rect.bottom + 4,
+              [{ id: 'nick', label: '设置群名片', icon: 'at', run: function () { openNicknameModal(id); } },
+                { id: 'poke', label: '戳一戳', icon: 'poke', run: function () { pokeMember(id); } }].concat(canManageGroupSettings(conv) ? [
+                { id: 'title', label: '设置群头衔', icon: 'star', run: function () { state.groupSettingsTab = 'nickname'; openGroupSettings(); } },
+                { id: 'mute', label: '固定禁言', icon: 'mute', run: function () { state.groupMuteTarget = id; state.groupSettingsTab = 'mute'; openGroupSettings(); } }
+              ] : []));
+          }
+        }
+      });
+    });
+  }
+  /* ---------------- 仿 QQ 群设置 ---------------- */
+  function saveConvSettings(conv, extra) {
+    if (isCloud) cloudUpsert('conversations', convRow(conv)).catch(function () {});
+     renderConversations(); renderChat();
+    if (state.detailMode === 'manage') renderGroupSettings();
+    if (extra) $(extra) && $(extra).classList.add('hidden');
+  }
+  function upsertGroupMember(conv, userId, patch) {
+    var row = Object.assign({ conversation_id: conv.id, user_id: userId }, patch || {});
+    if (isCloud) cloudUpsert('conversation_members', row).catch(function () {});
+      }
+  function setDetailMode(mode) {
+    state.detailMode = mode;
+    var panel = $('detailPanel');
+    panel.classList.toggle('is-manage', mode === 'manage');
+    $('groupSettingsTabs').classList.toggle('hidden', mode !== 'manage');
+    $('detailBody').classList.toggle('hidden', mode === 'manage');
+    $('groupSettingsBody').classList.toggle('hidden', mode !== 'manage');
+    $('btnDetailBack').classList.toggle('hidden', mode !== 'manage');
+  }
+  function openGroupSettings() {
+    var conv = currentConv();
+    if (!conv || conv.type !== 'group') return;
+    state.groupSettingsConvId = conv.id;
+    state.groupSettingsTab = state.groupSettingsTab || 'info';
+    $('detailTitle').textContent = '群管理 · ' + convDisplayName(conv);
+    $('detailPanel').classList.remove('hidden');
+    setDetailMode('manage');
+    renderGroupSettings();
+  }
+  function closeGroupSettings() {
+    var conv = currentConv();
+    setDetailMode('overview');
+    $('detailTitle').textContent = conv ? (conv.type === 'group' ? '群资料概览' : '会话详情') : '会话详情';
+    if (conv) renderDetail(conv);
+  }
+  function renderGroupSettings() {
+    var conv = state.conversations.find(function (c) { return c.id === state.groupSettingsConvId; }) || currentConv();
+    if (!conv || conv.type !== 'group') return;
+    state.groupSettingsConvId = conv.id;
+    $('detailTitle').textContent = '群管理 · ' + convDisplayName(conv);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-gtab]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-gtab') === state.groupSettingsTab);
+    });
+    var canManage = canManageGroupSettings(conv);
+    var owner = memberById(conv.ownerId);
+    var myId = state.currentUser && state.currentUser.id;
+    var myNick = (state.groupNicknames[conv.id] || {})[myId] || '';
+    var root = $('groupSettingsBody');
+    var tab = state.groupSettingsTab;
+    if (tab === 'info') {
+      root.innerHTML = '<div class="gs-group-card"><div class="gs-avatar">' + escapeHtml((conv.name || '群').slice(0, 1)) + '</div>' +
+        '<div><div class="gs-group-name">' + escapeHtml(convDisplayName(conv)) + '</div>' +
+        '<div class="muted">群号 ' + escapeHtml(conv.id.slice(0, 8).toUpperCase()) + ' · ' + conv.memberIds.length + ' 人 · 群主 ' + escapeHtml(owner.name) + '</div></div>' +
+        '<button type="button" class="ghost-btn" id="btnCopyGroupId">复制群号</button></div>' +
+        '<label class="field-label">群名称</label><div class="inline-input"><input id="gsGroupName" class="text-input" maxlength="30" value="' + escapeHtml(conv.name || '') + '"' + (canManage ? '' : ' disabled') + '/>' +
+        (canManage ? '<button type="button" class="ghost-btn" id="btnSaveGroupName">保存</button>' : '') + '</div>' +
+        '<label class="field-label">群简介</label><div class="inline-input"><input id="gsGroupDesc" class="text-input" maxlength="120" value="' + escapeHtml(conv.desc || '') + '" placeholder="介绍这个群"' + (canManage ? '' : ' disabled') + '/>' +
+        (canManage ? '<button type="button" class="ghost-btn" id="btnSaveGroupDesc">保存</button>' : '') + '</div>' +
+        '<div class="settings-block"><div class="settings-block-head"><span>群公告</span>' + (canManage ? '<button type="button" class="link-btn" id="btnGSEditAnnouncement">编辑群公告</button>' : '') + '</div>' +
+        '<p class="settings-lead">' + (conv.announcement ? escapeHtml(conv.announcement).replace(/\n/g, '<br>') : '暂无群公告') + '</p></div>' +
+        '<div class="settings-block"><div class="settings-block-head"><span>我在本群的群名片</span></div>' +
+        '<div class="inline-input"><input id="gsMyNick" class="text-input" maxlength="16" value="' + escapeHtml(myNick) + '" placeholder="留空使用昵称"/>' +
+        '<button type="button" class="ghost-btn" id="btnSaveMyNick">保存名片</button></div></div>';
+      var copyBtn = $('btnCopyGroupId');
+      if (copyBtn) copyBtn.addEventListener('click', function () { copyText(conv.id.slice(0, 8).toUpperCase()); });
+      var saveName = $('btnSaveGroupName');
+      if (saveName) saveName.addEventListener('click', function () {
+        var v = $('gsGroupName').value.trim();
+        if (!v) return;
+        conv.name = v; saveConvSettings(conv);
+        $('detailTitle').textContent = '群管理 · ' + conv.name;
+      });
+      var saveDesc = $('btnSaveGroupDesc');
+      if (saveDesc) saveDesc.addEventListener('click', function () { conv.desc = $('gsGroupDesc').value.trim(); saveConvSettings(conv); });
+      var editAnn = $('btnGSEditAnnouncement');
+      if (editAnn) editAnn.addEventListener('click', function () { openAnnouncement(); });
+      $('btnSaveMyNick').addEventListener('click', function () {
+        var val = $('gsMyNick').value.trim();
+        if (!state.groupNicknames[conv.id]) state.groupNicknames[conv.id] = {};
+        if (val) state.groupNicknames[conv.id][myId] = val; else delete state.groupNicknames[conv.id][myId];
+        upsertGroupMember(conv, myId, { group_nickname: val || null });
+        renderChat(); renderGroupSettings();
+      });
+    } else if (tab === 'nickname') {
+      var titles = conv.memberTitles || {};
+      var myTitle = titles[myId] || '';
+      var memberOpts = conv.memberIds.map(function (id) {
+        return '<option value="' + escapeHtml(id) + '">' + escapeHtml(displayNameInConv(conv, memberById(id))) + '</option>';
+      }).join('');
+      root.innerHTML = '<div class="gs-inline-block"><div class="settings-block-head"><span>我在本群的群名片</span></div>' +
+        '<div class="inline-input"><input id="gsMyNickTab" class="text-input" maxlength="16" value="' + escapeHtml(myNick) + '" placeholder="留空则显示昵称" />' +
+        '<button type="button" class="ghost-btn" id="btnSaveMyNickTab">保存</button></div>' +
+        '<p class="hint" style="margin-bottom:0">群名片只在本群展示，不影响账号昵称。</p></div>' +
+        '<div class="gs-inline-block"><div class="settings-block-head"><span>我的群头衔</span></div>' +
+        '<div class="inline-input"><input id="gsMyTitle" class="text-input" maxlength="12" value="' + escapeHtml(myTitle) + '" placeholder="例如：活跃之星 / 庆祝达人" />' +
+        '<button type="button" class="ghost-btn" id="btnSaveMyTitle">保存头衔</button></div>' +
+        '<p class="hint" style="margin-bottom:0">头衔会显示在右侧群成员与群成员列表中。</p></div>' +
+        (canManage ? '<div class="gs-inline-block"><div class="settings-block-head"><span>管理员设置成员头衔</span></div>' +
+          '<div class="gs-field"><select id="gsTitleMember" class="text-input">' + memberOpts + '</select></div>' +
+          '<div class="inline-input gs-field"><input id="gsTitleValue" class="text-input" maxlength="12" placeholder="头衔名称，留空则清除" />' +
+          '<button type="button" class="primary-btn" id="btnSaveMemberTitle">设置</button></div></div>' : '') +
+        '<div class="gs-inline-block"><div class="settings-block-head"><span>群内头衔一览</span></div>' +
+        conv.memberIds.map(function (id) {
+          var m = memberById(id);
+          return '<div class="detail-member">' + avatarWithStatus(m, true) +
+            '<div class="detail-member-main"><div class="detail-member-name">' + escapeHtml(displayNameInConv(conv, m)) + '</div>' +
+            '<div class="detail-member-meta">' + escapeHtml(titles[id] || groupRoleLabel(conv, id) || '普通成员') + '</div></div></div>';
+        }).join('') + '</div>';
+      $('btnSaveMyNickTab').addEventListener('click', function () {
+        var val = $('gsMyNickTab').value.trim();
+        if (!state.groupNicknames[conv.id]) state.groupNicknames[conv.id] = {};
+        if (val) state.groupNicknames[conv.id][myId] = val; else delete state.groupNicknames[conv.id][myId];
+        upsertGroupMember(conv, myId, { group_nickname: val || null });
+        renderChat(); renderGroupSettings();
+      });
+      $('btnSaveMyTitle').addEventListener('click', function () {
+        var val = $('gsMyTitle').value.trim();
+        setMemberTitle(conv, myId, val);
+        renderGroupSettings();
+      });
+      var titleBtn = $('btnSaveMemberTitle');
+      if (titleBtn) titleBtn.addEventListener('click', function () {
+        setMemberTitle(conv, $('gsTitleMember').value, $('gsTitleValue').value.trim());
+        renderGroupSettings();
+      });
+    } else if (tab === 'signin') {
+      var todayKey = conv.id + ':' + todayDateKey();
+      var todayList = state.groupCheckins[todayKey] || [];
+      var signed = todayList.indexOf(myId) >= 0;
+      var total = Object.keys(state.groupCheckins).filter(function (k) { return k.indexOf(conv.id + ':') === 0; })
+        .reduce(function (s, k) { return s + (state.groupCheckins[k].indexOf(myId) >= 0 ? 1 : 0); }, 0);
+      var rank = conv.memberIds.map(function (id) {
+        return { id: id, name: displayNameInConv(conv, memberById(id)), days: Object.keys(state.groupCheckins)
+          .filter(function (k) { return k.indexOf(conv.id + ':') === 0 && state.groupCheckins[k].indexOf(id) >= 0; }).length };
+      }).sort(function (a, b) { return b.days - a.days; });
+      root.innerHTML = '<div class="gs-checkin-banner"><strong>' + (signed ? '今日已签到' : '每日群签到') + '</strong>' +
+        '<p>连续来群里打个卡，每次签到奖励 5 金币 · 已累计签到 ' + total + ' 天</p>' +
+        '<button type="button" class="primary-btn" id="btnGroupSignin"' + (signed ? ' disabled' : '') + '>' + (signed ? '明天再来' : '立即签到 +5 金币') + '</button></div>' +
+        '<div class="gs-inline-block"><div class="settings-block-head"><span>今日已签到（' + todayList.length + '/' + conv.memberIds.length + '）</span></div>' +
+        (todayList.length ? '<div class="celebrate-participants">' + todayList.map(function (id) { return escapeHtml(memberById(id).name); }).join('、') + '</div>'
+          : '<p class="hint" style="margin-bottom:0">还没有人签到，来做第一个吧。</p>') + '</div>' +
+        '<div class="gs-inline-block"><div class="settings-block-head"><span>签到榜</span></div>' +
+        rank.map(function (r, i) {
+          return '<div class="detail-member"><span class="muted" style="width:18px">' + (i + 1) + '</span>' +
+            '<div class="detail-member-main"><div class="detail-member-name">' + escapeHtml(r.name) + '</div></div>' +
+            '<span class="muted">' + r.days + ' 天</span></div>';
+        }).join('') + '</div>';
+      var signBtn = $('btnGroupSignin');
+      if (signBtn) signBtn.addEventListener('click', function () {
+        if (!state.groupCheckins[todayKey]) state.groupCheckins[todayKey] = [];
+        if (state.groupCheckins[todayKey].indexOf(myId) >= 0) return;
+        state.groupCheckins[todayKey].push(myId);
+        adjustCoins(myId, 5, '群签到：' + convDisplayName(conv));
+        if (isCloud) cloudUpsert('group_checkins', { conversation_id: conv.id, user_id: myId, checkin_date: todayDateKey(), coins_awarded: 5 }).catch(function () {});
+         showToast('签到成功', '在「' + convDisplayName(conv) + '」签到获得 5 金币');
+        renderGroupSettings();
+      });
+    } else if (tab === 'mute') {
+      var mutedIds = conv.memberIds.filter(function (id) { return isMemberMuted(conv, id) && id !== conv.ownerId; });
+      var muteOpts = conv.memberIds.filter(function (id) { return id !== conv.ownerId; }).map(function (id) {
+        return '<option value="' + escapeHtml(id) + '"' + (state.groupMuteTarget === id ? ' selected' : '') + '>' + escapeHtml(displayNameInConv(conv, memberById(id))) + '</option>';
+      }).join('');
+      state.groupMuteTarget = null;
+      root.innerHTML = '<div class="gs-inline-block"><div class="settings-block-head"><span>固定时长禁言</span></div>' +
+        '<p class="hint" style="margin:0 0 9px">选择成员与固定禁言时长，到期自动恢复发言；仅群主与群管理员可操作。</p>' +
+        '<div class="gs-mute-row"><select id="gsMuteMember" class="text-input">' + muteOpts + '</select>' +
+        '<select id="gsMuteDuration" class="text-input"><option value="600000">10 分钟</option><option value="3600000">1 小时</option><option value="86400000">24 小时</option><option value="forever">永久</option></select></div>' +
+        '<div class="inline-input">' +
+        '<button type="button" class="primary-btn" id="btnGsMute"' + (canManage ? '' : ' disabled') + '>禁言</button>' +
+        '<button type="button" class="ghost-btn" id="btnGsUnmute"' + (canManage ? '' : ' disabled') + '>解除禁言</button></div></div>' +
+        '<div class="gs-inline-block"><div class="settings-block-head"><span>当前禁言名单（' + mutedIds.length + '）</span></div>' +
+        (mutedIds.length ? mutedIds.map(function (id) {
+          var until = (conv.memberMute || {})[id];
+          var label = until === 'forever' ? '永久禁言' : ('剩余 ' + Math.max(1, Math.ceil((Number(until) - Date.now()) / 60000)) + ' 分钟');
+          return '<div class="detail-member">' + avatarWithStatus(memberById(id), true) +
+            '<div class="detail-member-main"><div class="detail-member-name">' + escapeHtml(displayNameInConv(conv, memberById(id))) + '</div>' +
+            '<div class="detail-member-meta">' + escapeHtml(label) + '</div></div>' +
+            (canManage ? '<button type="button" class="link-btn" data-gsm="unmute" data-id="' + escapeHtml(id) + '">解除</button>' : '') + '</div>';
+        }).join('') : '<p class="hint" style="margin-bottom:0">当前没有成员被禁言。</p>') + '</div>' +
+        '<div class="gs-inline-block"><div class="settings-block-head"><span>全员禁言</span></div>' +
+        '<label class="setting-row"><span><strong>仅管理员可发言</strong><small>开启后普通成员暂时无法发送消息</small></span>' +
+        '<input type="checkbox" id="gsMuteAllToggle"' + (conv.muteAll ? ' checked' : '') + (canManage ? '' : ' disabled') + '/></label></div>';
+      var doMute = $('btnGsMute');
+      if (doMute) doMute.addEventListener('click', function () {
+        if (!canManage) return;
+        var id = $('gsMuteMember').value;
+        var dur = $('gsMuteDuration').value;
+        var until = dur === 'forever' ? 'forever' : Date.now() + Number(dur);
+        conv.memberMute = conv.memberMute || {};
+        conv.memberMute[id] = until;
+        upsertGroupMember(conv, id, { is_muted: true, muted_until: (until === 'forever' ? '2099-12-31T23:59:59Z' : new Date(until).toISOString()) });
+        appendMessage({ id: uid(), sender: myId, text: memberById(id).name + ' 被禁言（' + (dur === 'forever' ? '永久' : $('gsMuteDuration').selectedOptions[0].textContent) + '）', kind: 'system', time: nowLabel(), meta: { system_event: 'member.muted' } });
+        renderGroupSettings();
+      });
+      var doUnmute = $('btnGsUnmute');
+      if (doUnmute) doUnmute.addEventListener('click', function () {
+        if (!canManage) return;
+        var id = $('gsMuteMember').value;
+        delete (conv.memberMute || {})[id];
+        upsertGroupMember(conv, id, { is_muted: false, muted_until: null });
+        renderGroupSettings();
+      });
+      Array.prototype.forEach.call(root.querySelectorAll('[data-gsm="unmute"]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-id');
+          delete (conv.memberMute || {})[id];
+          upsertGroupMember(conv, id, { is_muted: false, muted_until: null });
+          renderGroupSettings();
+        });
+      });
+      var muteAllToggle = $('gsMuteAllToggle');
+      if (muteAllToggle) muteAllToggle.addEventListener('change', function () {
+        conv.muteAll = muteAllToggle.checked;
+        saveConvSettings(conv);
+      });
+    } else if (tab === 'members') {
+      var q = (state.groupMemberQuery || '').toLowerCase();
+      var list = conv.memberIds.map(function (id) { return { m: memberById(id), role: groupRoleLabel(conv, id), muted: isMemberMuted(conv, id) }; })
+        .filter(function (x) { return !q || (x.m.name || '').toLowerCase().indexOf(q) >= 0 || (x.m.code || '').toLowerCase().indexOf(q) >= 0 || (x.m.email || '').toLowerCase().indexOf(q) >= 0; });
+      root.innerHTML = '<div class="inline-input" style="margin-bottom:12px"><input id="gsMemberSearch" class="text-input" placeholder="搜索群成员" value="' + escapeHtml(state.groupMemberQuery || '') + '"/>' +
+        '<button type="button" class="primary-btn" id="btnGSInvite">+ 邀请成员</button></div>' +
+        '<div class="gs-member-list">' + (list.length ? list.map(function (x) {
+          var isMe = x.m.id === myId;
+          var roleTag = x.role ? '<span class="role-tag">' + escapeHtml(x.role) + '</span>' : '';
+          var muteTag = x.muted ? '<span class="tag-badge banned">已禁言</span>' : '';
+          var acts = '';
+          if (canManage && !isMe && x.role !== '群主') {
+            acts += '<button type="button" class="link-btn" data-gsm="mute" data-id="' + escapeHtml(x.m.id) + '">' + (x.muted ? '解除禁言' : '禁言') + '</button>';
+            acts += '<button type="button" class="link-btn" data-gsm="remove" data-id="' + escapeHtml(x.m.id) + '">移出</button>';
+          }
+          if (isGroupOwner(conv) && !isMe && x.role !== '群主') {
+            acts += '<button type="button" class="link-btn" data-gsm="role" data-id="' + escapeHtml(x.m.id) + '">' + (x.role === '管理员' ? '撤销管理员' : '设为管理员') + '</button>';
+          }
+          if (!isMe) acts += '<button type="button" class="link-btn" data-gsm="poke" data-id="' + escapeHtml(x.m.id) + '">戳一戳</button>';
+          acts += '<button type="button" class="link-btn" data-gsm="nick" data-id="' + escapeHtml(x.m.id) + '">名片</button>';
+          return '<div class="detail-member">' + avatarWithStatus(x.m, true) +
+            '<div class="detail-member-main"><div class="detail-member-name">' + escapeHtml(displayNameInConv(conv, x.m)) + (x.m.code ? ' <span class="member-code">' + escapeHtml(x.m.code) + '</span>' : '') + roleTag + muteTag + '</div>' +
+            '<div class="detail-member-meta">' + escapeHtml(STATUS_LABELS[statusOf(x.m)] || '在线') + ' · ' + escapeHtml(x.m.group || '未分组') + '</div></div>' + acts + '</div>';
+        }).join('') : '<div class="admin-empty">没有匹配的群成员</div>') + '</div>';
+      $('gsMemberSearch').addEventListener('input', function () { state.groupMemberQuery = this.value; renderGroupSettings(); $('gsMemberSearch').focus(); });
+      $('btnGSInvite').addEventListener('click', function () {
+        if (conv.allowInvite === false && !canManage) { $('syncStatus').textContent = '本群已关闭成员邀请'; return; }
+        openInvite();
+      });
+      Array.prototype.forEach.call(root.querySelectorAll('[data-gsm]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var act = btn.getAttribute('data-gsm'), id = btn.getAttribute('data-id');
+          if (act === 'mute') {
+            state.groupSettingsTab = 'mute';
+            state.groupMuteTarget = id;
+            renderGroupSettings();
+          } else if (act === 'role') {
+            conv.memberRoles = conv.memberRoles || {};
+            var next = conv.memberRoles[id] === 'admin' ? 'member' : 'admin';
+            conv.memberRoles[id] = next;
+            upsertGroupMember(conv, id, { role: next });
+            renderGroupSettings();
+          } else if (act === 'remove') {
+            if (!window.confirm('确定将 ' + memberById(id).name + ' 移出本群？')) return;
+            conv.memberIds = conv.memberIds.filter(function (x) { return x !== id; });
+            if (isCloud) api('/rest/v1/conversation_members?conversation_id=eq.' + encodeURIComponent(conv.id) + '&user_id=eq.' + encodeURIComponent(id),
+              { method: 'DELETE', headers: cloudHeaders() }).catch(function () {});
+            saveConvSettings(conv);
+            appendMessage({ id: uid(), sender: myId, text: memberById(id).name + ' 已被移出群聊', kind: 'system', time: nowLabel(), meta: { system_event: 'member.removed' } });
+          } else if (act === 'poke') pokeMember(id);
+          else if (act === 'nick') openNicknameModal(id);
+        });
+      });
+    } else if (tab === 'permissions') {
+      root.innerHTML = '<div class="settings-block"><div class="settings-block-head"><span>消息设置</span></div>' +
+        '<label class="setting-row"><span><strong>置顶会话</strong><small>在消息列表中置顶显示</small></span><input type="checkbox" data-gset="pinned"' + (conv.pinned ? ' checked' : '') + '/></label>' +
+        '<label class="setting-row"><span><strong>消息免打扰</strong><small>不再提示本群新消息</small></span><input type="checkbox" data-gset="muted"' + (conv.muted ? ' checked' : '') + '/></label>' +
+        '<label class="setting-row"><span><strong>慢速模式</strong><small>成员每 10 秒只能发一条消息</small></span><input type="checkbox" data-gset="slowMode"' + (conv.slowMode ? ' checked' : '') + (canManage ? '' : ' disabled') + '/></label>' +
+        '<label class="setting-row"><span><strong>全员禁言</strong><small>仅群主与群管理员可发言</small></span><input type="checkbox" data-gset="muteAll"' + (conv.muteAll ? ' checked' : '') + (canManage ? '' : ' disabled') + '/></label></div>' +
+        '<div class="settings-block"><div class="settings-block-head"><span>群权限</span></div>' +
+        '<label class="setting-row"><span><strong>允许成员邀请新成员</strong><small>关闭后仅群主与群管理员可邀请</small></span><input type="checkbox" data-gset="allowInvite"' + (conv.allowInvite !== false ? ' checked' : '') + (canManage ? '' : ' disabled') + '/></label>' +
+        '<label class="setting-row"><span><strong>入群需群主确认</strong><small>开启后新成员加入需管理员操作</small></span><input type="checkbox" data-gset="inviteConfirm"' + (conv.inviteConfirm ? ' checked' : '') + (canManage ? '' : ' disabled') + '/></label>' +
+        '<div class="setting-row"><span><strong>@全体成员</strong><small>向群内所有人发送强提醒通知</small></span><button type="button" class="ghost-btn" id="btnGSAtAll"' + (canManage ? '' : ' disabled') + '>@全体成员</button></div></div>';
+      Array.prototype.forEach.call(root.querySelectorAll('[data-gset]'), function (input) {
+        input.addEventListener('change', function () {
+          var key = input.getAttribute('data-gset');
+          conv[key] = input.checked;
+          saveConvSettings(conv);
+        });
+      });
+      var atBtn = $('btnGSAtAll');
+      if (atBtn) atBtn.addEventListener('click', function () {
+        if (!canManage) return;
+        appendMessage({ id: uid(), sender: myId, text: '@全体成员 请注意群通知', kind: 'system', meta: { urgent: true }, time: nowLabel() });
+        conv.memberIds.forEach(function (id) {
+          if (id !== myId) pushNotice({ type: 'mention', title: '群内 @全体成员', body: '「' + convDisplayName(conv) + '」@了全体成员', convId: conv.id, urgent: true }, id);
+        });
+        $('syncStatus').textContent = '已 @ 全体成员';
+      });
+    } else {
+      var ownerOpts = conv.memberIds.filter(function (id) { return id !== conv.ownerId; }).map(function (id) {
+        return '<option value="' + escapeHtml(id) + '">' + escapeHtml(memberById(id).name) + '</option>';
+      }).join('');
+      root.innerHTML = '<div class="settings-block"><div class="settings-block-head"><span>群主管理</span></div>' +
+        '<p class="settings-lead">当前群主：' + escapeHtml(owner.name) + '。群主可设置管理员、全员禁言、转让群主与解散群聊。</p>' +
+        (isGroupOwner(conv) ? '<div class="inline-input"><select id="gsTransferSelect" class="text-input">' + ownerOpts + '</select>' +
+          '<button type="button" class="ghost-btn" id="btnGSTransfer">转让群主</button></div>' : '<p class="hint">仅群主可转让群主。</p>') + '</div>' +
+        '<div class="settings-block"><div class="settings-block-head"><span>群聊操作</span></div>' +
+        '<div class="setting-row"><span><strong>退出群聊</strong><small>退出后不再接收本群消息</small></span>' +
+        (isGroupOwner(conv) ? '<span class="muted">请先转让群主</span>' : '<button type="button" class="ghost-btn" id="btnGSLeave">退出群聊</button>') + '</div>' +
+        (canManage ? '<div class="setting-row"><span><strong>解散群聊</strong><small>群成员与聊天记录将一并删除</small></span><button type="button" class="ghost-btn" id="btnGSDissolve">解散群聊</button></div>' : '') + '</div>';
+      var transfer = $('btnGSTransfer');
+      if (transfer) transfer.addEventListener('click', function () {
+        var nextId = $('gsTransferSelect').value;
+        if (!nextId || !window.confirm('确定将群主转让给 ' + memberById(nextId).name + '？')) return;
+        var oldId = conv.ownerId;
+        conv.ownerId = nextId;
+        conv.memberRoles = conv.memberRoles || {};
+        conv.memberRoles[oldId] = 'member';
+        conv.memberRoles[nextId] = 'owner';
+        upsertGroupMember(conv, oldId, { role: 'member' });
+        upsertGroupMember(conv, nextId, { role: 'owner' });
+        saveConvSettings(conv);
+        appendMessage({ id: uid(), sender: myId, text: memberById(oldId).name + ' 已将群主转让给 ' + memberById(nextId).name, kind: 'system', time: nowLabel(), meta: { system_event: 'group.owner_changed' } });
+      });
+      var leave = $('btnGSLeave');
+      if (leave) leave.classList.toggle('hidden', conv.id === LOBBY_ID);
+      if (leave) leave.addEventListener('click', function () {
+        if (conv.id === LOBBY_ID) { showToast('统一大群', '所有成员自动加入统一大群，不可退出'); return; }
+        if (!window.confirm('确定退出「' + convDisplayName(conv) + '」？')) return;
+        conv.memberIds = conv.memberIds.filter(function (x) { return x !== myId; });
+        if (isCloud) api('/rest/v1/conversation_members?conversation_id=eq.' + encodeURIComponent(conv.id) + '&user_id=eq.' + encodeURIComponent(myId),
+          { method: 'DELETE', headers: cloudHeaders() }).catch(function () {});
+        state.conversations = state.conversations.filter(function (x) { return x.id !== conv.id; });
+        state.activeConv = null;
+        $('detailPanel').classList.add('hidden');
+        setDetailMode('overview');
+         renderConversations(); renderChat();
+      });
+      var dissolve = $('btnGSDissolve');
+      if (dissolve) dissolve.classList.toggle('hidden', conv.id === LOBBY_ID);
+      if (dissolve) dissolve.addEventListener('click', function () {
+        if (conv.id === LOBBY_ID) { showToast('统一大群', '统一大群由系统维护，不可解散'); return; }
+        if (!window.confirm('确定解散「' + convDisplayName(conv) + '」？该操作不可撤销。')) return;
+        state.conversations = state.conversations.filter(function (x) { return x.id !== conv.id; });
+        delete state.messages[conv.id];
+        state.activeConv = null;
+        if (isCloud) api('/rest/v1/conversations?id=eq.' + encodeURIComponent(conv.id), { method: 'DELETE', headers: cloudHeaders() }).catch(function () {});
+        $('detailPanel').classList.add('hidden');
+        setDetailMode('overview');
+         renderConversations(); renderChat(); renderAdmin();
+      });
+    }
+  }
+  function todayDateKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function setMemberTitle(conv, userId, title) {
+    conv.memberTitles = conv.memberTitles || {};
+    if (title) conv.memberTitles[userId] = title; else delete conv.memberTitles[userId];
+    upsertGroupMember(conv, userId, { group_title: title || null });
+     renderChat();
+  }
+  $('btnGroupSettings').addEventListener('click', openGroupSettings);
+  $('btnDetailBack').addEventListener('click', closeGroupSettings);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-gtab]'), function (btn) {
+    btn.addEventListener('click', function () { state.groupSettingsTab = btn.getAttribute('data-gtab'); renderGroupSettings(); });
+  });
+
+  function openNicknameModal(targetId) {
+    var conv = currentConv(); if (!conv || conv.type !== 'group') return;
+    state.nicknameTarget = targetId;
+    var cur = (state.groupNicknames[conv.id] || {})[targetId] || '';
+    $('nicknameHint').textContent = '为 ' + memberById(targetId).name + ' 在「' + convDisplayName(conv) + '」设置群名片，留空恢复昵称。';
+    $('nicknameInput').value = cur;
+    $('nicknameModal').classList.remove('hidden'); $('nicknameInput').focus();
+  }
+  $('btnCloseNickname').addEventListener('click', function () { $('nicknameModal').classList.add('hidden'); });
+  $('btnCancelNickname').addEventListener('click', function () { $('nicknameModal').classList.add('hidden'); });
+  $('btnConfirmNickname').addEventListener('click', function () {
+    var conv = currentConv(); var targetId = state.nicknameTarget;
+    if (!conv || !targetId) return;
+    var val = $('nicknameInput').value.trim();
+    if (!state.groupNicknames[conv.id]) state.groupNicknames[conv.id] = {};
+    if (val) state.groupNicknames[conv.id][targetId] = val; else delete state.groupNicknames[conv.id][targetId];
+    if (isCloud) cloudUpsert('conversation_members', { conversation_id: conv.id, user_id: targetId, group_nickname: val || null }).catch(function () {});
+     $('nicknameModal').classList.add('hidden'); renderChat();
+  });
+  function pokeMember(targetId) {
+    var conv = currentConv(); if (!conv || !state.currentUser) return;
+    var actions = ['戳', '拍', '摸', '揉', '敲'];
+    var action = actions[Math.floor(Math.random() * actions.length)];
+    var target = memberById(targetId);
+    var text = state.currentUser.name + ' ' + action + '了' + action + ' ' + displayNameInConv(conv, target);
+    shakeWindow();
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: text, kind: 'system', meta: { system_event: 'conversation.member.poked' }, time: nowLabel() });
+    pushNotice({ type: 'poke', title: '戳一戳', body: '你' + action + '了' + action + ' ' + target.name, convId: conv.id });
+  }
+  function triggerShake(conv, isReply) {
+    if (!conv || !state.currentUser) return;
+    shakeWindow();
+    var text = isReply ? '你回应了窗口震动提醒' : '你向「' + convDisplayName(conv) + '」发送了窗口震动提醒';
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: text, kind: 'system', meta: { system_event: 'conversation.shake' }, time: nowLabel() });
+    pushNotice({ type: 'poke', title: '震动提醒', body: text, convId: conv.id, urgent: true });
+    openShakeOverlay(state.currentUser.name, conv.id, true);
+  }
+  $('btnShake').addEventListener('click', function () { triggerShake(currentConv(), false); });
+  function removeMember(targetId) {
+    var conv = currentConv(); if (!conv) return;
+    conv.memberIds = conv.memberIds.filter(function (id) { return id !== targetId; });
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: memberById(targetId).name + ' 已被移出群聊', kind: 'system', time: nowLabel() });
+    if (isCloud) api('/rest/v1/conversation_members?conversation_id=eq.' + encodeURIComponent(conv.id) + '&user_id=eq.' + encodeURIComponent(targetId), {
+      method: 'DELETE', headers: cloudHeaders()
+    }).catch(function () {});
+  }
+  $('btnToggleDetail').addEventListener('click', function () {
+    var panel = $('detailPanel');
+    panel.classList.toggle('hidden');
+    if (!panel.classList.contains('hidden')) closeGroupSettings();
+  });
+  $('btnCloseDetail').addEventListener('click', function () {
+    $('detailPanel').classList.add('hidden');
+    setDetailMode('overview');
+  });
+  $('btnNewChat').addEventListener('click', openNewChat);
+
+  /* ---------------- 发起会话弹窗 ---------------- */
+  function openNewChat() {
+    $('newChatModal').classList.remove('hidden');
+    setNewChatKind('direct');
+  }
+  function setNewChatKind(kind) {
+    state.newChatKind = kind;
+    Array.prototype.forEach.call(document.querySelectorAll('#newChatModal .modal-tab'), function (t) {
+      t.classList.toggle('active', t.getAttribute('data-kind') === kind);
+    });
+    $('newChatDirect').classList.toggle('hidden', kind !== 'direct');
+    $('newChatGroup').classList.toggle('hidden', kind !== 'group');
+    var candidates = state.members.filter(function (m) { return !state.currentUser || m.id !== state.currentUser.id; });
+    $('directMemberSelect').innerHTML = candidates.length
+      ? candidates.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name + (m.group ? ' · ' + m.group : '')) + '</option>'; }).join('')
+      : '<option value="">暂无可选成员，请先到通讯录添加</option>';
+    $('groupMemberChecklist').innerHTML = candidates.length
+      ? candidates.map(function (m) {
+          return '<label class="check-item"><input type="checkbox" value="' + escapeHtml(m.id) + '"/>' + avatarHtml(m, true) + '<span>' + escapeHtml(m.name) + '</span></label>';
+        }).join('')
+      : '<div style="padding:10px;color:#8f959e;font-size:12px">暂无可选成员，可先到通讯录添加</div>';
+    if (kind === 'group') $('groupNameInput').focus();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#newChatModal .modal-tab'), function (t) {
+    t.addEventListener('click', function () { setNewChatKind(t.getAttribute('data-kind')); });
+  });
+  $('btnCloseNewChat').addEventListener('click', function () { $('newChatModal').classList.add('hidden'); });
+  $('btnCancelNewChat').addEventListener('click', function () { $('newChatModal').classList.add('hidden'); });
+  $('btnConfirmNewChat').addEventListener('click', function () {
+    if (!state.currentUser) return;
+    if (state.newChatKind === 'direct') {
+      var targetId = $('directMemberSelect').value;
+      if (!targetId) return;
+      var existing = state.conversations.find(function (c) {
+        return c.type === 'direct' && c.memberIds.indexOf(targetId) >= 0 && c.memberIds.indexOf(state.currentUser.id) >= 0;
+      });
+      if (existing) { $('newChatModal').classList.add('hidden'); setNav('chat'); selectConversation(existing.id); return; }
+      createConversation('direct', memberById(targetId).name, [targetId]).then(function (conv) {
+        $('newChatModal').classList.add('hidden'); setNav('chat'); selectConversation(conv.id);
+      }).catch(function (err) { alert('创建失败：' + err.message); });
+    } else {
+      var name = $('groupNameInput').value.trim();
+      if (!name) { $('groupNameInput').focus(); return; }
+      var ids = Array.prototype.slice.call($('groupMemberChecklist').querySelectorAll('input:checked')).map(function (i) { return i.value; });
+      createConversation('group', name, ids).then(function (conv) {
+        $('groupNameInput').value = ''; $('newChatModal').classList.add('hidden'); setNav('chat'); selectConversation(conv.id);
+      }).catch(function (err) { alert('创建失败：' + err.message); });
+    }
+  });
+  function createConversation(type, name, memberIds) {
+    var ids = memberIds.slice();
+    if (ids.indexOf(state.currentUser.id) < 0) ids.push(state.currentUser.id);
+    var conv = {
+      id: uid(), name: name, type: type, memberIds: ids, ownerId: state.currentUser.id,
+      pinned: false, muted: false, slowMode: false, announcement: '', announcementUrgent: false, announcementAck: [], unread: 0,
+      desc: '', allowInvite: true, muteAll: false, inviteConfirm: false, memberRoles: {}, memberMute: {}, memberTitles: {}
+    };
+    return api('/rest/v1/conversations', {
+      method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+      body: JSON.stringify(convRow(conv))
+    }).then(function (rows) {
+      conv.id = rows[0].id;
+      return api('/rest/v1/conversation_members', {
+        method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+        body: JSON.stringify(ids.map(function (uidItem) { return { conversation_id: conv.id, user_id: uidItem, role: uidItem === conv.ownerId ? 'owner' : 'member' }; }))
+      });
+    }).then(function () {
+      state.conversations.unshift(conv); state.messages[conv.id] = [];
+      return conv;
+    });
+  }
+  function startDirectChat(memberId) {
+    if (!state.currentUser || memberId === state.currentUser.id) return;
+    var existing = state.conversations.find(function (c) {
+      return c.type === 'direct' && c.memberIds.indexOf(memberId) >= 0 && c.memberIds.indexOf(state.currentUser.id) >= 0;
+    });
+    if (existing) { setNav('chat'); selectConversation(existing.id); return; }
+    createConversation('direct', memberById(memberId).name, [memberId]).then(function (conv) { setNav('chat'); selectConversation(conv.id); })
+      .catch(function (err) { alert('创建失败：' + err.message); });
+  }
+  function openInvite() {
+    var conv = currentConv(); if (!conv) return;
+    if (conv.type === 'group' && ((conv.allowInvite === false && !canManageGroupSettings(conv)) ||
+        (conv.inviteConfirm && !canManageGroupSettings(conv)))) {
+      $('syncStatus').textContent = '本群成员邀请受限制，请联系群主或管理员';
+      return;
+    }
+    var candidates = state.members.filter(function (m) { return conv.memberIds.indexOf(m.id) < 0; });
+    $('inviteChecklist').innerHTML = candidates.length
+      ? candidates.map(function (m) {
+          return '<label class="check-item"><input type="checkbox" value="' + escapeHtml(m.id) + '"/>' + avatarHtml(m, true) + '<span>' + escapeHtml(m.name) + '</span></label>';
+        }).join('')
+      : '<div style="padding:10px;color:#8f959e;font-size:12px">所有成员已在会话中</div>';
+    $('inviteModal').classList.remove('hidden');
+  }
+  $('btnCloseInvite').addEventListener('click', function () { $('inviteModal').classList.add('hidden'); });
+  $('btnCancelInvite').addEventListener('click', function () { $('inviteModal').classList.add('hidden'); });
+  $('btnConfirmInvite').addEventListener('click', function () {
+    var conv = currentConv(); if (!conv) return;
+    var ids = Array.prototype.slice.call($('inviteChecklist').querySelectorAll('input:checked')).map(function (i) { return i.value; });
+    if (!ids.length) return;
+    var done = function () {
+      conv.memberIds = conv.memberIds.concat(ids);
+      appendMessage({ id: uid(), sender: state.currentUser.id, text: ids.map(function (id) { return memberById(id).name; }).join('、') + ' 加入了群聊', kind: 'system', time: nowLabel() });
+      $('inviteModal').classList.add('hidden');
+    };
+    if (isCloud) {
+      api('/rest/v1/conversation_members', {
+        method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+        body: JSON.stringify(ids.map(function (id) { return { conversation_id: conv.id, user_id: id, role: 'member' }; }))
+      }).then(done).catch(function (err) { alert('邀请失败：' + err.message); });
+    } else done();
+  });
+
+  /* ---------------- 消息发送 ---------------- */
+  function appendMessage(msg) {
+    var conv = currentConv();
+    if (!conv) return;
+    if (!state.messages[conv.id]) state.messages[conv.id] = [];
+    state.messages[conv.id].push(msg);
+    if (isCloud) {
+      api('/rest/v1/messages', {
+        method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+        body: JSON.stringify({ id: msg.id, conversation_id: conv.id, sender_id: msg.sender, content: msg.text, kind: msg.kind, meta: msg.meta || null })
+      }).catch(function (err) { $('syncStatus').textContent = '同步失败：' + err.message; });
+    }
+    if (msg.kind !== 'system') {
+      var mentions = (msg.text || '').match(/@[\u4e00-\u9fa5A-Za-z0-9_]{1,12}/g) || [];
+      mentions.forEach(function (token) {
+        var name = token.slice(1);
+        var target = state.members.find(function (m) { return m.name === name; });
+        if (target && target.id !== state.currentUser.id && !conv.muted) {
+          pushNotice({ type: 'mention', title: '有人 @ 了你', body: state.currentUser.name + ' 在「' + convDisplayName(conv) + '」中提到了 ' + name + '：' + msg.text.slice(0, 60), convId: conv.id }, target.id);
+        }
+      });
+    }
+    if (state.activeConv !== conv.id) conv.unread += 1;
+    renderChat(); renderConversations();   }
+  function sendCurrentMessage() {
+    var conv = currentConv();
+    var text = $('messageInput').value.trim();
+    if (!conv || !text) return;
+    if (conv.type === 'group') {
+      if (isMemberMuted(conv, state.currentUser.id) && !isGroupAdminOf(conv)) {
+        $('syncStatus').textContent = '你已被群管理员禁言'; return;
+      }
+      if (conv.muteAll && !isGroupAdminOf(conv)) {
+        $('syncStatus').textContent = '本群已开启全员禁言'; return;
+      }
+    }
+    if (conv.slowMode && Date.now() - state.lastSendAt < 10000) {
+      $('syncStatus').textContent = '慢速模式：请 10 秒后再发';
+      return;
+    }
+    state.lastSendAt = Date.now();
+    $('messageInput').value = '';
+    $('emojiPicker').classList.add('hidden'); $('mentionPopover').classList.add('hidden');
+    $('quoteBar').classList.add('hidden');
+    var msg = {
+      id: uid(), sender: state.currentUser.id, text: text, kind: 'text', time: nowLabel(),
+      replyTo: state.quote ? { name: state.quote.name, text: state.quote.text } : null
+    };
+    if (conv.isAssistant && isAdmin()) msg.meta = { assistant: true };
+    state.quote = null;
+    appendMessage(msg);
+    $('syncStatus').textContent = '';
+  }
+  $('btnSend').addEventListener('click', sendCurrentMessage);
+  $('messageInput').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    if (settings.ctrlEnter) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); sendCurrentMessage(); } }
+    else if (!e.shiftKey) { e.preventDefault(); sendCurrentMessage(); }
+  });
+  var emojis = ['😀','😄','😊','😍','🤔','👍','👏','🎉','🚀','✅','🔥','💡','📌','📎','❤️','🙏','😅','😴','🤝','✨','☕','📊','🧩','⚡','🌟','🛠️','📝','🎯','😉','🙌','🧠','💬'];
+  $('emojiPicker').innerHTML = emojis.map(function (e) { return '<button type="button">' + e + '</button>'; }).join('');
+  Array.prototype.forEach.call($('emojiPicker').children, function (btn) {
+    btn.addEventListener('click', function () { $('messageInput').value += btn.textContent; $('messageInput').focus(); });
+  });
+  $('btnEmoji').addEventListener('click', function () { $('mentionPopover').classList.add('hidden'); $('reactionPicker').classList.add('hidden'); $('emojiPicker').classList.toggle('hidden'); });
+  function showMentionPicker() {
+    var conv = currentConv(); if (!conv) return;
+    var list = conv.memberIds.map(memberById).filter(function (m) { return !state.currentUser || m.id !== state.currentUser.id; });
+    $('mentionPopover').innerHTML = list.length
+      ? list.map(function (m) { return '<button type="button" class="mention-item" data-name="' + escapeHtml(m.name) + '">' + avatarHtml(m, true) + '<span>' + escapeHtml(m.name) + '</span></button>'; }).join('')
+      : '<div style="padding:10px;color:#8f959e;font-size:12px">会话中暂无其他成员</div>';
+    $('mentionPopover').classList.remove('hidden'); $('emojiPicker').classList.add('hidden');
+    Array.prototype.forEach.call(document.querySelectorAll('.mention-item'), function (btn) {
+      btn.addEventListener('click', function () {
+        var el = $('messageInput');
+        el.value = el.value.replace(/@[\u4e00-\u9fa5A-Za-z0-9_]*$/, '') + '@' + btn.getAttribute('data-name') + ' ';
+        $('mentionPopover').classList.add('hidden'); el.focus();
+      });
+    });
+  }
+  $('btnMention').addEventListener('click', showMentionPicker);
+  $('messageInput').addEventListener('input', function () {
+    if (/@[\u4e00-\u9fa5A-Za-z0-9_]*$/.test(this.value)) showMentionPicker(); else $('mentionPopover').classList.add('hidden');
+    sendTypingSignal();
+  });
+  $('btnAttach').addEventListener('click', function () { $('fileInput').click(); });
+  $('fileInput').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    if (!file || !state.activeConv) return;
+    var meta = { fileName: file.name, fileSize: file.size };
+    var msg = { id: uid(), sender: state.currentUser.id, text: '[文件] ' + file.name, kind: 'text', meta: meta, time: nowLabel() };
+    if (isCloud) {
+      var path = 'chat/' + state.currentUser.id + '/' + state.activeConv + '/' + Date.now() + '-' + file.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, '_');
+      api('/storage/v1/object/' + path.split('/').map(encodeURIComponent).join('/'), {
+        method: 'POST', headers: Object.assign({ 'Content-Type': file.type || 'application/octet-stream' }, cloudHeaders()), body: file
+      }).then(function () { appendMessage(msg); }).catch(function (err) { $('syncStatus').textContent = '上传失败：' + err.message; });
+    } else appendMessage(msg);
+    this.value = '';
+  });
+  $('btnUrge').addEventListener('click', function () {
+    var conv = currentConv(); if (!conv) return;
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: '强提醒：请大家留意这条消息', kind: 'system', meta: { urgent: true, system_event: 'conversation.urge' }, time: nowLabel() });
+    conv.memberIds.forEach(function (id) {
+      pushNotice({ type: 'urge', title: '强提醒', body: state.currentUser.name + ' 在「' + convDisplayName(conv) + '」发起了强提醒', convId: conv.id, urgent: true }, id);
+    });
+  });
+  $('btnSearchMessages').addEventListener('click', function () {
+    $('msgSearchBar').classList.toggle('hidden');
+    if (!$('msgSearchBar').classList.contains('hidden')) $('msgSearchInput').focus();
+    else { $('msgSearchInput').value = ''; renderChat(); }
+  });
+  $('btnCloseMsgSearch').addEventListener('click', function () {
+    $('msgSearchBar').classList.add('hidden'); $('msgSearchInput').value = ''; renderChat();
+  });
+  $('msgSearchInput').addEventListener('input', renderChat);
+
+  /* ---------------- 投票 ---------------- */
+  function addPollOptionRow(value) {
+    var row = document.createElement('div');
+    row.className = 'poll-option-row';
+    var input = document.createElement('input');
+    input.className = 'text-input poll-opt-input';
+    input.maxLength = 40;
+    input.placeholder = '选项 ' + ($('pollOptionsEditor').children.length + 1);
+    if (value) input.value = value;
+    var del = document.createElement('button');
+    del.type = 'button'; del.className = 'icon-btn'; del.textContent = '×'; del.title = '删除选项';
+    del.addEventListener('click', function () { if ($('pollOptionsEditor').children.length > 2) row.remove(); });
+    row.appendChild(input); row.appendChild(del);
+    $('pollOptionsEditor').appendChild(row);
+  }
+  function openPollModal() {
+    if (!currentConv()) return;
+    $('pollTitleInput').value = '';
+    $('pollOptionsEditor').innerHTML = '';
+    addPollOptionRow(''); addPollOptionRow('');
+    $('pollMultiple').checked = false; $('pollAnonymous').checked = false; $('pollClosesAt').value = '';
+    $('pollHint').textContent = '2–10 个选项，截止前可改票或撤票。';
+    $('pollModal').classList.remove('hidden'); $('pollTitleInput').focus();
+  }
+  $('btnPoll').addEventListener('click', openPollModal);
+  $('btnAddPollOption').addEventListener('click', function () {
+    if ($('pollOptionsEditor').children.length >= 10) { $('pollHint').textContent = '最多 10 个选项。'; return; }
+    addPollOptionRow('');
+  });
+  $('btnClosePoll').addEventListener('click', function () { $('pollModal').classList.add('hidden'); });
+  $('btnCancelPoll').addEventListener('click', function () { $('pollModal').classList.add('hidden'); });
+  $('btnConfirmPoll').addEventListener('click', function () {
+    var title = $('pollTitleInput').value.trim();
+    var opts = Array.prototype.slice.call($('pollOptionsEditor').querySelectorAll('.poll-opt-input')).map(function (i) { return i.value.trim(); }).filter(Boolean);
+    if (!title) { $('pollHint').textContent = '请填写投票标题。'; return; }
+    if (opts.length < 2) { $('pollHint').textContent = '至少需要 2 个非空选项。'; return; }
+    if (new Set(opts).size !== opts.length) { $('pollHint').textContent = '选项内容不能重复。'; return; }
+    var closes = $('pollClosesAt').value ? new Date($('pollClosesAt').value).toISOString() : null;
+    if (closes && new Date(closes).getTime() <= Date.now()) { $('pollHint').textContent = '截止时间需要在未来。'; return; }
+    var poll = {
+      id: Date.now(), title: title,
+      options: opts.map(function (t, i) { return { id: i + 1, text: t, votes: 0 }; }),
+      multiple: $('pollMultiple').checked, anonymous: $('pollAnonymous').checked,
+      closesAt: closes, closed: false, totalVoters: 0, myOptionIds: []
+    };
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: '[投票] ' + title, kind: 'poll', meta: { poll: poll }, time: nowLabel() });
+    $('pollModal').classList.add('hidden');
+  });
+
+  /* ---------------- 群公告 ---------------- */
+  function openAnnouncement() {
+    var conv = currentConv(); if (!conv) return;
+    $('announcementInput').value = conv.announcement || '';
+    $('announcementUrgent').checked = !!conv.announcementUrgent;
+    $('announcementModal').classList.remove('hidden'); $('announcementInput').focus();
+  }
+  $('btnCloseAnnouncement').addEventListener('click', function () { $('announcementModal').classList.add('hidden'); });
+  $('btnCancelAnnouncement').addEventListener('click', function () { $('announcementModal').classList.add('hidden'); });
+  $('btnConfirmAnnouncement').addEventListener('click', function () {
+    var conv = currentConv(); if (!conv) return;
+    var text = $('announcementInput').value.trim();
+    conv.announcement = text;
+    conv.announcementUrgent = $('announcementUrgent').checked;
+    conv.announcementAck = [];
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: '发布了群公告：' + text.slice(0, 60), kind: 'system', meta: { urgent: conv.announcementUrgent }, time: nowLabel() });
+    if (conv.announcementUrgent) {
+      conv.memberIds.forEach(function (id) {
+        pushNotice({ type: 'announcement', title: '群公告强提醒', body: '「' + convDisplayName(conv) + '」发布了需确认已读的群公告', convId: conv.id, urgent: true }, id);
+      });
+    }
+    if (isCloud) cloudUpsert('conversations', convRow(conv)).catch(function () {});
+     $('announcementModal').classList.add('hidden'); renderChat();
+  });
+
+  /* ---------------- 待办与项目协作 ---------------- */
+  function todoRow(t) {
+    return { id: t.id, title: t.title, project_id: t.projectId || null, assignee_id: t.assigneeId || null,
+      creator_id: t.creatorId || (state.currentUser && state.currentUser.id), due_date: t.due || null,
+      priority: t.priority || 'normal', status: t.status || 'todo' };
+  }
+  function renderProjects() {
+    var items = state.projects.map(function (p) {
+      var count = state.todos.filter(function (t) { return t.projectId === p.id && t.status !== 'done'; }).length;
+      return '<button type="button" class="dept-item' + (state.activeProject === p.id ? ' active' : '') + '" data-project="' + escapeHtml(p.id) + '"><span>' + escapeHtml(p.name) + '</span><span>' + count + '</span></button>';
+    }).join('');
+    var allCount = state.todos.filter(function (t) { return t.status !== 'done'; }).length;
+    $('projectList').innerHTML = '<button type="button" class="dept-item' + (state.activeProject === 'all' ? ' active' : '') + '" data-project="all"><span>全部待办</span><span>' + allCount + '</span></button>' + items;
+    Array.prototype.forEach.call($('projectList').querySelectorAll('[data-project]'), function (btn) {
+      btn.addEventListener('click', function () { state.activeProject = btn.getAttribute('data-project'); renderProjects(); renderTodos(); });
+    });
+  }
+  function renderTodos() {
+    var q = ($('taskSearch').value || '').trim().toLowerCase();
+    var project = state.projects.find(function (p) { return p.id === state.activeProject; });
+    $('tasksTitle').textContent = project ? project.name : '全部待办';
+    $('tasksSubtitle').textContent = project ? (project.desc || '把想法拆成可执行的小任务') : '把想法拆成可执行的小任务';
+    var list = state.todos.filter(function (t) {
+      if (state.activeProject !== 'all' && t.projectId !== state.activeProject) return false;
+      if (q && (t.title || '').toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    var cols = [
+      { key: 'todo', label: '待办' }, { key: 'doing', label: '进行中' }, { key: 'done', label: '已完成' }
+    ];
+    $('kanban').innerHTML = cols.map(function (col) {
+      var items = list.filter(function (t) { return t.status === col.key; });
+      return '<div class="kanban-col"><div class="kanban-col-head">' + col.label + '<span>' + items.length + '</span></div><div class="kanban-items">' +
+        (items.length ? items.map(function (t) {
+          var assignee = t.assigneeId ? memberById(t.assigneeId).name : '未指派';
+          var prj = state.projects.find(function (p) { return p.id === t.projectId; });
+          var nextStatus = col.key === 'todo' ? 'doing' : (col.key === 'doing' ? 'done' : 'todo');
+          return '<div class="todo-item' + (col.key === 'done' ? ' done' : '') + '" data-todo="' + escapeHtml(t.id) + '">' +
+            '<div class="todo-item-top"><input type="checkbox" data-todo-toggle="' + escapeHtml(t.id) + '"' + (col.key === 'done' ? ' checked' : '') + '/>' +
+            '<div class="todo-title">' + escapeHtml(t.title) + '</div></div>' +
+            '<div class="todo-meta">' +
+            (prj ? '<span class="todo-pill">' + escapeHtml(prj.name) + '</span>' : '') +
+            (t.priority === 'high' ? '<span class="todo-pill high">高优先级</span>' : '') +
+            '<span class="todo-pill">' + escapeHtml(assignee) + '</span>' +
+            (t.due ? '<span class="todo-pill due">' + escapeHtml(t.due) + '</span>' : '') +
+            '</div><div class="todo-actions"><button type="button" class="link-btn" data-todo-move="' + escapeHtml(t.id) + '" data-next="' + nextStatus + '">' +
+            (nextStatus === 'done' ? '标记完成' : (nextStatus === 'todo' ? '重新打开' : '开始处理')) +
+            '</button><button type="button" class="link-btn" data-todo-del="' + escapeHtml(t.id) + '" style="color:#8f959e">删除</button></div></div>';
+        }).join('') : '<div style="padding:14px 6px;font-size:11.5px;color:#a0a5ae;text-align:center">暂无任务</div>') +
+        '</div></div>';
+    }).join('');
+  }
+  $('taskSearch').addEventListener('input', renderTodos);
+  $('kanban').addEventListener('click', function (e) {
+    var toggle = e.target.closest('[data-todo-toggle]');
+    if (toggle) {
+      setTodoStatus(toggle.getAttribute('data-todo-toggle'), toggle.checked ? 'done' : 'todo'); return;
+    }
+    var move = e.target.closest('[data-todo-move]');
+    if (move) { setTodoStatus(move.getAttribute('data-todo-move'), move.getAttribute('data-next')); return; }
+    var del = e.target.closest('[data-todo-del]');
+    if (del) {
+      var id = del.getAttribute('data-todo-del');
+      state.todos = state.todos.filter(function (t) { return t.id !== id; });
+      if (isCloud) api('/rest/v1/todos?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: cloudHeaders() }).catch(function () {});
+       renderProjects(); renderTodos(); renderChat();
+    }
+  });
+  function setTodoStatus(id, status) {
+    var todo = state.todos.find(function (t) { return t.id === id; });
+    if (!todo) return;
+    todo.status = status;
+    state.conversations.forEach(function (conv) {
+      (state.messages[conv.id] || []).forEach(function (m) {
+        if (m.kind === 'todo' && m.meta && m.meta.todoId === id) m.meta.todoDone = status === 'done';
+      });
+    });
+    if (status === 'done' && state.currentUser) {
+      pushNotice({ type: 'task', title: '待办已完成', body: '「' + todo.title + '」已标记完成' });
+    }
+    if (isCloud) cloudUpsert('todos', todoRow(todo)).catch(function () {});
+     renderProjects(); renderTodos(); renderChat();
+  }
+  $('btnNewProject').addEventListener('click', function () {
+    $('projectNameInput').value = ''; $('projectDescInput').value = '';
+    $('projectModal').classList.remove('hidden'); $('projectNameInput').focus();
+  });
+  $('btnCloseProject').addEventListener('click', function () { $('projectModal').classList.add('hidden'); });
+  $('btnCancelProject').addEventListener('click', function () { $('projectModal').classList.add('hidden'); });
+  $('btnConfirmProject').addEventListener('click', function () {
+    var name = $('projectNameInput').value.trim();
+    if (!name) return;
+    var p = { id: uid(), name: name, desc: $('projectDescInput').value.trim(), color: '#3370ff' };
+    state.projects.push(p);
+    if (isCloud) cloudUpsert('projects', { id: p.id, name: p.name, description: p.desc, color: p.color, created_by: state.currentUser.id }).catch(function () {});
+    state.activeProject = p.id;  $('projectModal').classList.add('hidden'); renderProjects(); renderTodos();
+  });
+  function openTodoModal(fromGroup) {
+    state.todoFromGroup = !!fromGroup;
+    $('todoModalTitle').textContent = fromGroup ? '发起群待办' : '新建待办';
+    $('todoHint').textContent = fromGroup
+      ? '创建后会在当前群聊中生成一张可勾选的群待办卡片，并同步到「协作」看板。'
+      : '在「协作」看板中管理进度，也可从群聊工具栏发起群待办。';
+    $('todoTitleInput').value = '';
+    $('todoProjectSelect').innerHTML = '<option value="">不归属项目</option>' +
+      state.projects.map(function (p) { return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name) + '</option>'; }).join('');
+    if (state.activeProject !== 'all') $('todoProjectSelect').value = state.activeProject;
+    var conv = currentConv();
+    var candidates = conv ? conv.memberIds.map(memberById) : state.members;
+    $('todoAssigneeSelect').innerHTML = '<option value="">未指派</option>' +
+      candidates.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name) + '</option>'; }).join('');
+    $('todoDueInput').value = ''; $('todoPrioritySelect').value = 'normal';
+    $('todoModal').classList.remove('hidden'); $('todoTitleInput').focus();
+  }
+  $('btnNewTodo').addEventListener('click', function () { openTodoModal(false); });
+  $('btnGroupTodo').addEventListener('click', function () { if (currentConv()) openTodoModal(true); });
+  $('btnCloseTodo').addEventListener('click', function () { $('todoModal').classList.add('hidden'); });
+  $('btnCancelTodo').addEventListener('click', function () { $('todoModal').classList.add('hidden'); });
+  $('btnConfirmTodo').addEventListener('click', function () {
+    var title = $('todoTitleInput').value.trim();
+    if (!title) return;
+    var todo = {
+      id: uid(), title: title,
+      projectId: $('todoProjectSelect').value || '',
+      assigneeId: $('todoAssigneeSelect').value || '',
+      creatorId: state.currentUser.id,
+      due: $('todoDueInput').value || '',
+      priority: $('todoPrioritySelect').value,
+      status: 'todo', createdAt: new Date().toISOString()
+    };
+    state.todos.push(todo);
+    if (isCloud) cloudUpsert('todos', todoRow(todo)).catch(function () {});
+    if (state.todoFromGroup && currentConv()) {
+      appendMessage({ id: uid(), sender: state.currentUser.id, text: '[群待办] ' + title, kind: 'todo',
+        meta: { todoId: todo.id, todoTitle: title, todoDone: false }, time: nowLabel() });
+    }
+    if (todo.assigneeId) {
+      pushNotice({ type: 'task', title: '新待办指派给你', body: title, urgent: todo.priority === 'high' }, todo.assigneeId);
+    }
+     $('todoModal').classList.add('hidden'); renderProjects(); renderTodos();
+  });
+
+  /* ---------------- 通知与强提醒 ---------------- */
+  function renderNotices() {
+    var list = state.notifications.filter(function (n) {
+      if (state.noticeFilter === 'unread') return !n.read;
+      if (state.noticeFilter === 'urgent') return !!n.urgent;
+      return true;
+    });
+    var icons = { mention: 'at', poke: 'poke', announcement: 'megaphone', task: 'check', urge: 'target', vote: 'poll', special: 'star', shake: 'target' };
+    $('noticesList').innerHTML = list.length
+      ? list.map(function (n) {
+          return '<div class="notice-item' + (n.read ? '' : ' unread') + (n.urgent ? ' urgent' : '') + '">' +
+            '<div class="notice-icon">' + ico(icons[n.type] || 'bell') + '</div>' +
+            '<div class="notice-body"><div class="notice-title">' + escapeHtml(n.title) + (n.urgent ? ' · 强提醒' : '') + '</div>' +
+            '<div class="notice-desc">' + escapeHtml(n.body) + '</div><div class="notice-time">' + escapeHtml(n.time) + '</div></div>' +
+            '<div class="notice-actions">' +
+            (n.convId ? '<button type="button" class="link-btn" data-njump="' + escapeHtml(n.convId) + '">查看</button>' : '') +
+            (n.read ? '' : '<button type="button" class="link-btn" data-nread="' + escapeHtml(n.id) + '">已读</button>') +
+            '</div></div>';
+        }).join('')
+      : '<div class="empty-state"><div class="empty-illustration">' + ico('bell') + '</div><h4>暂无通知</h4><p>有人提及你、戳一戳、发布公告或强提醒时，会出现在这里。</p></div>';
+    Array.prototype.forEach.call($('noticesList').querySelectorAll('[data-njump]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-njump');
+        setNav('chat'); selectConversation(id);
+      });
+    });
+    Array.prototype.forEach.call($('noticesList').querySelectorAll('[data-nread]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var n = state.notifications.find(function (x) { return x.id === btn.getAttribute('data-nread'); });
+        if (n) { n.read = true; if (isCloud) cloudUpsert('notifications', { id: n.id, read: true }).catch(function () {}); }
+         renderNotices(); updateBadges();
+      });
+    });
+    updateBadges();
+  }
+  $('btnReadAllNotices').addEventListener('click', function () {
+    state.notifications.forEach(function (n) {
+      if (!n.read) { n.read = true; if (isCloud) cloudUpsert('notifications', { id: n.id, read: true }).catch(function () {}); }
+    });
+     renderNotices();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#noticeFilters .filter-chip'), function (chip) {
+    chip.addEventListener('click', function () {
+      state.noticeFilter = chip.getAttribute('data-nfilter');
+      Array.prototype.forEach.call(document.querySelectorAll('#noticeFilters .filter-chip'), function (c) { c.classList.toggle('active', c === chip); });
+      renderNotices();
+    });
+  });
+
+  /* ---------------- 全站公告：管理员面向所有人 ---------------- */
+  function isAnnouncementAcked(a) {
+    var uid0 = state.currentUser && state.currentUser.id;
+    return (a.ackedBy || []).indexOf(uid0) >= 0 || state.announcementAcks.indexOf(a.id) >= 0;
+  }
+  function announcementTimeLabel(a) {
+    if (!a.createdAt) return a.time || '';
+    var d = new Date(a.createdAt);
+    if (isNaN(d.getTime())) return String(a.createdAt).slice(5, 16);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' +
+      String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function renderAnnouncementFeed() {
+    var items = state.globalAnnouncements.slice().sort(function (a, b) {
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+    }).filter(function (a) {
+      if (announcementFilter === 'urgent') return !!a.urgent;
+      if (announcementFilter === 'acked') return isAnnouncementAcked(a);
+      return true;
+    });
+    $('announcementFeed').innerHTML = items.length ? items.map(function (a) {
+      var acked = isAnnouncementAcked(a);
+      var ackCount = (a.ackedBy || []).length;
+      var adminBtns = isAdmin()
+        ? '<button type="button" class="link-btn" data-aedit="' + escapeHtml(a.id) + '">编辑</button>' +
+          '<button type="button" class="link-btn" data-apin="' + escapeHtml(a.id) + '">' + (a.pinned ? '取消置顶' : '置顶') + '</button>' +
+          '<button type="button" class="link-btn" data-adel="' + escapeHtml(a.id) + '">删除</button>'
+        : (a.urgent && !acked ? '<button type="button" class="primary-btn" data-aack="' + escapeHtml(a.id) + '">确认已读</button>' : '');
+      var replies = state.announcementComments[a.id] || [];
+      var replyHtml = replies.length ? replies.map(function (r) {
+        return '<div class="ann-reply"><span class="ann-reply-avatar">' + escapeHtml((r.authorName || '成').slice(0, 1)) + '</span>' +
+          '<div class="ann-reply-body"><div class="ann-reply-head"><strong>' + escapeHtml(r.authorName || '成员') + '</strong><span>' + escapeHtml(r.time || '') + '</span></div>' +
+          '<div class="ann-reply-text">' + escapeHtml(r.text) + '</div></div></div>';
+      }).join('') : '';
+      return '<article class="ann-card">' +
+        '<div class="ann-card-head"><div class="ann-card-icon">' + ico('megaphone') + '</div>' +
+        '<div style="flex:1;min-width:0">' +
+        '<div class="ann-card-title-row">' + (a.pinned ? '<span class="tag-badge admin">置顶</span>' : '') +
+        '<span class="ann-card-title">' + escapeHtml(a.title || '公告') + '</span>' +
+        (a.urgent ? '<span class="tag-badge urgent">强提醒</span>' : '') + '</div>' +
+        '<div class="ann-card-content">' + escapeHtml(a.content) + '</div>' +
+        '<div class="ann-card-meta"><span>管理员发布 · ' + escapeHtml(announcementTimeLabel(a)) + '</span>' +
+        (a.urgent ? '<span>已确认 ' + ackCount + '/' + Math.max(1, state.members.length) + ' 人</span>' : '') +
+        '<span>' + replies.length + ' 条回复</span></div></div>' +
+        '<div class="ann-card-actions">' + adminBtns + '</div></div>' +
+        '<div class="ann-card-replies"><div class="ann-reply-title">回复讨论</div>' +
+        (replyHtml ? '<div class="ann-reply-list">' + replyHtml + '</div>' : '') +
+        '<div class="ann-reply-form"><input type="text" class="text-input" data-areply-input="' + escapeHtml(a.id) + '" maxlength="200" placeholder="写下你的回复，大家都能看到…" />' +
+        '<button type="button" class="primary-btn" data-areply="' + escapeHtml(a.id) + '">回复</button></div></div></article>';
+    }).join('') : '<div class="empty-state"><div class="empty-illustration">' + ico('megaphone') + '</div><h4>暂无公告</h4><p>' +
+      (isAdmin() ? '点击右上角「发布公告」，向全体成员发布通知。' : '管理员发布的全站公告会显示在这里。') + '</p></div>';
+    var root = $('announcementFeed');
+    Array.prototype.forEach.call(root.querySelectorAll('[data-areply]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var aid = btn.getAttribute('data-areply');
+        var input = root.querySelector('[data-areply-input="' + aid + '"]');
+        if (!input) return;
+        var text = (input.value || '').trim();
+        if (!text) { input.focus(); return; }
+        postAnnouncementReply(aid, text);
+      });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-areply-input]'), function (input) {
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); input.nextElementSibling.click(); }
+      });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-aack]'), function (btn) {
+      btn.addEventListener('click', function () { ackGlobalAnnouncement(btn.getAttribute('data-aack')); });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-aedit]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var a = state.globalAnnouncements.find(function (x) { return x.id === btn.getAttribute('data-aedit'); });
+        if (a) openGlobalAnnouncementModal(a);
+      });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-apin]'), function (btn) {
+      btn.addEventListener('click', function () {
+        if (!isAdmin()) return;
+        var a = state.globalAnnouncements.find(function (x) { return x.id === btn.getAttribute('data-apin'); });
+        if (!a) return;
+        a.pinned = !a.pinned;
+        if (isCloud) cloudUpsert('announcements', globalAnnouncementRow(a)).catch(function () {});
+        adminLog('公告置顶', (a.title || '公告') + ' → ' + (a.pinned ? '置顶' : '取消置顶'));
+         renderAnnouncementFeed();
+      });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-adel]'), function (btn) {
+      btn.addEventListener('click', function () {
+        if (!isAdmin()) return;
+        var id = btn.getAttribute('data-adel');
+        var a = state.globalAnnouncements.find(function (x) { return x.id === id; });
+        if (!a || !window.confirm('确定删除公告「' + (a.title || '公告') + '」？')) return;
+        state.globalAnnouncements = state.globalAnnouncements.filter(function (x) { return x.id !== id; });
+        if (isCloud) api('/rest/v1/announcements?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: cloudHeaders() }).catch(function () {});
+        adminLog('删除公告', a.title || '公告');
+         renderAnnouncementFeed(); updateBadges();
+      });
+    });
+  }
+  function globalAnnouncementRow(a) {
+    return { id: a.id, title: a.title, content: a.content, urgent: !!a.urgent, pinned: !!a.pinned,
+      created_by: a.createdBy || (state.currentUser && state.currentUser.id) };
+  }
+  function postAnnouncementReply(aid, text) {
+    if (!state.currentUser) return;
+    var id = uid();
+    var row = { id: id, announcement_id: aid, author_id: state.currentUser.id,
+      author_name: state.currentUser.name, content: text, created_at: new Date().toISOString() };
+    if (!state.announcementComments[aid]) state.announcementComments[aid] = [];
+    state.announcementComments[aid].push({ id: id, authorId: row.author_id, authorName: row.author_name, text: text, time: nowLabel() });
+    if (isCloud) cloudUpsert('announcement_comments', row).catch(function () {
+      $('syncStatus').textContent = '公告回复未同步，请重新运行 schema.sql';
+    });
+     renderAnnouncementFeed();
+  }
+  function ackGlobalAnnouncement(id) {
+    var a = state.globalAnnouncements.find(function (x) { return x.id === id; });
+    if (!a) return;
+    if (state.announcementAcks.indexOf(id) < 0) state.announcementAcks.push(id);
+    if (isCloud) {
+      api('/rest/v1/rpc/ack_announcement', {
+        method: 'POST', headers: cloudHeaders(), body: JSON.stringify({ p_id: id })
+      }).then(function () { scheduleRefresh(); }).catch(function () {
+        $('syncStatus').textContent = '已读确认未同步，请重新运行 schema.sql';
+      });
+    }
+     renderAnnouncementFeed(); updateBadges();
+  }
+  var editingGlobalAnnId = null;
+  function openGlobalAnnouncementModal(a) {
+    if (!isAdmin()) return;
+    editingGlobalAnnId = a ? a.id : null;
+    $('globalAnnouncementTitle').textContent = a ? '编辑公告' : '发布公告';
+    $('globalAnnTitleInput').value = a ? (a.title || '') : '';
+    $('globalAnnContentInput').value = a ? (a.content || '') : '';
+    $('globalAnnUrgent').checked = !!(a && a.urgent);
+    $('globalAnnPinned').checked = !!(a && a.pinned);
+    $('globalAnnouncementModal').classList.remove('hidden');
+    $('globalAnnTitleInput').focus();
+  }
+  $('btnPublishGlobalAnnouncement').addEventListener('click', function () { openGlobalAnnouncementModal(null); });
+  $('btnCancelGlobalAnnouncement').addEventListener('click', function () { $('globalAnnouncementModal').classList.add('hidden'); });
+  $('btnCloseGlobalAnnouncement').addEventListener('click', function () { $('globalAnnouncementModal').classList.add('hidden'); });
+  $('btnConfirmGlobalAnnouncement').addEventListener('click', function () {
+    if (!isAdmin()) return;
+    var title = $('globalAnnTitleInput').value.trim() || '公告';
+    var content = $('globalAnnContentInput').value.trim();
+    if (!content) { $('syncStatus').textContent = '请填写公告内容'; return; }
+    var urgent = $('globalAnnUrgent').checked;
+    var pinned = $('globalAnnPinned').checked;
+    var a = editingGlobalAnnId ? state.globalAnnouncements.find(function (x) { return x.id === editingGlobalAnnId; }) : null;
+    if (!a) {
+      a = { id: uid(), title: title, content: content, urgent: urgent, pinned: pinned, ackedBy: [], createdBy: state.currentUser.id, createdAt: new Date().toISOString() };
+      state.globalAnnouncements.unshift(a);
+    } else {
+      a.title = title; a.content = content; a.urgent = urgent; a.pinned = pinned; a.ackedBy = [];
+    }
+    if (isCloud) cloudUpsert('announcements', globalAnnouncementRow(a)).catch(function () {});
+    if (urgent) {
+      state.members.forEach(function (m) {
+        if (m.id !== state.currentUser.id) {
+          pushNotice({ type: 'announcement', title: '全站公告强提醒', body: title + '：' + content.slice(0, 60), urgent: true }, m.id);
+        }
+      });
+    }
+    adminLog(editingGlobalAnnId ? '编辑公告' : '发布全站公告', title + (urgent ? '（强提醒）' : ''));
+    $('globalAnnouncementModal').classList.add('hidden');
+     renderAnnouncementFeed(); renderNotices(); updateBadges();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#announcementFilters .filter-chip'), function (chip) {
+    chip.addEventListener('click', function () {
+      announcementFilter = chip.getAttribute('data-afilter');
+      Array.prototype.forEach.call(document.querySelectorAll('#announcementFilters .filter-chip'), function (c) { c.classList.toggle('active', c === chip); });
+      renderAnnouncementFeed();
+    });
+  });
+
+  /* ---------------- 渠道与受理 ---------------- */
+  var CHANNEL_DEFS = [
+    { id: 'app', name: '应用内消息', desc: '单聊、群聊与系统提醒', icon: 'message' },
+    { id: 'email', name: '邮箱渠道', desc: '邮件转发与受理通知', icon: 'at' },
+    { id: 'webhook', name: 'Webhook 接入', desc: '外部服务消息推送（扩展中）', icon: 'cloud' }
+  ];
+  function renderChannels() {
+    $('channelStatusText').textContent = CHANNEL_DEFS.filter(function (ch) { return settings.channels[ch.id]; }).length + ' 个已启用';
+    $('channelList').innerHTML = CHANNEL_DEFS.map(function (ch) {
+      return '<div class="channel-item"><span class="channel-icon">' + ico(ch.icon) + '</span>' +
+        '<div class="channel-main"><strong>' + escapeHtml(ch.name) + '</strong><small>' + escapeHtml(ch.desc) + '</small></div>' +
+        '<input type="checkbox" data-channel="' + ch.id + '"' + (settings.channels[ch.id] ? ' checked' : '') + '/></div>';
+    }).join('');
+    $('channelAutoAccept').checked = !!settings.channelAutoAccept;
+    $('channelReceipt').checked = !!settings.channelReceipt;
+    $('channelEmail').value = settings.channelEmail || '';
+    Array.prototype.forEach.call($('channelList').querySelectorAll('[data-channel]'), function (input) {
+      input.addEventListener('change', function () {
+        settings.channels[input.getAttribute('data-channel')] = input.checked;
+        saveSettings(); renderChannels();
+      });
+    });
+  }
+  $('channelAutoAccept').addEventListener('change', function () { settings.channelAutoAccept = this.checked; saveSettings(); });
+  $('channelReceipt').addEventListener('change', function () { settings.channelReceipt = this.checked; saveSettings(); });
+  $('btnSaveChannel').addEventListener('click', function () {
+    settings.channelEmail = $('channelEmail').value.trim();
+    saveSettings();
+    $('channelHint').textContent = settings.channelEmail ? '受理邮箱已保存：' + settings.channelEmail : '已清空受理邮箱。';
+  });
+  $('btnOpenChannels').addEventListener('click', function () { setNav('channels'); });
+
+  /* ---------------- 设置 ---------------- */
+  function bindSettings() {
+    var checks = [
+      ['setCtrlEnter', 'ctrlEnter'], ['setSound', 'sound'], ['setReadReceipt', 'readReceipt'],
+      ['setDesktopNotify', 'desktopNotify'], ['setShakeEnabled', 'shakeEnabled'],
+      ['setStatusVisible', 'statusVisible'], ['setEmailFindable', 'emailFindable']
+    ];
+    checks.forEach(function (pair) {
+      var el = $(pair[0]);
+      el.checked = !!settings[pair[1]];
+      el.addEventListener('change', function () { settings[pair[1]] = this.checked; saveSettings(); });
+    });
+    var selects = [['setFontSize', 'fontSize'], ['setShakeStrength', 'shakeStrength'], ['setTheme', 'theme']];
+    selects.forEach(function (pair) {
+      var el = $(pair[0]);
+      el.value = settings[pair[1]] || el.value;
+      el.addEventListener('change', function () { settings[pair[1]] = this.value; saveSettings(); });
+    });
+    $('setDesktopNotify').addEventListener('change', function () {
+      if (this.checked && 'Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(function () {});
+      }
+    });
+    $('setMuteStart').value = settings.muteStart || '22:00';
+    $('setMuteEnd').value = settings.muteEnd || '08:00';
+    ['setMuteStart', 'setMuteEnd'].forEach(function (id) {
+      $(id).addEventListener('change', function () {
+        settings.muteStart = $('setMuteStart').value; settings.muteEnd = $('setMuteEnd').value; saveSettings();
+      });
+    });
+    $('btnPreviewShake').addEventListener('click', function () {
+      var prev = settings.shakeEnabled; settings.shakeEnabled = true;
+      shakeWindow(); openShakeOverlay('', 'preview', false);
+      settings.shakeEnabled = prev;
+    });
+    applySettings();
+  }
+
+  /* ---------------- 商场、金币、红包、礼物与群庆祝 ---------------- */
+  function claimRedPacket(msg, conv, userId) {
+    var p = msg.meta.packet;
+    p.claims = p.claims || {};
+    if (p.claims[userId]) return;
+    var remainCount = Math.max(1, p.count - Object.keys(p.claims).length);
+    var claimedSum = Object.keys(p.claims).reduce(function (s, k) { return s + p.claims[k]; }, 0);
+    var remainCoins = Math.max(0, p.total - claimedSum);
+    var share;
+    if (remainCount === 1) share = remainCoins;
+    else if (p.mode === 'equal') share = Math.max(1, Math.floor(p.total / p.count));
+    else share = Math.max(1, Math.floor(remainCoins * (0.45 + Math.random() * 0.7) / remainCount));
+    share = Math.min(share, remainCoins - (remainCount - 1));
+    if (share <= 0) return;
+    p.claims[userId] = share;
+    if (userId === (state.currentUser && state.currentUser.id)) {
+      adjustCoins(userId, share, '领取红包：' + memberById(msg.sender).name);
+      pushNotice({ type: 'packet', title: '领取到红包', body: '获得 ' + share + ' 金币', convId: conv.id });
+    }
+    persistMessageUpdate(conv, msg);  renderChat();
+  }
+  function onCelebrationActivated(msg, conv, c, broadcast) {
+    if (state.seenCelebrations[msg.id]) return;
+    state.seenCelebrations[msg.id] = true;
+    var item = celebrationById(c.type);
+    var count = (c.participants || []).length;
+    var names = (c.participants || []).map(function (id) { return memberById(id).name; });
+    var sub = c.wish || (names.join('、') + ' 共同触发了「' + item.name + '」庆祝');
+    if (broadcast && state.realtimeConvTopic) {
+      sendWs({ topic: state.realtimeConvTopic, event: 'broadcast',
+        payload: { event: 'celebrate', payload: { msgId: msg.id, type: c.type, wish: c.wish || '', names: names, count: count } }, ref: 'c' + (++wsRef) });
+    }
+    openCelebrateOverlay(item, item.name + '庆祝 · ' + count + ' 人合力', sub);
+    if (!c.announced) {
+      c.announced = true;
+      appendMessage({ id: uid(), sender: state.currentUser.id, text: names.join('、') + ' 等 ' + count + ' 人合力触发了「' + item.name + '」庆祝',
+        kind: 'system', time: nowLabel(), meta: { system_event: 'celebration.triggered' } });
+    }
+    pushNotice({ type: 'celebrate', title: '群内庆祝已触发', body: convDisplayName(conv) + '：' + item.name + '（' + count + ' 人合力）', convId: conv.id, urgent: true });
+  }
+  function joinCelebration(msg, conv, userId) {
+    var c = msg.meta.celebrate;
+    if (!c || c.mode !== 'group' || c.status === 'active') return;
+    if (isCloud) {
+      if (userId !== (state.currentUser && state.currentUser.id)) return;
+      api('/rest/v1/rpc/join_celebration', {
+        method: 'POST', headers: cloudHeaders(), body: JSON.stringify({ p_message_id: msg.id })
+      }).then(function (res) {
+        if (!res) return;
+        c.participants = res.participants || c.participants || [];
+        c.target = res.target || c.target;
+        c.status = res.status || c.status;
+        if (res.justActivated || c.status === 'active') onCelebrationActivated(msg, conv, c, true);
+         renderChat();
+      }).catch(function () {
+        $('syncStatus').textContent = '合力庆祝未同步，请重新运行 schema.sql';
+      });
+      return;
+    }
+    c.participants = c.participants || [];
+    if (c.participants.indexOf(userId) >= 0) return;
+    c.participants.push(userId);
+    if (c.participants.length >= c.target) {
+      c.status = 'active';
+      onCelebrationActivated(msg, conv, c, false);
+    }
+    persistMessageUpdate(conv, msg);  renderChat();
+  }
+  function showToast(title, body, item) {
+    var stack = $('toastStack');
+    if (!stack) return;
+    var card = document.createElement('div');
+    card.className = 'toast-card';
+    card.innerHTML = (item ? '<span class="toast-art"' + artStyle(item) + '>' + drawShopArt(item, 36) + '</span>' : '') +
+      '<div class="toast-body"><div class="toast-title">' + escapeHtml(title) + '</div>' +
+      (body ? '<div class="toast-text">' + escapeHtml(body) + '</div>' : '') + '</div>';
+    stack.appendChild(card);
+    while (stack.children.length > 4) stack.removeChild(stack.firstChild);
+    setTimeout(function () {
+      card.classList.add('out');
+      setTimeout(function () { if (card.parentNode) card.parentNode.removeChild(card); }, 260);
+    }, 4600);
+  }
+  function openCelebrateOverlay(item, title, sub) {
+    var overlay = $('celebrateOverlay');
+    var bigArt = '<div style="position:relative;width:180px;height:140px;display:flex;align-items:center;justify-content:center">' +
+      '<span style="position:absolute;left:8px;top:14px;opacity:.7">' + drawShopArt(item, 46) + '</span>' +
+      '<span style="position:absolute;right:4px;top:20px;opacity:.7">' + drawShopArt(item, 40) + '</span>' +
+      '<span style="position:relative;filter:drop-shadow(0 8px 18px rgba(20,32,56,.12))">' + drawShopArt(item, 104) + '</span>' +
+      '</div>';
+    $('celebrateArt').innerHTML = bigArt;
+    $('celebrateTitle').textContent = title;
+    $('celebrateSub').textContent = sub || '';
+    overlay.classList.remove('hidden');
+    showToast(title, sub, item);
+    if (state.celebrateTimer) clearTimeout(state.celebrateTimer);
+    state.celebrateTimer = setTimeout(function () { overlay.classList.add('hidden'); }, 5000);
+  }
+
+  function renderShop() {
+    updateCoinDisplays();
+    var tab = state.shopTab;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-stab]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-stab') === tab);
+    });
+    $('coinLedger').classList.toggle('hidden', tab !== 'ledger');
+    $('shopGrid').classList.toggle('hidden', tab === 'ledger');
+    if (tab === 'ledger') {
+      $('coinLedger').innerHTML = (state.wallet.ledger || []).length
+        ? state.wallet.ledger.map(function (l) {
+            return '<div class="ledger-row"><span>' + escapeHtml(l.reason || '金币变动') + ' <span class="muted">' + escapeHtml(l.time || '') + '</span></span>' +
+              '<span class="ledger-delta ' + (l.delta >= 0 ? 'plus' : 'minus') + '">' + (l.delta >= 0 ? '+' : '') + l.delta + '</span></div>';
+          }).join('')
+        : '<div class="admin-empty">暂无金币流水</div>';
+      return;
+    }
+    if (tab === 'bag') {
+      var keys = Object.keys(state.shopBag).filter(function (k) { return state.shopBag[k] > 0; });
+      $('shopGrid').innerHTML = keys.length
+        ? keys.map(function (k) {
+            var item = itemById(k);
+            var equipped = item.cat === 'background' && state.activeChatBg === k;
+            var bagAction = item.cat === 'gift'
+              ? '<button type="button" class="ghost-btn" data-send-bag="' + escapeHtml(k) + '">去赠送</button>'
+              : (item.cat === 'background'
+                ? '<button type="button" class="' + (equipped ? 'ghost-btn' : 'primary-btn') + '" data-equip="' + escapeHtml(k) + '">' + (equipped ? '取消装备' : '装备背景') + '</button>'
+                : '<span class="muted">可在聊天中使用</span>');
+            return '<div class="shop-item"><div class="shop-art"' + artStyle(item) + '>' + drawShopArt(item, 52) + '</div>' +
+              '<div class="shop-name">' + escapeHtml(item.name) + ' <span class="muted">× ' + state.shopBag[k] + '</span></div>' +
+              '<div class="shop-desc">' + escapeHtml(item.desc) + '</div>' +
+              '<div class="shop-foot"><span class="shop-price">' + (equipped ? '使用中' : '已拥有') + '</span>' + bagAction +
+              '</div></div>';
+          }).join('')
+        : '<div class="admin-empty" style="grid-column:1/-1">背包还是空的，去「礼物」「红包封面」「聊天背景」挑一件吧。</div>';
+      bindBagButtons();
+      return;
+    }
+    var items = tab === 'background' ? CHAT_BACKGROUNDS : (tab === 'celebrate' ? CELEBRATIONS : SHOP_ITEMS.filter(function (x) { return x.cat === tab; }));
+    $('shopGrid').innerHTML = items.map(function (item) {
+      var owned = state.shopBag[item.id] || 0;
+      var price = item.price !== undefined ? item.price : item.cost;
+      var equipped = item.cat === 'background' && state.activeChatBg === item.id;
+      var btn = item.cat === 'background' && owned
+        ? '<button type="button" class="' + (equipped ? 'ghost-btn' : 'primary-btn') + '" data-equip="' + escapeHtml(item.id) + '">' + (equipped ? '使用中 · 取消' : '装备') + '</button>'
+        : '<button type="button" class="' + (price === 0 ? 'ghost-btn' : 'primary-btn') + '" data-buy="' + escapeHtml(item.id) + '">' + (price === 0 ? '领取' : '购买') + '</button>';
+      return '<div class="shop-item"><div class="shop-art"' + artStyle(item) + '>' + drawShopArt(item, 54) + '</div>' +
+        '<div class="shop-name">' + escapeHtml(item.name) + (owned && item.cat !== 'background' ? ' <span class="muted">· 已有 ' + owned + '</span>' : '') + '</div>' +
+        '<div class="shop-desc">' + escapeHtml(item.desc) + '</div>' +
+        '<div class="shop-foot"><span class="shop-price">' + drawSvg(ICONS.coin, 13) + (price === 0 ? '免费' : price) + '</span>' + btn + '</div></div>';
+    }).join('');
+    Array.prototype.forEach.call($('shopGrid').querySelectorAll('[data-buy]'), function (btn) {
+      btn.addEventListener('click', function () { buyShopItem(btn.getAttribute('data-buy')); });
+    });
+    Array.prototype.forEach.call($('shopGrid').querySelectorAll('[data-equip]'), function (btn) {
+      btn.addEventListener('click', function () { equipChatBackground(btn.getAttribute('data-equip')); });
+    });
+  }
+  function bindBagButtons() {
+    Array.prototype.forEach.call($('shopGrid').querySelectorAll('[data-send-bag]'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.giftChoice = btn.getAttribute('data-send-bag');
+        openGiftModal();
+      });
+    });
+    Array.prototype.forEach.call($('shopGrid').querySelectorAll('[data-equip]'), function (btn) {
+      btn.addEventListener('click', function () { equipChatBackground(btn.getAttribute('data-equip')); });
+    });
+  }
+  function equipChatBackground(id) {
+    if (!(state.shopBag[id] > 0)) { $('syncStatus').textContent = '请先在商场购买此聊天背景'; return; }
+    state.activeChatBg = state.activeChatBg === id ? '' : id;
+    applyChatBackground();
+    if (state.currentUser) state.currentUser.chatBackground = state.activeChatBg;
+    if (isCloud && state.currentUser) cloudUpsert('profiles', { id: state.currentUser.id, chat_background: state.activeChatBg }).catch(function () {});
+     renderShop();
+    var item = itemById(id);
+    showToast(state.activeChatBg ? '聊天背景已切换' : '已恢复默认背景', state.activeChatBg ? item.name : '聊天区恢复清爽底纹', item);
+  }
+  function buyShopItem(id) {
+    var item = itemById(id);
+    var price = item.price !== undefined ? item.price : item.cost;
+    if (price > 0 && state.wallet.coins < price) { $('syncStatus').textContent = '金币不足，可由管理员后台发放'; return; }
+    if (price > 0) {
+      if (!adjustCoins(state.currentUser.id, -price, '购买：' + item.name)) return;
+    }
+    state.shopBag[id] = (state.shopBag[id] || 0) + 1;
+        if (isCloud) cloudUpsert('shop_bag', { user_id: state.currentUser.id, item_id: id, qty: state.shopBag[id] }).catch(function () {});
+    pushNotice({ type: 'gift', title: '购买成功', body: item.name + ' 已放入背包' });
+    if (item.cat === 'background') equipChatBackground(id);
+    else renderShop();
+  }
+  function renderGiftModal() {
+    $('giftBalance').textContent = String(state.wallet.coins || 0);
+    var gifts = SHOP_ITEMS.filter(function (x) { return x.cat === 'gift'; });
+    $('giftChooseGrid').innerHTML = gifts.map(function (item) {
+      var sel = state.giftChoice === item.id ? ' selected' : '';
+      var owned = state.shopBag[item.id] || 0;
+      return '<button type="button" class="gift-choice' + sel + '" data-gift="' + escapeHtml(item.id) + '"><span class="shop-art"' + artStyle(item) + '>' + drawShopArt(item, 42) + '</span>' +
+        '<span>' + escapeHtml(item.name) + '</span><small>' + (owned ? '背包 ' + owned + ' · ' : '') + item.price + ' 金币</small></button>';
+    }).join('');
+    Array.prototype.forEach.call($('giftChooseGrid').querySelectorAll('[data-gift]'), function (btn) {
+      btn.addEventListener('click', function () { state.giftChoice = btn.getAttribute('data-gift'); renderGiftModal(); });
+    });
+  }
+  function openGiftModal() {
+    if (!currentConv()) return;
+    $('composerMoreMenu').classList.add('hidden'); $('emojiPicker').classList.add('hidden');
+    $('giftCount').value = '1'; $('giftHint').textContent = '礼物将作为卡片发送到当前会话，对方可收下或回赠。';
+    renderGiftModal(); $('giftModal').classList.remove('hidden');
+  }
+  $('btnGift').addEventListener('click', openGiftModal);
+  $('btnCancelGift').addEventListener('click', function () { $('giftModal').classList.add('hidden'); });
+  $('btnConfirmGift').addEventListener('click', function () {
+    var conv = currentConv(); if (!conv) return;
+    var item = itemById(state.giftChoice);
+    var count = Math.max(1, Math.min(99, parseInt($('giftCount').value, 10) || 1));
+    var owned = state.shopBag[item.id] || 0;
+    var useBag = Math.min(owned, count);
+    var needBuy = count - useBag;
+    var cost = needBuy * item.price;
+    if (state.wallet.coins < cost) { $('giftHint').textContent = '金币不足，需要 ' + cost + ' 金币，可由管理员后台发放。'; return; }
+    if (useBag) {
+      state.shopBag[item.id] = owned - useBag;
+      if (isCloud) cloudUpsert('shop_bag', { user_id: state.currentUser.id, item_id: item.id, qty: state.shopBag[item.id] }).catch(function () {});
+    }
+    if (cost) adjustCoins(state.currentUser.id, -cost, '赠送礼物：' + item.name + ' × ' + count);
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: '[礼物] ' + item.name, kind: 'gift', time: nowLabel(),
+      meta: { gift: { itemId: item.id, count: count, accepted: false, wish: '送给「' + convDisplayName(conv) + '」' } } });
+    $('giftModal').classList.add('hidden');  renderShop();
+  });
+
+  function openRedPacketModal() {
+    if (!currentConv()) return;
+    $('composerMoreMenu').classList.add('hidden');
+    $('rpBalance').textContent = String(state.wallet.coins || 0);
+    $('rpAmount').value = ''; $('rpCount').value = currentConv().type === 'group' ? Math.max(2, currentConv().memberIds.length) : 1;
+    $('rpWish').value = '恭喜发财，大吉大利'; $('rpHint').textContent = '红包使用虚拟金币，不可提现；未领取的金币会退回。';
+    $('redPacketModal').classList.remove('hidden');
+  }
+  $('btnRedPacket').addEventListener('click', openRedPacketModal);
+  $('btnCancelRedPacket').addEventListener('click', function () { $('redPacketModal').classList.add('hidden'); });
+  $('btnConfirmRedPacket').addEventListener('click', function () {
+    var conv = currentConv(); if (!conv) return;
+    var total = parseInt($('rpAmount').value, 10);
+    var count = parseInt($('rpCount').value, 10);
+    var mode = ($('redPacketModal').querySelector('input[name="rpMode"]:checked') || {}).value || 'lucky';
+    var wish = $('rpWish').value.trim() || '恭喜发财';
+    if (!total || total < 1 || !count || count < 1) { $('rpHint').textContent = '请填写有效的金币总数与份数。'; return; }
+    if (count > conv.memberIds.length && conv.type === 'group') { $('rpHint').textContent = '份数不能超过群成员数。'; return; }
+    if (state.wallet.coins < total) { $('rpHint').textContent = '金币不足，当前余额 ' + state.wallet.coins + '。'; return; }
+    adjustCoins(state.currentUser.id, -total, '发红包：' + wish);
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: '[红包] ' + wish, kind: 'redpacket', time: nowLabel(),
+      meta: { packet: { total: total, count: count, mode: mode, wish: wish, claims: {}, detailOpen: false } } });
+    $('redPacketModal').classList.add('hidden');
+  });
+
+  function renderCelebrateModal() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-cmode]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-cmode') === state.celebrateMode);
+    });
+    var solo = state.celebrateMode === 'solo';
+    $('celebrateTargetRow').classList.toggle('hidden', solo);
+    $('celebrateChooseGrid').innerHTML = CELEBRATIONS.map(function (item) {
+      var sel = state.celebrateChoice === item.id ? ' selected' : '';
+      return '<button type="button" class="celebrate-choice' + sel + '" data-cele="' + escapeHtml(item.id) + '"><span class="shop-art"' + artStyle(item) + '>' + drawShopArt(item, 42) + '</span>' +
+        '<span>' + escapeHtml(item.name) + '</span><small>' + (solo ? item.cost + ' 金币' : '推荐 ' + item.target + ' 人合力') + '</small></button>';
+    }).join('');
+    var chosen = celebrationById(state.celebrateChoice);
+    var conv = currentConv();
+    var targetVal = parseInt($('celebrateTarget').value, 10) || chosen.target;
+    $('celebrateHint').textContent = solo
+      ? '单人庆祝：消耗 ' + chosen.cost + ' 金币，立即在群里播放「' + chosen.name + '」特效并留下庆祝消息。当前余额 ' + state.wallet.coins + '。'
+      : '多人共同庆祝：免费发起，会在群里发送一条「' + chosen.name + '」庆祝消息；达到 ' + targetVal + ' 人点击参与后，全群自动触发庆祝特效。' +
+        (conv ? '（本群当前 ' + conv.memberIds.length + ' 人）' : '');
+    $('btnConfirmCelebrate').textContent = solo ? ('消耗 ' + chosen.cost + ' 金币并庆祝') : '发起合力邀请';
+    Array.prototype.forEach.call($('celebrateChooseGrid').querySelectorAll('[data-cele]'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.celebrateChoice = btn.getAttribute('data-cele');
+        $('celebrateTarget').value = String(celebrationById(state.celebrateChoice).target);
+        renderCelebrateModal();
+      });
+    });
+  }
+  function openCelebrateModal() {
+    var conv = currentConv(); if (!conv || conv.type !== 'group') return;
+    $('composerMoreMenu').classList.add('hidden');
+    $('celebrateWish').value = '';
+    $('celebrateTarget').value = String(Math.min(celebrationById(state.celebrateChoice).target, Math.max(2, conv.memberIds.length)));
+    $('celebrateTarget').max = String(Math.max(2, conv.memberIds.length));
+    renderCelebrateModal(); $('celebrateModal').classList.remove('hidden');
+  }
+  $('celebrateTarget').addEventListener('input', renderCelebrateModal);
+  $('btnGroupCelebrate').addEventListener('click', openCelebrateModal);
+  $('btnMoreCelebrate').addEventListener('click', function () {
+    var conv = currentConv();
+    if (!conv || conv.type !== 'group') { $('syncStatus').textContent = '群内庆祝仅在群聊中可用'; return; }
+    openCelebrateModal();
+  });
+  $('btnCancelCelebrate').addEventListener('click', function () { $('celebrateModal').classList.add('hidden'); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-cmode]'), function (btn) {
+    btn.addEventListener('click', function () { state.celebrateMode = btn.getAttribute('data-cmode'); renderCelebrateModal(); });
+  });
+  $('btnConfirmCelebrate').addEventListener('click', function () {
+    var conv = currentConv(); if (!conv) return;
+    var item = celebrationById(state.celebrateChoice);
+    var wish = $('celebrateWish').value.trim();
+    var solo = state.celebrateMode === 'solo';
+    var target = Math.max(2, Math.min(99, parseInt($('celebrateTarget').value, 10) || item.target));
+    if (solo && state.wallet.coins < item.cost) { $('celebrateHint').textContent = '金币不足，需要 ' + item.cost + ' 金币。'; return; }
+    if (solo) adjustCoins(state.currentUser.id, -item.cost, '群内庆祝：' + item.name);
+    var meta = { celebrate: { type: item.id, mode: solo ? 'solo' : 'group', wish: wish, initiator: state.currentUser.id,
+      participants: [state.currentUser.id], target: solo ? 1 : target, status: solo ? 'active' : 'pending' } };
+    var msg = { id: uid(), sender: state.currentUser.id, text: (solo ? '[单人庆祝] ' : '[多人共同庆祝] ') + item.name,
+      kind: 'celebrate', time: nowLabel(), meta: meta };
+    appendMessage(msg);
+    if (solo) {
+      state.seenCelebrations[msg.id] = true;
+      openCelebrateOverlay(item, item.name + '庆祝', wish || '为群内伙伴点亮这一刻');
+      pushNotice({ type: 'celebrate', title: '单人庆祝已点亮', body: convDisplayName(conv) + '：' + item.name, convId: conv.id });
+    } else {
+      pushNotice({ type: 'celebrate', title: '发起多人共同庆祝', body: '邀请群友点击参与「' + item.name + '」，满 ' + target + ' 人即全群触发', convId: conv.id });
+      $('syncStatus').textContent = '庆祝消息已发送，等待群友参与';
+    }
+    $('celebrateModal').classList.add('hidden');
+  });
+
+  $('btnComposerMore').addEventListener('click', function () {
+    $('emojiPicker').classList.add('hidden'); $('mentionPopover').classList.add('hidden'); $('reactionPicker').classList.add('hidden');
+    $('composerMoreMenu').classList.toggle('hidden');
+    $('btnComposerMore').classList.toggle('active', !$('composerMoreMenu').classList.contains('hidden'));
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-stab]'), function (btn) {
+    btn.addEventListener('click', function () { state.shopTab = btn.getAttribute('data-stab'); renderShop(); });
+  });
+
+  /* ---------------- 管理后台 ---------------- */
+  function renderAdmin() {
+    if (!isAdmin()) return;
+    var tab = state.adminTab;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-atab]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-atab') === tab);
+    });
+    var body = $('adminBody');
+    if (tab === 'overview') {
+      var msgCount = Object.keys(state.messages).reduce(function (s, k) { return s + (state.messages[k] || []).length; }, 0);
+      var bannedCount = state.members.filter(function (m) { return m.banned; }).length;
+      var groupCount = state.conversations.filter(function (c) { return c.type === 'group'; }).length;
+      body.innerHTML = '<div class="admin-stats">' +
+        '<div class="admin-stat"><strong>' + state.members.length + '</strong><span>注册用户</span></div>' +
+        '<div class="admin-stat"><strong>' + groupCount + '</strong><span>群聊数量</span></div>' +
+        '<div class="admin-stat"><strong>' + msgCount + '</strong><span>消息总数</span></div>' +
+        '<div class="admin-stat"><strong>' + bannedCount + '</strong><span>封禁账号</span></div></div>' +
+        '<div class="settings-block" style="margin-top:16px"><div class="settings-block-head"><span>权限说明</span></div>' +
+        '<p class="settings-lead">后台可查看注册邮箱与账号状态，密码由认证服务托管，前端与后台均不保存、不展示密码或哈希。非管理员账号无法看到此入口。</p></div>';
+    } else if (tab === 'users') {
+      var rows = state.members.map(function (m) {
+        var banCls = m.banned ? ' tag-badge banned' : '';
+        var roleCls = m.role === 'admin' ? ' tag-badge admin' : '';
+        return '<tr><td><span class="member-code">' + escapeHtml(m.code || '—') + '</span></td><td>' + escapeHtml(m.name) + '</td><td>' + escapeHtml(m.email || '—') + '</td>' +
+          '<td><span class="tag-badge' + roleCls + '">' + (m.role === 'admin' ? '管理员' : '成员') + '</span>' +
+          (m.banned ? ' <span class="tag-badge' + banCls + '">已封禁</span>' : '') + '</td>' +
+          '<td>' + (m.coins || 0) + '</td><td>' + escapeHtml(m.createdAt || '—') + '</td><td>' + escapeHtml(m.lastLogin || '—') + '</td>' +
+          '<td><button type="button" class="link-btn" data-adm="coin" data-id="' + escapeHtml(m.id) + '">调整金币</button>' +
+          '<button type="button" class="link-btn" data-adm="ban" data-id="' + escapeHtml(m.id) + '">' + (m.banned ? '解封' : '封禁') + '</button>' +
+          (m.id !== state.currentUser.id ? '<button type="button" class="link-btn" data-adm="role" data-id="' + escapeHtml(m.id) + '">' + (m.role === 'admin' ? '取消管理员' : '设为管理员') + '</button>' : '') +
+          '</td></tr>';
+      }).join('');
+      body.innerHTML = '<table class="admin-table"><thead><tr><th>ID</th><th>昵称</th><th>注册邮箱</th><th>状态</th><th>金币</th><th>注册时间</th><th>最后登录</th><th>操作</th></tr></thead><tbody>' + (rows || '<tr><td colspan="8">暂无用户</td></tr>') + '</tbody></table>';
+      bindAdminTable(body);
+    } else if (tab === 'groups') {
+      var groups = state.conversations.filter(function (c) { return c.type === 'group'; });
+      body.innerHTML = groups.length ? '<table class="admin-table"><thead><tr><th>群名称</th><th>人数</th><th>群主</th><th>公告</th><th>操作</th></tr></thead><tbody>' +
+        groups.map(function (c) {
+          return '<tr><td>' + escapeHtml(convDisplayName(c)) + '</td><td>' + c.memberIds.length + '</td><td>' + escapeHtml(memberById(c.ownerId).name) + '</td>' +
+            '<td>' + escapeHtml((c.announcement || '—').slice(0, 40)) + '</td>' +
+            '<td><button type="button" class="link-btn" data-adm="mute" data-id="' + escapeHtml(c.id) + '">' + (c.slowMode ? '关闭慢速' : '开启慢速') + '</button>' +
+            '<button type="button" class="link-btn" data-adm="dissolve" data-id="' + escapeHtml(c.id) + '">解散群</button></td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="admin-empty">暂无群聊</div>';
+      bindAdminTable(body);
+    } else if (tab === 'prices') {
+      var groups = [
+        { title: '礼物', items: SHOP_ITEMS.filter(function (x) { return x.cat === 'gift'; }) },
+        { title: '红包封面', items: SHOP_ITEMS.filter(function (x) { return x.cat === 'packet'; }) },
+        { title: '庆祝道具（单人消耗金币）', items: CELEBRATIONS },
+        { title: '聊天背景', items: CHAT_BACKGROUNDS }
+      ];
+      body.innerHTML = '<p class="settings-lead">修改后点击「保存全部价格」即时生效，所有成员打开商场与庆祝面板时会同步新价格。</p>' +
+        groups.map(function (g) {
+          return '<div class="settings-block"><div class="settings-block-head"><span>' + escapeHtml(g.title) + '</span></div>' +
+            '<table class="admin-table"><thead><tr><th>商品</th><th>当前价格（金币）</th></tr></thead><tbody>' +
+            g.items.map(function (it) {
+              var cur = it.price !== undefined ? it.price : it.cost;
+              return '<tr><td>' + escapeHtml(it.name) + '</td><td><input type="number" class="mini-input" min="0" max="99999" step="1" data-price-item="' + escapeHtml(it.id) + '" value="' + cur + '" /></td></tr>';
+            }).join('') + '</tbody></table></div>';
+        }).join('') +
+        '<div class="settings-actions" style="margin-top:14px"><button type="button" class="primary-btn" id="btnSaveShopPrices">保存全部价格</button></div>';
+      var savePrices = $('btnSaveShopPrices');
+      if (savePrices) savePrices.addEventListener('click', function () {
+        var changed = [];
+        Array.prototype.forEach.call(body.querySelectorAll('[data-price-item]'), function (inp) {
+          var id = inp.getAttribute('data-price-item');
+          var val = Math.max(0, Math.min(99999, Math.round(Number(inp.value) || 0)));
+          inp.value = String(val);
+          if (state.shopPrices[id] !== val) {
+            state.shopPrices[id] = val;
+            changed.push({ item_id: id, price: val });
+          }
+        });
+        applyShopPrices();
+        changed.forEach(function (row) {
+          if (isCloud) cloudUpsert('shop_prices', row).catch(function () {});
+        });
+        if (changed.length) adminLog('调整商城价格', changed.length + ' 项商品已更新');
+         renderShop(); renderAdmin();
+        showToast('商城价格已更新', changed.length ? ('已同步 ' + changed.length + ' 项商品价格') : '价格未发生变化');
+      });
+    } else if (tab === 'assistant') {
+      var assistantConvs = state.conversations.filter(function (c) { return c.isAssistant; });
+      var rows = assistantConvs.map(function (c) {
+        var uid0 = c.memberIds.find(function (x) { return x !== state.currentUser.id; }) || c.memberIds[0];
+        var m = state.members.find(function (x) { return x.id === uid0; }) || { name: '成员', email: '' };
+        var last = (state.messages[c.id] || []).slice(-1)[0];
+        return '<tr><td>' + escapeHtml(m.name) + '</td><td>' + escapeHtml(m.email || '—') + '</td>' +
+          '<td>' + escapeHtml(last ? ((last.text || '[' + last.kind + ']').slice(0, 42)) : '暂无消息') + '</td>' +
+          '<td><button type="button" class="link-btn" data-adm="reply-assistant" data-id="' + escapeHtml(c.id) + '">以小助手身份回复</button></td></tr>';
+      }).join('');
+      var missing = state.members.filter(function (m) {
+        return m.id !== state.currentUser.id && !assistantConvs.some(function (c) { return c.memberIds.indexOf(m.id) >= 0; });
+      });
+      var missingHtml = missing.length ? '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>尚未建立小助手会话的成员</span></div>' +
+        missing.map(function (m) {
+          return '<div class="ledger-row"><span>' + escapeHtml(m.name) + ' · ' + escapeHtml(m.email || '') + '</span><button type="button" class="link-btn" data-adm="create-assistant" data-id="' + escapeHtml(m.id) + '">建立会话</button></div>';
+        }).join('') + '</div>' : '';
+      body.innerHTML = '<p class="settings-lead">成员注册后会自动获得「' + ASSISTANT_NAME + '」会话。你从这里进入会话发出的每条消息，在对方界面均显示为「' + ASSISTANT_NAME + '」。</p>' +
+        '<table class="admin-table"><thead><tr><th>成员</th><th>注册邮箱</th><th>最近一条</th><th>操作</th></tr></thead><tbody>' +
+        (rows || '<tr><td colspan="4">暂无小助手会话</td></tr>') + '</tbody></table>' + missingHtml;
+      bindAdminTable(body);
+    } else if (tab === 'ccw') {
+      var pending = state.ccwVerifications.filter(function (v) { return v.status === 'pending'; });
+      var done = state.ccwVerifications.filter(function (v) { return v.status !== 'pending'; });
+      var pendHtml = pending.length ? '<table class="admin-table"><thead><tr><th>成员</th><th>共创 ID</th><th>申报投币</th><th>凭据 / 时间</th><th>操作</th></tr></thead><tbody>' +
+        pending.map(function (v) {
+          var m = state.members.find(function (x) { return x.id === v.userId; }) || { name: '成员', email: '' };
+          var bind = state.ccwBindings[v.userId];
+          return '<tr><td>' + escapeHtml(m.name) + '<br><small class="muted">' + escapeHtml(m.email || '') + '</small></td>' +
+            '<td>' + escapeHtml(v.ccwUid) + (bind ? '<br><small class="muted">已核准 ' + bind.verified_donated + '</small>' : '') + '</td>' +
+            '<td>' + v.claimed + '</td>' +
+            '<td>' + escapeHtml(v.note || '—') + '<br><small class="muted">' + escapeHtml(v.time) + '</small></td>' +
+            '<td><button type="button" class="link-btn" data-adm="approve-ccw" data-id="' + escapeHtml(v.id) + '">按榜单核准 1:1</button>' +
+            '<button type="button" class="link-btn" data-adm="reject-ccw" data-id="' + escapeHtml(v.id) + '">驳回</button></td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="admin-empty">暂无待核验申请</div>';
+      var doneHtml = done.length ? '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>历史核验</span></div>' +
+        done.slice(0, 30).map(function (v) {
+          var m = state.members.find(function (x) { return x.id === v.userId; }) || { name: '成员' };
+          return '<div class="ledger-row"><span>' + escapeHtml(m.name) + ' · 共创 ' + escapeHtml(v.ccwUid) + ' · 核准 ' + v.approved + ' 币 <span class="muted">' + escapeHtml(v.time) + '</span></span><span class="tag-badge">' + (v.status === 'approved' ? '已入账' : '已驳回') + '</span></div>';
+        }).join('') + '</div>' : '';
+      body.innerHTML = '<p class="settings-lead">充值作品：<a href="' + CCW_DONATE_URL + '" target="_blank" rel="noopener">共创世界作品 ' + CCW_WORK_OID + '</a>。按作品投币榜单核准后 1:1 入账，系统只补累计差额，同一共创账号不可换绑重复领币。</p>' +
+        '<div class="settings-block"><div class="settings-block-head"><span>待核验申请（' + pending.length + '）</span></div>' + pendHtml + '</div>' + doneHtml;
+      bindAdminTable(body);
+    } else if (tab === 'bans') {
+      var bansHtml = state.bans.length ? state.bans.map(function (b) {
+        return '<div class="ledger-row"><span>' + escapeHtml(b.name) + ' · ' + escapeHtml(b.reason || '违规封禁') + ' <span class="muted">' + escapeHtml(b.time) + '</span></span><span class="tag-badge banned">封禁记录</span></div>';
+      }).join('') : '<div class="admin-empty">暂无封禁记录</div>';
+      var reportsHtml = state.reports.length ? state.reports.map(function (r) {
+        var closed = r.status === 'resolved';
+        return '<div class="ledger-row" style="align-items:flex-start;display:block">' +
+          '<div style="display:flex;justify-content:space-between;gap:10px"><strong>' + escapeHtml(r.reason) + '</strong><span class="muted">' + escapeHtml(r.time) + ' · ' + (closed ? '已处理' : '待受理') + '</span></div>' +
+          '<div style="margin-top:5px;font-size:11.5px;color:var(--text-sub)">举报人 ' + escapeHtml(r.reporterName || '成员') + ' → 被举报 ' + escapeHtml(r.targetName || '成员') + ' · ' + escapeHtml(r.convName || '') + '</div>' +
+          '<div style="margin-top:4px;font-size:11.5px;color:var(--text-faint)">内容：' + escapeHtml((r.snippet || '').slice(0, 90)) + (r.detail ? ' · 说明：' + escapeHtml(r.detail.slice(0, 90)) : '') + '</div>' +
+          (closed ? '' : '<div style="margin-top:8px"><button type="button" class="link-btn" data-adm="r-delete" data-id="' + escapeHtml(r.id) + '">删除该消息</button>' +
+          '<button type="button" class="link-btn" data-adm="r-warn" data-id="' + escapeHtml(r.id) + '">警告被举报人</button>' +
+          '<button type="button" class="link-btn" data-adm="r-ban" data-id="' + escapeHtml(r.id) + '">封禁账号</button>' +
+          '<button type="button" class="link-btn" data-adm="resolve" data-id="' + escapeHtml(r.id) + '">忽略举报</button></div>') +
+          '</div>';
+      }).join('') : '<div class="admin-empty">暂无举报</div>';
+      body.innerHTML = '<div class="settings-block"><div class="settings-block-head"><span>封禁记录</span></div>' + bansHtml + '</div>' +
+        '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>举报受理</span></div>' + reportsHtml + '</div>';
+      bindAdminTable(body);
+    } else {
+      body.innerHTML = state.auditLogs.length ? '<table class="admin-table"><thead><tr><th>时间</th><th>管理员</th><th>操作</th><th>详情</th></tr></thead><tbody>' +
+        state.auditLogs.map(function (l) {
+          return '<tr><td>' + escapeHtml(l.time) + '</td><td>' + escapeHtml(l.admin || '管理员') + '</td><td>' + escapeHtml(l.action) + '</td><td>' + escapeHtml(l.detail) + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="admin-empty">暂无审计日志</div>';
+    }
+  }
+  function bindAdminTable(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('[data-adm]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var act = btn.getAttribute('data-adm');
+        var id = btn.getAttribute('data-id');
+        var m = state.members.find(function (x) { return x.id === id; });
+        var c = state.conversations.find(function (x) { return x.id === id; });
+        if (act === 'coin') {
+          state.adminTarget = id;
+          $('adminCoinTarget').textContent = m ? (m.name + '（' + (m.email || '') + '）· 当前 ' + (m.coins || 0) + ' 金币') : '';
+          $('adminCoinDelta').value = ''; $('adminCoinReason').value = '';
+          $('adminCoinModal').classList.remove('hidden');
+        } else if (act === 'reply-assistant') {
+          var convA = state.conversations.find(function (x) { return x.id === id; });
+          if (convA) {
+            state.activeConv = convA.id; state.quote = null; $('quoteBar').classList.add('hidden');
+            setNav('chat'); renderConversations(); renderChat();
+          }
+        } else if (act === 'create-assistant' && m && isCloud) {
+          var aid = state.currentUser.id;
+          api('/rest/v1/conversations', {
+            method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+            body: JSON.stringify({ name: ASSISTANT_NAME, type: 'direct', is_assistant: true, created_by: aid, description: '由管理员或 AI 接管回复的官方助手会话' })
+          }).then(function (rows) {
+            var cid = rows[0].id;
+            return api('/rest/v1/conversation_members', {
+              method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+              body: JSON.stringify([{ conversation_id: cid, user_id: m.id, role: 'member' }, { conversation_id: cid, user_id: aid, role: 'admin' }])
+            }).then(function () { return cid; });
+          }).then(function (cid) {
+            var welcome = '欢迎加入 TeamFlow！我是 TeamFlow 小助手，有任何问题可以直接在这里留言，管理员会在这里回复你。';
+            return api('/rest/v1/messages', {
+              method: 'POST', headers: cloudHeaders(),
+              body: JSON.stringify({ conversation_id: cid, sender_id: aid, content: welcome, kind: 'text', meta: { assistant: true } })
+            }).then(function () {
+              state.conversations.unshift({ id: cid, name: ASSISTANT_NAME, type: 'direct', isAssistant: true,
+                memberIds: [m.id, aid], ownerId: aid, pinned: false, muted: false, slowMode: false,
+                announcement: '', announcementUrgent: false, announcementAck: [], unread: 0, desc: '',
+                allowInvite: true, muteAll: false, inviteConfirm: false, memberRoles: {}, memberMute: {}, memberTitles: {} });
+              state.messages[cid] = [{ id: uid(), sender: aid, text: welcome, kind: 'text', time: nowLabel(), meta: { assistant: true } }];
+              adminLog('建立小助手会话', m.name);
+              renderAdmin(); renderConversations(); renderChat();
+            }).catch(function () {});
+          }).catch(function (err) { alert('建立失败：' + err.message); });
+        } else if (act === 'approve-ccw') {
+          var v0 = state.ccwVerifications.find(function (x) { return x.id === id; });
+          if (!v0) return;
+          var mm = state.members.find(function (x) { return x.id === v0.userId; });
+          state.ccwApproveTarget = v0.id;
+          $('ccwApproveTarget').textContent = (mm ? (mm.name + '（' + (mm.email || '') + '）') : '成员') + ' · 共创 ID ' + v0.ccwUid + ' · 申报 ' + v0.claimed + ' 币';
+          $('ccwApproveAmount').value = String(v0.claimed);
+          $('ccwApproveNote').value = '';
+          $('ccwApproveModal').classList.remove('hidden');
+        } else if (act === 'reject-ccw') {
+          var v1 = state.ccwVerifications.find(function (x) { return x.id === id; });
+          if (v1) {
+            v1.status = 'rejected';
+            if (isCloud) api('/rest/v1/ccw_donation_verifications?id=eq.' + encodeURIComponent(id), {
+              method: 'PATCH', headers: cloudHeaders(),
+              body: JSON.stringify({ status: 'rejected', reviewed_at: new Date().toISOString() })
+            }).catch(function () {});
+            adminLog('驳回投币核验', v1.ccwUid + ' · ' + v1.claimed + ' 币');
+            renderAdmin();
+          }
+        } else if (act === 'ban' && m) {
+          m.banned = !m.banned;
+          if (m.banned) state.bans.unshift({ id: uid(), name: m.name, email: m.email, reason: '管理员手动封禁', time: nowLabel() });
+          cloudUpsert('profiles', { id: m.id, is_banned: !!m.banned }).catch(function () {});
+          adminLog(m.banned ? '封禁账号' : '解封账号', m.email || m.name);
+          renderAdmin();
+        } else if (act === 'role' && m) {
+          m.role = m.role === 'admin' ? 'member' : 'admin';
+          cloudUpsert('profiles', { id: m.id, role: m.role }).catch(function () {});
+          adminLog('调整角色', (m.email || m.name) + ' → ' + m.role);
+          renderAdmin();
+        } else if (act === 'mute' && c) {
+          c.slowMode = !c.slowMode;
+          if (isCloud) cloudUpsert('conversations', { id: c.id, slow_mode: !!c.slowMode }).catch(function () {});
+          adminLog('群聊慢速模式', convDisplayName(c) + ' → ' + (c.slowMode ? '开启' : '关闭'));
+           renderAdmin();
+        } else if (act === 'dissolve' && c) {
+          if (!window.confirm('确定解散「' + convDisplayName(c) + '」？该操作不可撤销。')) return;
+          state.conversations = state.conversations.filter(function (x) { return x.id !== c.id; });
+          if (state.activeConv === c.id) state.activeConv = null;
+          if (isCloud) api('/rest/v1/conversations?id=eq.' + encodeURIComponent(c.id), { method: 'DELETE', headers: cloudHeaders() }).catch(function () {});
+          adminLog('解散群聊', convDisplayName(c));
+           renderConversations(); renderChat(); renderAdmin();
+        } else if (act === 'resolve') {
+          var rep0 = state.reports.find(function (r) { return r.id === id; });
+          if (rep0) rep0.status = 'resolved';
+          if (isCloud && rep0) cloudUpsert('reports', { id: rep0.id, status: 'resolved' }).catch(function () {});
+          adminLog('忽略举报', rep0 ? (rep0.reason + ' · ' + rep0.targetName) : id);
+           renderAdmin(); updateBadges();
+        } else if (act === 'r-delete' || act === 'r-warn' || act === 'r-ban') {
+          var rep = state.reports.find(function (r) { return r.id === id; });
+          if (!rep) return;
+          var target = state.members.find(function (x) { return x.id === rep.targetId; });
+          if (act === 'r-delete') {
+            var list = state.messages[rep.convId] || [];
+            var msg = list.find(function (x) { return x.id === rep.msgId; });
+            if (msg) {
+              msg.kind = 'system';
+              msg.text = '该消息因违规已被管理员删除';
+              msg.meta = { system_event: 'message.removed_by_admin' };
+              msg.reactions = {};
+              persistMessageUpdate({ id: rep.convId }, msg);
+            }
+            adminLog('删除违规消息', rep.reason + ' · ' + rep.targetName);
+          } else if (act === 'r-warn') {
+            pushNotice({ type: 'warning', title: '管理员警告', body: '你发送的消息被举报（' + rep.reason + '），请注意发言规范。', urgent: true }, rep.targetId);
+            adminLog('警告用户', rep.targetName + ' · ' + rep.reason);
+          } else if (act === 'r-ban' && target) {
+            target.banned = true;
+            state.bans.unshift({ id: uid(), name: target.name, email: target.email, reason: '举报成立：' + rep.reason, time: nowLabel() });
+            cloudUpsert('profiles', { id: target.id, is_banned: true, ban_reason: rep.reason }).catch(function () {});
+            api('/rest/v1/bans', { method: 'POST', headers: cloudHeaders(), body: JSON.stringify({ user_id: target.id, reason: '举报成立：' + rep.reason }) }).catch(function () {});
+            adminLog('封禁账号', (target.email || target.name) + ' · 举报成立：' + rep.reason);
+          }
+          rep.status = 'resolved';
+          if (isCloud) cloudUpsert('reports', { id: rep.id, status: 'resolved' }).catch(function () {});
+           renderAdmin(); updateBadges(); renderChat(); renderConversations();
+        }
+      });
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#adminCoinModes [data-coin-mode]'), function (chip) {
+    chip.addEventListener('click', function () {
+      state.coinMode = chip.getAttribute('data-coin-mode');
+      Array.prototype.forEach.call(document.querySelectorAll('#adminCoinModes [data-coin-mode]'), function (c) { c.classList.toggle('active', c === chip); });
+      $('adminCoinDeltaLabel').textContent = state.coinMode === 'set' ? '目标金币数额（精确到任意整数）' : '增减数量（可为负数）';
+      $('adminCoinDelta').placeholder = state.coinMode === 'set' ? '例如 1000 或 0' : '例如 200 或 -50';
+    });
+  });
+  $('btnCancelAdminCoin').addEventListener('click', function () { $('adminCoinModal').classList.add('hidden'); });
+  $('btnConfirmAdminCoin').addEventListener('click', function () {
+    var value = parseInt($('adminCoinDelta').value, 10);
+    if (isNaN(value)) { alert('请输入有效的金币数额'); return; }
+    var reason = $('adminCoinReason').value.trim() || '管理员调整';
+    var target = state.members.find(function (x) { return x.id === state.adminTarget; });
+    if (!target) return;
+    var delta = state.coinMode === 'set' ? (Math.max(0, value) - (target.coins || 0)) : value;
+    if (!delta) return;
+    adjustCoins(target.id, delta, reason);
+    adminLog(state.coinMode === 'set' ? '设定金币' : '调整金币',
+      (target.email || target.name) + ' ' + (delta > 0 ? '+' : '') + delta + ' → ' + (target.coins || 0) + ' · ' + reason);
+    $('adminCoinModal').classList.add('hidden'); renderAdmin();
+  });
+  $('btnCcwTopup').addEventListener('click', function () {
+    var bind = state.ccwBindings[state.currentUser.id];
+    $('ccwUidInput').value = bind ? bind.ccw_uid : '';
+    $('ccwClaimInput').value = bind && bind.verified_donated ? String(bind.verified_donated) : '';
+    $('ccwNoteInput').value = '';
+    $('ccwTopupStatus').textContent = bind
+      ? ('已绑定共创 ID ' + bind.ccw_uid + '，累计已核准 ' + bind.verified_donated + ' 币；再次核验只补差额。')
+      : '';
+    $('ccwTopupModal').classList.remove('hidden');
+  });
+  $('btnCancelCcwTopup').addEventListener('click', function () { $('ccwTopupModal').classList.add('hidden'); });
+  $('btnSubmitCcwTopup').addEventListener('click', function () {
+    var ccwUid = ($('ccwUidInput').value || '').trim().toLowerCase();
+    var claimed = parseInt($('ccwClaimInput').value, 10);
+    var note = ($('ccwNoteInput').value || '').trim();
+    if (!ccwUid || isNaN(claimed) || claimed < 1) { $('ccwTopupStatus').textContent = '请填写共创 ID 与累计投币数（正整数）'; return; }
+    if (!isCloud) { $('ccwTopupStatus').textContent = '正式云端未配置'; return; }
+    api('/rest/v1/ccw_donation_verifications', {
+      method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+      body: JSON.stringify({ user_id: state.currentUser.id, ccw_uid: ccwUid, claimed_donated: claimed, note: note, created_by: state.currentUser.id })
+    }).then(function (rows) {
+      var r = rows[0];
+      state.ccwVerifications.unshift({ id: r.id, userId: r.user_id, ccwUid: r.ccw_uid, claimed: r.claimed_donated,
+        approved: 0, status: 'pending', note: r.note || '', time: nowLabel(), createdAt: r.created_at });
+      $('ccwTopupModal').classList.add('hidden');
+      showToast('核验已提交', '管理员按作品投币榜单核准后将 1:1 入账');
+      if (isAdmin()) renderAdmin();
+    }).catch(function (err) { $('ccwTopupStatus').textContent = '提交失败：' + err.message; });
+  });
+  $('btnCancelCcwApprove').addEventListener('click', function () { $('ccwApproveModal').classList.add('hidden'); });
+  $('btnConfirmCcwApprove').addEventListener('click', function () {
+    var amount = parseInt($('ccwApproveAmount').value, 10);
+    var note = ($('ccwApproveNote').value || '').trim();
+    if (isNaN(amount) || amount < 0 || !state.ccwApproveTarget) return;
+    api('/rest/v1/rpc/approve_ccw_donation', {
+      method: 'POST', headers: cloudHeaders(),
+      body: JSON.stringify({ p_request_id: state.ccwApproveTarget, p_approved_donated: amount, p_note: note })
+    }).then(function (res) {
+      var granted = res && res.granted !== undefined ? res.granted : amount;
+      var v = state.ccwVerifications.find(function (x) { return x.id === state.ccwApproveTarget; });
+      if (v) { v.status = 'approved'; v.approved = amount; }
+      if (granted > 0) {
+        var tm = state.members.find(function (x) { return x.id === v.userId; });
+        if (tm) tm.coins = (tm.coins || 0) + granted;
+        if (v.userId === state.currentUser.id) {
+          state.wallet.coins = (state.wallet.coins || 0) + granted;
+          state.wallet.ledger.unshift({ id: uid(), delta: granted, reason: 'CCW 作品投币 1:1 核验', time: nowLabel() });
+          updateCoinDisplays();
+        }
+      }
+      adminLog('核准 CCW 投币', '累计 ' + amount + ' 币，本次入账 ' + granted + ' 金币' + (note ? ' · ' + note : ''));
+      $('ccwApproveModal').classList.add('hidden');
+      showToast('1:1 入账完成', '本次补入 ' + granted + ' 金币');
+      renderAdmin();
+    }).catch(function (err) { alert('核准失败：' + err.message); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-atab]'), function (btn) {
+    btn.addEventListener('click', function () { state.adminTab = btn.getAttribute('data-atab'); renderAdmin(); });
+  });
+
+  /* ---------------- 导航与 PWA ---------------- */
+  function setNav(name) {
+    if (name === 'admin' && !isAdmin()) name = 'chat';
+    Array.prototype.forEach.call(document.querySelectorAll('.rail-btn'), function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-nav') === name);
+    });
+    ['chat', 'contacts', 'announcements', 'tasks', 'notices', 'channels', 'shop', 'admin', 'settings'].forEach(function (n) {
+      $('page' + n.charAt(0).toUpperCase() + n.slice(1)).classList.toggle('hidden', n !== name);
+    });
+    if (name === 'notices') renderNotices();
+    if (name === 'announcements') renderAnnouncementFeed();
+    if (name === 'channels') renderChannels();
+    if (name === 'shop') renderShop();
+    if (name === 'admin') renderAdmin();
+    if (name === 'tasks') { renderProjects(); renderTodos(); }
+    if (name === 'chat') renderConversations();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.rail-btn'), function (btn) {
+    btn.addEventListener('click', function () { setNav(btn.getAttribute('data-nav')); });
+  });
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); deferredInstallPrompt = e;
+    $('installHint').textContent = '浏览器已就绪，点击「安装为桌面应用」即可生成独立窗口。';
+  });
+  $('btnInstallPwa').addEventListener('click', function () {
+    if (deferredInstallPrompt) { deferredInstallPrompt.prompt(); deferredInstallPrompt.userChoice.then(function () { deferredInstallPrompt = null; }); }
+    else $('installHint').textContent = '请在 Chrome / Edge 地址栏右侧点击安装图标，或使用浏览器菜单中的「安装此应用」。';
+  });
+
+  /* ---------------- 弹窗通用关闭（含所有右上角 ×） ---------------- */
+  function closeModalById(id) {
+    var el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (btn) {
+    btn.addEventListener('click', function () { closeModalById(btn.getAttribute('data-close')); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.modal-backdrop'), function (backdrop) {
+    backdrop.addEventListener('click', function (e) {
+      if (e.target === backdrop) closeModalById(backdrop.id);
+    });
+  });
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      var open = document.querySelector('.modal-backdrop:not(.hidden)');
+      if (open) { closeModalById(open.id); return; }
+      $('contextMenu').classList.add('hidden');
+      $('composerMoreMenu').classList.add('hidden');
+      $('emojiPicker').classList.add('hidden');
+      $('reactionPicker').classList.add('hidden');
+      $('mentionPopover').classList.add('hidden');
+    }
+  });
+
+  /* ---------------- 启动 ---------------- */
+  // 清理早期体验版残留在浏览器中的本地账号与会话镜像，正式版仅以云端为准
+  ['teamflow_local_state_v2', 'teamflow_accounts_v1', 'teamflow_supabase_config', 'teamflow_purge_done_v3'].forEach(function (k) {
+    try { localStorage.removeItem(k); } catch (e) {}
+  });
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    navigator.serviceWorker.register('./sw.js').catch(function () {});
+  }
+  bindSettings();
+  updateModeBadge();
+  centerWindow();
+  showWindow();
+  if (isCloud && session && session.access_token) {
+    var fresh = (!session.expires_at || session.expires_at - Date.now() > 120000)
+      ? Promise.resolve() : cloudRefreshSession();
+    fresh.then(function () { return api('/auth/v1/user', { headers: cloudHeaders() }); })
+      .then(cloudBootstrap).then(enterApp).catch(function () {
+        session = null; localStorage.removeItem(SESSION_KEY); resetToLogin();
+      });
+  }
+})();
