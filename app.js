@@ -1069,7 +1069,7 @@
       btn.disabled = false; btn.textContent = '发送验证码';
       $('sentEmailLabel').textContent = email;
       $('loginCodeVerify').classList.remove('hidden');
-      $('codeHint').textContent = '请查收邮件（含垃圾箱），输入其中的 6 位验证码。';
+      $('codeHint').textContent = '请查收邮件（含垃圾箱），输入其中的数字验证码。';
       $('codeInput').focus();
     }).catch(function (err) {
       btn.disabled = false; btn.textContent = '发送验证码'; $('codeHint').textContent = '发送失败：' + err.message;
@@ -1081,7 +1081,7 @@
   $('btnVerifyCode').addEventListener('click', function () {
     if (!isCloud) { $('codeHint').textContent = UNCONFIGURED_TIP; return; }
     var code = $('codeInput').value.trim();
-    if (!/^\d{6}$/.test(code)) { $('codeHint').textContent = '请输入 6 位数字验证码。'; return; }
+    if (!/^\d{4,10}$/.test(code)) { $('codeHint').textContent = '请输入邮件中的数字验证码。'; return; }
     var email = $('sentEmailLabel').textContent.toLowerCase();
     $('btnVerifyCode').disabled = true;
     cloudVerifyCode(email, code).then(function (user) {
@@ -1120,7 +1120,7 @@
     var name = $('regName').value.trim();
     var pass = $('regPassword').value;
     var pass2 = $('regPassword2').value;
-    if (!/^\d{6}$/.test(code)) { $('regHint').textContent = '请输入邮件中的 6 位数字验证码。'; return; }
+    if (!/^\d{4,10}$/.test(code)) { $('regHint').textContent = '请输入邮件中的数字验证码。'; return; }
     if (!name) { $('regHint').textContent = '请填写昵称。'; return; }
     if (pass.length < 6) { $('regHint').textContent = '密码至少 6 位。'; return; }
     if (pass !== pass2) { $('regHint').textContent = '两次输入的密码不一致。'; return; }
