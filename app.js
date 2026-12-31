@@ -992,6 +992,7 @@
         if (list.length <= start) return;
         list.slice(start).forEach(function (m) {
           if (!state.currentUser || m.sender === state.currentUser.id) return;
+          if (state.activeConv === c.id) markBubbleEnter(m.id);
           playBeep();
           desktopNotice('TeamFlow', displayNameInConv(c, memberById(m.sender)) + '：' + (m.text || '[消息]').slice(0, 60));
           if (m.meta && m.meta.system_event === 'conversation.shake') {
@@ -1573,7 +1574,7 @@
         var selectBox = state.multiSelect
           ? '<input type="checkbox" class="msg-select-box" data-msg-select="' + escapeHtml(m.id) + '"' + (selected ? ' checked' : '') + '/>' : '';
         var avHtml = isAssistantMessageFromBot(conv, m) ? assistantAvatar() : avatarWithStatus(sender, false);
-        return '<div class="msg-row' + (mine ? ' mine' : '') + (selected ? ' is-selected' : '') + '" data-row-msg="' + escapeHtml(m.id) + '">' +
+        return '<div class="msg-row' + (mine ? ' mine' : '') + (selected ? ' is-selected' : '') + (state.animateMsgId === m.id ? ' bubble-enter' : '') + '" data-row-msg="' + escapeHtml(m.id) + '">' +
           selectBox + avHtml +
           '<div class="msg-body"><div class="msg-meta"><span class="msg-sender">' + escapeHtml(senderName) + '</span>' +
           (sender.title ? '<span class="msg-title-badge">' + escapeHtml(sender.title) + '</span>' : '') +
@@ -2830,6 +2831,11 @@
   });
 
   /* ---------------- 消息发送 ---------------- */
+  function markBubbleEnter(id) {
+    if (!id) return;
+    state.animateMsgId = id;
+    setTimeout(function () { if (state.animateMsgId === id) state.animateMsgId = null; }, 420);
+  }
   function appendMessage(msg) {
     var conv = currentConv();
     if (!conv) return;
@@ -2852,7 +2858,9 @@
       });
     }
     if (state.activeConv !== conv.id) conv.unread += 1;
-    renderChat(); renderConversations();   }
+    markBubbleEnter(msg.id);
+    renderChat(); renderConversations();
+  }
   function sendCurrentMessage() {
     var conv = currentConv();
     var text = $('messageInput').value.trim();
@@ -3162,24 +3170,45 @@
   });
 
   /* ---------------- 通知与强提醒 ---------------- */
+  var NOTICE_META = {
+    mention: { icon: 'at', cat: 'social', label: '提及' },
+    poke: { icon: 'poke', cat: 'social', label: '戳一戳' },
+    special: { icon: 'star', cat: 'social', label: '特别关心' },
+    shake: { icon: 'target', cat: 'social', label: '震动提醒' },
+    announcement: { icon: 'megaphone', cat: 'announcement', label: '公告' },
+    role: { icon: 'shield', cat: 'announcement', label: '权限' },
+    team: { icon: 'users', cat: 'announcement', label: '团队' },
+    task: { icon: 'check', cat: 'work', label: '待办' },
+    vote: { icon: 'poll', cat: 'work', label: '投票' },
+    gift: { icon: 'gift', cat: 'reward', label: '礼物' },
+    packet: { icon: 'packet', cat: 'reward', label: '红包' },
+    celebrate: { icon: 'celebrate', cat: 'reward', label: '庆祝' },
+    report: { icon: 'report', cat: 'safety', label: '举报' },
+    feedback: { icon: 'message', cat: 'safety', label: '受理' },
+    warning: { icon: 'ban', cat: 'safety', label: '警告' },
+    urge: { icon: 'target', cat: 'urgent', label: '强提醒' }
+  };
   function renderNotices() {
+    var f = state.noticeFilter || 'all';
     var list = state.notifications.filter(function (n) {
-      if (state.noticeFilter === 'unread') return !n.read;
-      if (state.noticeFilter === 'urgent') return !!n.urgent;
-      return true;
+      if (f === 'unread') return !n.read;
+      if (f === 'urgent') return !!n.urgent;
+      if (f === 'all') return true;
+      return ((NOTICE_META[n.type] || {}).cat || 'social') === f;
     });
-    var icons = { mention: 'at', poke: 'poke', announcement: 'megaphone', task: 'check', urge: 'target', vote: 'poll', special: 'star', shake: 'target' };
     $('noticesList').innerHTML = list.length
       ? list.map(function (n) {
+          var meta = NOTICE_META[n.type] || { icon: 'bell', label: '提醒' };
           return '<div class="notice-item' + (n.read ? '' : ' unread') + (n.urgent ? ' urgent' : '') + '">' +
-            '<div class="notice-icon">' + ico(icons[n.type] || 'bell') + '</div>' +
-            '<div class="notice-body"><div class="notice-title">' + escapeHtml(n.title) + (n.urgent ? ' · 强提醒' : '') + '</div>' +
+            '<div class="notice-icon">' + ico(meta.icon) + '</div>' +
+            '<div class="notice-body"><div class="notice-title">' + escapeHtml(n.title) +
+            '<span class="notice-cat">' + escapeHtml(meta.label) + '</span>' + (n.urgent ? '<span class="notice-cat urgent">强提醒</span>' : '') + '</div>' +
             '<div class="notice-desc">' + escapeHtml(n.body) + '</div><div class="notice-time">' + escapeHtml(n.time) + '</div></div>' +
             '<div class="notice-actions">' +
             (n.convId ? '<button type="button" class="link-btn" data-njump="' + escapeHtml(n.convId) + '">查看</button>' : '') +
             '</div></div>';
         }).join('')
-      : '<div class="empty-state"><div class="empty-illustration">' + ico('bell') + '</div><h4>暂无通知</h4><p>有人提及你、戳一戳、发布公告或强提醒时，会出现在这里。</p></div>';
+      : '<div class="empty-state"><div class="empty-illustration">' + ico('bell') + '</div><h4>暂无通知</h4><p>该分类下暂时没有消息。</p></div>';
     Array.prototype.forEach.call($('noticesList').querySelectorAll('[data-njump]'), function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-njump');
@@ -3472,6 +3501,11 @@
       $('settingsSideCode').textContent = 'ID ' + (me.code || '—');
       $('settingsMemberCode').textContent = me.code || '—';
       $('settingsMemberTitle').textContent = me.title ? ('官方认证 · ' + me.title) : '暂无认证团队头衔（通过团队认证后自动显示）';
+      var heroTitle = $('settingsHeroTitle');
+      if (heroTitle) {
+        heroTitle.classList.toggle('hidden', !me.title);
+        if (me.title) heroTitle.innerHTML = ico('shield') + escapeHtml(me.title);
+      }
     }
     Array.prototype.forEach.call(document.querySelectorAll('[data-theme-preset]'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-theme-preset') === (settings.theme || 'light'));
@@ -3517,6 +3551,8 @@
     });
   });
   $('btnViewMyProfile').addEventListener('click', function () { if (state.currentUser) openProfileView(state.currentUser.id); });
+  $('btnHeroViewProfile').addEventListener('click', function () { $('btnViewMyProfile').click(); });
+  $('btnHeroEditProfile').addEventListener('click', function () { $('btnEditProfile').click(); });
   $('btnGoShopBg').addEventListener('click', function () { state.shopTab = 'background'; setNav('shop'); });
   $('btnRefreshMyReports').addEventListener('click', function () { refreshCloudData(); renderSettingsPane(); });
   $('btnChangePassword').addEventListener('click', function () {
@@ -3673,6 +3709,18 @@
               '<span class="ledger-delta ' + (l.delta >= 0 ? 'plus' : 'minus') + '">' + (l.delta >= 0 ? '+' : '') + l.delta + '</span></div>';
           }).join('')
         : '<div class="admin-empty">暂无金币流水</div>';
+      return;
+    }
+    if (tab === 'vip') {
+      $('shopGrid').innerHTML = '<div class="vip-coming"><div class="vip-coming-art">' +
+        '<svg viewBox="0 0 120 120" fill="none" aria-hidden="true">' +
+        '<circle cx="60" cy="60" r="52" fill="var(--brand-soft)"/>' +
+        '<path d="m28 78-4-34 18 12 18-24 18 24 18-12-4 34z" fill="var(--brand)" opacity=".9"/>' +
+        '<rect x="26" y="78" width="68" height="10" rx="4" fill="var(--brand-dark)" opacity=".85"/>' +
+        '<circle cx="64" cy="58" r="3.2" fill="#ffd166"/><circle cx="44" cy="62" r="2.4" fill="#ffd166"/><circle cx="82" cy="62" r="2.4" fill="#ffd166"/>' +
+        '<path d="m96 22 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="var(--brand)"/>' +
+        '</svg></div><span class="tag-badge admin">即将上线</span>' +
+        '<h4>VIP 会员</h4><p>暂时还未开放，等待下个版本更新。<br>专属身份标识、特权与礼遇会在这里登场。</p></div>';
       return;
     }
     if (tab === 'bag') {
@@ -3948,8 +3996,9 @@
         return list.length ? '<table class="admin-table"><thead><tr><th>团队名称</th><th>申请人</th><th>申请编号</th><th>简介</th>' + (actionable ? '<th>操作</th>' : '<th>认证头衔</th>') + '</tr></thead><tbody>' +
           list.map(function (t) {
             var owner = memberById(t.ownerId);
-            return '<tr><td>' + escapeHtml(t.name) + '</td><td>' + escapeHtml(owner.name) + ' <small class="muted">' + escapeHtml(owner.code || '') + '</small></td>' +
-              '<td>' + escapeHtml(t.code) + '</td><td>' + escapeHtml((t.description || '—').slice(0, 40)) + '</td>' +
+            return '<tr><td><span class="team-avatar-mini" style="background:' + escapeHtml(t.avatarColor || '#3370ff') + '">' + escapeHtml((t.name || '团').slice(0, 1)) + '</span> ' + escapeHtml(t.name) + '</td>' +
+              '<td>' + escapeHtml(owner.name) + ' <small class="muted">' + escapeHtml(owner.code || '') + '</small></td>' +
+              '<td>' + (t.code ? escapeHtml(t.code) : '<span class="tag-badge">直接申请</span>') + '</td><td>' + escapeHtml((t.description || '—').slice(0, 40)) + '</td>' +
               (actionable ? '<td><button type="button" class="link-btn" data-adm="team-review" data-id="' + escapeHtml(t.id) + '">审批认证</button></td>'
                 : '<td>' + (t.badgeTitle ? '<span class="tag-badge admin">' + escapeHtml(t.badgeTitle) + '</span>' : '<span class="muted">未通过</span>') + '</td>') +
               '</tr>';
@@ -3957,22 +4006,24 @@
       };
       body.innerHTML = '<div class="settings-block"><div class="settings-block-head"><span>发放团队申请编号</span></div>' +
         '<div class="inline-input"><input type="text" id="newTeamCode" class="text-input" maxlength="24" placeholder="例如 TF-2026-0001" />' +
+        '<input type="text" id="newTeamCodeTarget" class="text-input" maxlength="6" placeholder="指定成员 ID（选填，如 A0010）" />' +
         '<input type="text" id="newTeamCodeNote" class="text-input" placeholder="备注（选填）" />' +
         '<button type="button" class="primary-btn" id="btnIssueTeamCode">发放编号</button></div>' +
-        '<p class="hint" id="teamCodeHint">用户凭此编号在「团队」页填写团队信息；一个编号只能用一次。</p></div>' +
+        '<p class="hint" id="teamCodeHint">填写指定成员 ID 后，编号会同时以消息与强提醒通知本人；一个编号只能用一次。</p></div>' +
         '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>编号记录</span></div>' + codesHtml + '</div>' +
         '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>待审批申请（' + pendTeams.length + '）</span></div>' + teamRows(pendTeams, true) + '</div>' +
         '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>已处理</span></div>' + teamRows(doneTeams, false) + '</div>';
       var issueBtn = $('btnIssueTeamCode');
       if (issueBtn) issueBtn.addEventListener('click', function () {
         var code = $('newTeamCode').value.trim().toUpperCase();
+        var target = $('newTeamCodeTarget').value.trim().toUpperCase();
         var note = $('newTeamCodeNote').value.trim();
         if (!code) { $('teamCodeHint').textContent = '请填写申请编号'; return; }
         api('/rest/v1/rpc/issue_team_application_code', {
-          method: 'POST', headers: cloudHeaders(), body: JSON.stringify({ p_code: code, p_note: note })
+          method: 'POST', headers: cloudHeaders(), body: JSON.stringify({ p_code: code, p_note: note, p_target_code: target })
         }).then(function (c) {
-          state.teamCodes.unshift({ code: c, note: note, used_by: null, created_at: new Date().toISOString() });
-          showToast('申请编号已发放', c);
+          state.teamCodes.unshift({ code: c, note: note + (target ? ' → ' + target : ''), used_by: null, created_at: new Date().toISOString() });
+          showToast('申请编号已发放', c + (target ? '，已通知 ' + target : ''));
           renderAdmin();
         }).catch(function (err) { $('teamCodeHint').textContent = '发放失败：' + err.message; });
       });
@@ -4428,7 +4479,7 @@
       (approved.length ? '<button type="button" class="ghost-btn" id="btnNewTeamApply">申请新团队</button>' : '') + '</div>';
     if (!mine.length) {
       html += '<div class="empty-state team-empty"><div class="empty-illustration">' + ico('users') + '</div>' +
-        '<h4>还没有加入或创建团队</h4><p>向主管理员申请获取申请编号，填写团队信息并通过审核后，即可成为官方认证团队。</p>' +
+        '<h4>还没有加入或创建团队</h4><p>可直接向管理员提交团队名称、简介与头像配色，或凭管理员下发的申请编号填写；通过审核后即成为官方认证团队。</p>' +
         '<div class="team-empty-actions"><button type="button" class="primary-btn" id="btnTeamApply">向管理员申请创建团队</button>' +
         '<button type="button" class="ghost-btn" id="btnTeamEnterCode">填写申请编号</button></div></div>';
     } else {
@@ -4440,7 +4491,7 @@
         return '<article class="team-card"><div class="team-card-head">' +
           '<span class="team-avatar" style="background:' + escapeHtml(t.avatarColor) + '">' + escapeHtml((t.name || '团').slice(0, 1)) + '</span>' +
           '<div class="team-card-title"><div class="team-name-row"><strong>' + escapeHtml(t.name) + '</strong>' + statusBadge + '</div>' +
-          '<small>申请编号 ' + escapeHtml(t.code) + ' · ' + members.length + ' 位成员</small></div></div>' +
+          '<small>' + (t.code ? '申请编号 ' + escapeHtml(t.code) : '直接向管理员申请') + ' · ' + members.length + ' 位成员</small></div></div>' +
           (t.description ? '<p>' + escapeHtml(t.description) + '</p>' : '') +
           (t.badgeTitle ? '<div class="team-title-line">' + ico('shield') + ' 认证头衔：<strong>' + escapeHtml(t.badgeTitle) + '</strong>（消息与个人主页可见）</div>' : '') +
           (t.reviewNote ? '<div class="hint">审核备注：' + escapeHtml(t.reviewNote) + '</div>' : '') + '</article>';
@@ -4449,10 +4500,57 @@
     }
     root.innerHTML = html;
     var b1 = $('btnTeamApply'), b2 = $('btnTeamEnterCode'), b3 = $('btnNewTeamApply');
-    if (b1) b1.addEventListener('click', openTeamApplyModal);
+    if (b1) b1.addEventListener('click', openTeamDirectModal);
     if (b2) b2.addEventListener('click', openTeamApplyModal);
-    if (b3) b3.addEventListener('click', openTeamApplyModal);
+    if (b3) b3.addEventListener('click', openTeamDirectModal);
   }
+  function updateTeamDirectPreview() {
+    var name = $('teamDirectName').value.trim() || '团队头像预览';
+    var desc = $('teamDirectDesc').value.trim() || '选择企业配色并填写介绍';
+    $('teamDirectAvatar').textContent = name.slice(0, 1);
+    $('teamDirectAvatar').style.background = state.teamDirectColor || '#3370ff';
+    $('teamDirectPreviewName').textContent = name;
+    $('teamDirectPreviewDesc').textContent = desc.slice(0, 48);
+  }
+  function openTeamDirectModal() {
+    $('teamDirectName').value = ''; $('teamDirectDesc').value = '';
+    $('teamDirectHint').textContent = '提交后会通知管理员审批；认证通过即授予官方头衔。';
+    state.teamDirectColor = '#3370ff';
+    Array.prototype.forEach.call(document.querySelectorAll('#teamDirectColors [data-color]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-color') === state.teamDirectColor);
+    });
+    updateTeamDirectPreview();
+    $('teamDirectModal').classList.remove('hidden');
+    $('teamDirectName').focus();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#teamDirectColors [data-color]'), function (b) {
+    b.addEventListener('click', function () {
+      state.teamDirectColor = b.getAttribute('data-color');
+      Array.prototype.forEach.call(document.querySelectorAll('#teamDirectColors [data-color]'), function (x) { x.classList.toggle('active', x === b); });
+      updateTeamDirectPreview();
+    });
+  });
+  $('teamDirectName').addEventListener('input', updateTeamDirectPreview);
+  $('teamDirectDesc').addEventListener('input', updateTeamDirectPreview);
+  $('btnCancelTeamDirect').addEventListener('click', function () { $('teamDirectModal').classList.add('hidden'); });
+  $('btnConfirmTeamDirect').addEventListener('click', function () {
+    var name = $('teamDirectName').value.trim();
+    var desc = $('teamDirectDesc').value.trim();
+    if (!name) { $('teamDirectHint').textContent = '请填写团队名称。'; return; }
+    var payload = { p_name: name, p_description: desc, p_avatar_color: state.teamDirectColor, p_avatar_url: '' };
+    var p = isCloud
+      ? api('/rest/v1/rpc/submit_team_request', { method: 'POST', headers: cloudHeaders(), body: JSON.stringify(payload) })
+      : Promise.resolve({ id: uid(), name: name, description: desc, avatar_color: state.teamDirectColor, owner_id: state.currentUser.id, status: 'pending' });
+    p.then(function (t) {
+      state.teams.unshift({ id: t.id, name: t.name, description: t.description || '', avatarColor: t.avatar_color || state.teamDirectColor,
+        ownerId: t.owner_id, code: '', status: 'pending', official: false, badgeTitle: '' });
+      state.teamMembers.push({ team_id: t.id, user_id: state.currentUser.id, role: 'owner', title: '' });
+      $('teamDirectModal').classList.add('hidden');
+      showToast('申请已提交', '管理员已收到团队名称、简介与头像配色，等待审批');
+      renderTeams();
+      if (isManager()) renderAdmin();
+    }).catch(function (err) { $('teamDirectHint').textContent = '提交失败：' + err.message; });
+  });
   function openTeamApplyModal() {
     $('teamApplyCode').value = ''; $('teamApplyName').value = ''; $('teamApplyDesc').value = '';
     $('teamApplyHint').textContent = '申请编号由主管理员发放；一个编号仅可使用一次。';
@@ -4621,6 +4719,18 @@
     var root = $('momentsList');
     if (!root || !state.currentUser) return;
     var uid0 = state.currentUser.id;
+    var totalLikes = 0, totalComments = 0;
+    state.moments.forEach(function (m) {
+      totalLikes += (state.momentLikes[m.id] || []).length;
+      totalComments += (state.momentComments[m.id] || []).length;
+    });
+    var stats = $('momentsHeroStats');
+    if (stats) stats.innerHTML =
+      '<div class="moment-stat-pill"><strong>' + state.moments.length + '</strong><span>动态</span></div>' +
+      '<div class="moment-stat-pill"><strong>' + totalLikes + '</strong><span>点赞</span></div>' +
+      '<div class="moment-stat-pill"><strong>' + totalComments + '</strong><span>评论</span></div>';
+    var countLabel = $('momentsCountLabel');
+    if (countLabel) countLabel.textContent = state.moments.length ? ('共 ' + state.moments.length + ' 条') : '还没有内容';
     root.innerHTML = state.moments.length ? state.moments.map(function (m) {
       var author = memberById(m.authorId);
       var likes = state.momentLikes[m.id] || [];
@@ -4638,14 +4748,27 @@
         (m.content ? '<div class="moment-text">' + escapeHtml(m.content) + '</div>' : '') +
         (imgs ? '<div class="moment-images">' + imgs + '</div>' : '') +
         '<div class="moment-bar"><button type="button" class="link-btn' + (liked ? ' liked' : '') + '" data-mlike="' + escapeHtml(m.id) + '">' +
-        (liked ? '已赞' : '点赞') + (likes.length ? ' · ' + likes.length : '') + '</button>' +
+        ico('star') + ' ' + (liked ? '已赞' : '点赞') + (likes.length ? ' · ' + likes.length : '') + '</button>' +
         '<span class="muted">' + comments.length + ' 条评论</span></div>' +
         (comments.length ? '<div class="moment-comments">' + comments.map(function (c) {
           return '<div class="moment-comment"><strong>' + escapeHtml(c.authorName || '成员') + '</strong>：' + escapeHtml(c.content) + '</div>';
         }).join('') + '</div>' : '') +
         '<div class="moment-comment-form"><input type="text" class="text-input" data-mcomment-input="' + escapeHtml(m.id) + '" maxlength="200" placeholder="写下你的评论…" />' +
         '<button type="button" class="primary-btn" data-mcomment="' + escapeHtml(m.id) + '">发送</button></div></article>';
-    }).join('') : '<div class="empty-state"><div class="empty-illustration">' + ico('star') + '</div><h4>还没有动态</h4><p>在上方发布第一条文字或图片，和圈子里的伙伴互动。</p></div>';
+    }).join('') : '<div class="moment-empty"><svg class="moment-empty-art" viewBox="0 0 180 130" fill="none" aria-hidden="true">' +
+      '<circle cx="90" cy="62" r="52" fill="var(--brand-soft)" opacity=".75"/>' +
+      '<rect x="42" y="34" width="74" height="46" rx="12" stroke="var(--brand)" stroke-width="1.8" fill="var(--surface)"/>' +
+      '<path d="M58 52h42M58 62h28" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" opacity=".55"/>' +
+      '<path d="M62 80v13l13-9" stroke="var(--brand)" stroke-width="1.8" stroke-linejoin="round" fill="var(--surface)"/>' +
+      '<rect x="98" y="60" width="44" height="34" rx="10" fill="var(--surface)" stroke="var(--text-faint)" stroke-width="1.4" opacity=".7"/>' +
+      '<path d="M110 73h20M110 81h12" stroke="var(--text-faint)" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>' +
+      '<path d="m136 32 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="var(--brand)" opacity=".8"/>' +
+      '<circle cx="38" cy="84" r="3" fill="var(--brand)" opacity=".5"/>' +
+      '</svg><h4>圈子刚刚开始</h4><p>分享第一条文字或图片，把此刻留给后来的人。</p>' +
+      '<button type="button" class="ghost-btn" data-mfocus>写第一条动态</button></div>';
+    Array.prototype.forEach.call(root.querySelectorAll('[data-mfocus]'), function (b) {
+      b.addEventListener('click', function () { var i = $('momentInput'); if (i) i.focus(); });
+    });
     Array.prototype.forEach.call(root.querySelectorAll('[data-mlike]'), function (b) {
       b.addEventListener('click', function () { toggleMomentLike(b.getAttribute('data-mlike')); });
     });
@@ -4667,11 +4790,27 @@
     var me = state.currentUser;
     var myCount = state.moments.filter(function (x) { return x.authorId === uid0; }).length;
     var myLikes = state.moments.reduce(function (s, x) { return s + ((state.momentLikes[x.id] || []).indexOf(uid0) >= 0 ? 1 : 0); }, 0);
-    $('momentsSide').innerHTML = '<div class="moments-side-card"><span class="avatar round" data-avatar-id="' + escapeHtml(uid0) + '" style="background:' + escapeHtml(me.color || '#3370ff') + '">' + escapeHtml((me.name || 'T').slice(0, 1)) + '</span>' +
-      '<strong>' + escapeHtml(me.name) + '</strong><small>ID ' + escapeHtml(me.code || '—') + '</small>' +
+    var recent = [];
+    var seen = {};
+    state.moments.forEach(function (x) {
+      if (seen[x.authorId]) return;
+      seen[x.authorId] = true;
+      var a = memberById(x.authorId);
+      recent.push({ id: x.authorId, name: a.name || '成员', color: a.color || '#3370ff',
+        time: momentTimeLabel(x.createdAt), text: (x.content || '分享了一张图片').slice(0, 34) });
+    });
+    $('momentsSide').innerHTML =
+      '<div class="moments-side-card">' +
+      '<div class="msc-head"><span class="avatar round" data-avatar-id="' + escapeHtml(uid0) + '" style="background:' + escapeHtml(me.color || '#3370ff') + '">' + escapeHtml((me.name || 'T').slice(0, 1)) + '</span>' +
+      '<div><strong>' + escapeHtml(me.name) + '</strong><small>ID ' + escapeHtml(me.code || '—') + '</small></div></div>' +
       (me.title ? '<div class="pv-title-badge">' + ico('shield') + escapeHtml(me.title) + '</div>' : '') +
-      '<div class="moments-side-stats"><div><strong>' + myCount + '</strong><span>动态</span></div><div><strong>' + myLikes + '</strong><span>点赞</span></div></div>' +
-      '<button type="button" class="ghost-btn" id="btnSideProfile">查看个人主页</button></div>';
+      '<div class="moments-side-stats"><div><strong>' + myCount + '</strong><span>我的动态</span></div><div><strong>' + myLikes + '</strong><span>我点赞的</span></div></div>' +
+      '<button type="button" class="ghost-btn" id="btnSideProfile">查看个人主页</button></div>' +
+      '<div class="moments-active-card"><div class="msc-label">最近活跃</div>' +
+      (recent.length ? recent.slice(0, 4).map(function (r) {
+        return '<div class="msc-active-row"><span class="avatar round" data-avatar-id="' + escapeHtml(r.id) + '" style="background:' + escapeHtml(r.color) + '">' + escapeHtml((r.name || '?').slice(0, 1)) + '</span>' +
+          '<div><strong>' + escapeHtml(r.name) + '</strong><small>' + escapeHtml(r.text) + '</small></div><span class="msc-active-time">' + escapeHtml(r.time) + '</span></div>';
+      }).join('') : '<p class="muted msc-active-empty">还没有人发过动态，等你来开场。</p>') + '</div>';
     var sp = $('btnSideProfile'); if (sp) sp.addEventListener('click', function () { openProfileView(uid0); });
   }
   function momentTimeLabel(iso) {

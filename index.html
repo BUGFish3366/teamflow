@@ -342,6 +342,11 @@
                 <button type="button" class="filter-chip active" data-nfilter="all">全部</button>
                 <button type="button" class="filter-chip" data-nfilter="unread">未读</button>
                 <button type="button" class="filter-chip" data-nfilter="urgent">强提醒</button>
+                <button type="button" class="filter-chip" data-nfilter="social">互动</button>
+                <button type="button" class="filter-chip" data-nfilter="announcement">公告与身份</button>
+                <button type="button" class="filter-chip" data-nfilter="work">协作</button>
+                <button type="button" class="filter-chip" data-nfilter="reward">礼物与庆祝</button>
+                <button type="button" class="filter-chip" data-nfilter="safety">受理与安全</button>
               </div>
               <div class="notices-list" id="noticesList"></div>
             </main>
@@ -378,6 +383,7 @@
               </div>
               <div class="notices-filters" id="shopTabs">
                 <button type="button" class="filter-chip active" data-stab="gift">礼物</button>
+                <button type="button" class="filter-chip" data-stab="vip">VIP</button>
                 <button type="button" class="filter-chip" data-stab="packet">红包封面</button>
                 <button type="button" class="filter-chip" data-stab="celebrate">庆祝道具</button>
                 <button type="button" class="filter-chip" data-stab="background">聊天背景</button>
@@ -391,23 +397,44 @@
 
           <!-- 圈子（图文动态、点赞、评论） -->
           <div class="page hidden" id="pageMoments">
-            <main class="moments-main">
-              <div class="moments-feed-col">
-                <div class="moments-topbar"><h3>圈子</h3><span class="muted">分享文字与图片，和伙伴互动</span></div>
-                <div class="moment-composer">
-                  <textarea id="momentInput" class="text-input" rows="3" maxlength="1000" placeholder="分享此刻的想法…"></textarea>
-                  <div class="moment-composer-images" id="momentDraftImages"></div>
-                  <div class="moment-composer-foot">
-                    <button type="button" class="ghost-btn" id="btnMomentImage">添加图片</button>
-                    <input type="file" id="momentImageInput" class="hidden" accept="image/*" multiple />
-                    <span class="muted" id="momentImageHint">最多 4 张</span>
-                    <button type="button" class="primary-btn" id="btnPublishMoment">发布</button>
-                  </div>
+            <div class="moments-shell">
+              <header class="moments-hero">
+                <svg class="moments-hero-art" viewBox="0 0 320 120" fill="none" aria-hidden="true">
+                  <circle cx="252" cy="62" r="52" stroke="currentColor" stroke-width="1.2"/>
+                  <circle cx="252" cy="62" r="32" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 6"/>
+                  <circle cx="252" cy="62" r="10" fill="currentColor"/>
+                  <path d="M40 96c42-26 78-26 120 0s80 24 116-6" stroke="currentColor" stroke-width="1.2"/>
+                  <circle cx="118" cy="34" r="3" fill="currentColor"/>
+                  <circle cx="176" cy="72" r="2.4" fill="currentColor"/>
+                </svg>
+                <div class="moments-hero-main">
+                  <span class="moments-hero-kicker">TEAMFLOW · 圈子</span>
+                  <h3>把此刻，分享给同频的人</h3>
+                  <p>文字、图片与互动，都留在这里</p>
                 </div>
-                <div class="moments-list" id="momentsList"></div>
+                <div class="moments-hero-stats" id="momentsHeroStats"></div>
+              </header>
+              <div class="moments-body">
+                <section class="moments-stream">
+                  <div class="moments-stream-head"><strong>最新动态</strong><span class="muted" id="momentsCountLabel"></span></div>
+                  <div class="moments-list" id="momentsList"></div>
+                </section>
+                <aside class="moments-aside">
+                  <div class="moment-composer">
+                    <div class="composer-head"><span class="composer-dot"></span><strong>发一条动态</strong><span class="muted">此刻想法</span></div>
+                    <textarea id="momentInput" class="text-input" rows="4" maxlength="1000" placeholder="分享此刻的想法、灵感或一张照片…"></textarea>
+                    <div class="moment-composer-images" id="momentDraftImages"></div>
+                    <div class="moment-composer-foot">
+                      <button type="button" class="ghost-btn" id="btnMomentImage">添加图片</button>
+                      <input type="file" id="momentImageInput" class="hidden" accept="image/*" multiple />
+                      <span class="muted" id="momentImageHint">最多 4 张</span>
+                      <button type="button" class="primary-btn" id="btnPublishMoment">发布</button>
+                    </div>
+                  </div>
+                  <div class="moments-side" id="momentsSide"></div>
+                </aside>
               </div>
-              <aside class="moments-side" id="momentsSide"></aside>
-            </main>
+            </div>
           </div>
 
           <!-- 团队（企业认证板块） -->
@@ -439,30 +466,47 @@
             </main>
           </div>
 
-          <!-- 设置（左侧分类 + 右侧内容，参考 KukeChat） -->
+          <!-- 设置（身份名片 + 图标导航 + 卡片内容，TeamFlow 自有风格） -->
           <div class="page hidden" id="pageSettings">
             <div class="settings-shell">
               <aside class="settings-sidebar">
-                <div class="settings-side-user" id="settingsSideUser">
-                  <span class="avatar" id="settingsSideAvatar">T</span>
-                  <div><strong id="settingsSideName">我的资料</strong><small id="settingsSideCode">—</small></div>
+                <div class="settings-side-brand"><span class="settings-brand-mark">TF</span><span>偏好设置</span></div>
+                <div class="settings-side-group"><span>身份</span>
+                  <button type="button" class="settings-side-btn active" data-settings-tab="profile"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.2" r="2.5"/><path d="M3 13.2v-.6a3.6 3.6 0 0 1 3.6-3.6h2.8A3.6 3.6 0 0 1 13 12.6v.6"/></svg>我的资料</button>
+                  <button type="button" class="settings-side-btn" data-settings-tab="security"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="10" height="6.5" rx="1.2"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg>账号与安全</button>
                 </div>
-                <div class="settings-side-group"><span>账号</span>
-                  <button type="button" class="settings-side-btn active" data-settings-tab="profile">我的资料</button>
-                  <button type="button" class="settings-side-btn" data-settings-tab="security">账号与安全</button>
+                <div class="settings-side-group"><span>体验</span>
+                  <button type="button" class="settings-side-btn" data-settings-tab="appearance"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.3"/><path d="M8 2.7a5.3 5.3 0 0 1 0 10.6z" fill="currentColor" stroke="none"/></svg>外观</button>
+                  <button type="button" class="settings-side-btn" data-settings-tab="general"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="5.8" cy="4.5" r="1.4" fill="var(--surface)" stroke="currentColor"/><circle cx="10.2" cy="8" r="1.4" fill="var(--surface)" stroke="currentColor"/><circle cx="6.6" cy="11.5" r="1.4" fill="var(--surface)" stroke="currentColor"/></svg>通用</button>
+                  <button type="button" class="settings-side-btn" data-settings-tab="background"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.6" width="12" height="10.8" rx="1.6"/><path d="M2 10.2 5.5 7l3 2.6 2.2-2 3.3 3.2"/></svg>聊天背景</button>
                 </div>
-                <div class="settings-side-group"><span>偏好</span>
-                  <button type="button" class="settings-side-btn" data-settings-tab="appearance">外观</button>
-                  <button type="button" class="settings-side-btn" data-settings-tab="general">通用</button>
-                  <button type="button" class="settings-side-btn" data-settings-tab="background">聊天背景</button>
-                </div>
-                <div class="settings-side-group"><span>安全与帮助</span>
-                  <button type="button" class="settings-side-btn" data-settings-tab="reports">举报记录</button>
-                  <button type="button" class="settings-side-btn" data-settings-tab="appeals">处罚与申诉</button>
-                  <button type="button" class="settings-side-btn" data-settings-tab="about">关于</button>
+                <div class="settings-side-group"><span>守护与关于</span>
+                  <button type="button" class="settings-side-btn" data-settings-tab="reports"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 14.2 13.2H1.8z"/><path d="M8 6.2v3.2M8 11.3v.2"/></svg>举报记录</button>
+                  <button type="button" class="settings-side-btn" data-settings-tab="appeals"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8 13 3.6v4.2c0 3.2-2.1 5.3-5 6.4-2.9-1.1-5-3.2-5-6.4V3.6z"/><path d="m5.8 8 1.5 1.5 2.9-3"/></svg>处罚与申诉</button>
+                  <button type="button" class="settings-side-btn" data-settings-tab="about"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v3.8M8 5.1v.2"/></svg>关于</button>
                 </div>
               </aside>
               <main class="settings-main settings-content" id="settingsContent">
+                <div class="settings-identity" id="settingsSideUser">
+                  <svg class="settings-identity-art" viewBox="0 0 220 100" fill="none" aria-hidden="true">
+                    <circle cx="178" cy="52" r="42" stroke="currentColor" stroke-width="1.2"/>
+                    <circle cx="178" cy="52" r="24" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 5"/>
+                    <path d="M20 82c36-22 66-22 100 0 24 15 44 12 72-6" stroke="currentColor" stroke-width="1.2"/>
+                    <circle cx="112" cy="26" r="2.6" fill="currentColor"/>
+                  </svg>
+                  <div class="settings-identity-user">
+                    <span class="avatar round" id="settingsSideAvatar">T</span>
+                    <div class="settings-identity-meta">
+                      <div class="settings-identity-name"><strong id="settingsSideName">我的资料</strong><span class="settings-identity-dot"></span></div>
+                      <small id="settingsSideCode">—</small>
+                      <div id="settingsHeroTitle" class="pv-title-badge hidden"></div>
+                    </div>
+                  </div>
+                  <div class="settings-identity-actions">
+                    <button type="button" class="ghost-btn" id="btnHeroEditProfile">编辑资料</button>
+                    <button type="button" class="primary-btn" id="btnHeroViewProfile">个人主页</button>
+                  </div>
+                </div>
                 <div class="settings-pane" data-settings-pane="profile">
                   <h3>我的资料</h3>
                   <p class="settings-lead">别人在个人主页与聊天中看到的信息。</p>
@@ -560,7 +604,7 @@
                   <h3>关于</h3>
                   <p class="settings-lead">TeamFlow · 免费、不限人数的网页即时通讯</p>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v21 · 团队认证 / 圈子 / 副管理员体系</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v22 · 团队认证 / 圈子 / 副管理员体系 · 界面焕新</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong><small>注册与登录前需阅读并同意</small></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                     <div class="setting-row"><span><strong>数据存储与保留</strong><small>GitHub Pages 仅托管静态页面，消息与账号存于云端免费数据库；聊天记录默认保留 90 天后自动清理</small></span></div>
                     <div class="setting-row"><span><strong>金币规则</strong><small>金币仅来自共创世界指定作品投币 1:1 核验或管理员调整，签到不发放金币</small></span></div>
@@ -1046,9 +1090,10 @@
   <!-- 填写团队申请信息 -->
   <div class="modal-backdrop hidden" id="teamApplyModal">
     <div class="modal-card" style="width:440px">
-      <div class="modal-header"><h3>填写团队信息</h3><button type="button" class="icon-btn" data-close="teamApplyModal" title="关闭">
+      <div class="modal-header"><h3>凭申请编号创建团队</h3><button type="button" class="icon-btn" data-close="teamApplyModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
+      <p class="hint">输入管理员下发给你的专属申请编号，填写团队信息后进入认证审批。</p>
       <label class="field-label" for="teamApplyCode">申请编号（由主管理员发放）</label>
       <input id="teamApplyCode" class="text-input" placeholder="例如 TF-2026-0001" />
       <label class="field-label" for="teamApplyName">团队 / 企业名称</label>
@@ -1068,6 +1113,38 @@
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelTeamApply">取消</button>
         <button type="button" class="primary-btn" id="btnConfirmTeamApply">提交审批</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 直接向管理员申请创建团队（无需编号，管理员可看到头像/配色与介绍） -->
+  <div class="modal-backdrop hidden" id="teamDirectModal">
+    <div class="modal-card" style="width:460px">
+      <div class="modal-header"><h3>向管理员申请创建团队</h3><button type="button" class="icon-btn" data-close="teamDirectModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint">无需申请编号。填写后管理员将直接看到团队名称、简介与头像配色，并决定是否认证。</p>
+      <div class="team-direct-preview">
+        <span class="team-avatar" id="teamDirectAvatar" style="background:#3370ff">团</span>
+        <div><strong id="teamDirectPreviewName">团队头像预览</strong><small id="teamDirectPreviewDesc">选择企业配色并填写介绍</small></div>
+      </div>
+      <label class="field-label" for="teamDirectName">团队 / 企业名称</label>
+      <input id="teamDirectName" class="text-input" maxlength="40" placeholder="输入团队名称" />
+      <label class="field-label" for="teamDirectDesc">团队简介</label>
+      <textarea id="teamDirectDesc" class="text-input" rows="3" maxlength="200" placeholder="介绍团队定位、成员构成或主营业务"></textarea>
+      <label class="field-label">企业头像配色</label>
+      <div class="color-swatches" id="teamDirectColors">
+        <button type="button" class="color-swatch active" data-color="#3370ff" style="background:#3370ff"></button>
+        <button type="button" class="color-swatch" data-color="#00a8a0" style="background:#00a8a0"></button>
+        <button type="button" class="color-swatch" data-color="#e5a23a" style="background:#e5a23a"></button>
+        <button type="button" class="color-swatch" data-color="#7b61ff" style="background:#7b61ff"></button>
+        <button type="button" class="color-swatch" data-color="#e0524d" style="background:#e0524d"></button>
+        <button type="button" class="color-swatch" data-color="#4b5563" style="background:#4b5563"></button>
+      </div>
+      <p class="hint" id="teamDirectHint">提交后会通知管理员审批；认证通过即授予官方头衔。</p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelTeamDirect">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmTeamDirect">提交给管理员</button>
       </div>
     </div>
   </div>
