@@ -979,7 +979,7 @@
     $('loginStepCode').classList.add('hidden');
     $('registerStep').classList.toggle('hidden', mode !== 'register');
     $('loginHint').textContent = isCloud ? '请使用已注册的邮箱与密码登录。' : UNCONFIGURED_TIP;
-    $('regHint').textContent = isCloud ? '完成邮箱验证后即可创建账号；首位注册的账号将自动成为管理员。' : UNCONFIGURED_TIP;
+    $('regHint').textContent = isCloud ? '完成邮箱验证后即可创建账号。' : UNCONFIGURED_TIP;
   }
   function enterApp() {
     $('loginView').classList.add('hidden');
