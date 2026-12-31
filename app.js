@@ -645,7 +645,7 @@
         updateAdminVisibility();
         return cloudEnsureLobby(profile).catch(function () {}).then(function () { return profile; });
       })
-      .then(function () {
+      .then(function (profile) {
         return Promise.all([
           api('/rest/v1/public_profiles?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/conversation_members?select=conversation_id,role,group_nickname,group_title,is_muted,muted_until&user_id=eq.' + encodeURIComponent(profile.id), { headers: cloudHeaders() }),
