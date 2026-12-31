@@ -566,7 +566,15 @@
     });
   }
   function cloudSendCode(email) {
-    return api('/auth/v1/otp', { method: 'POST', body: JSON.stringify({ email: email, create_user: true, should_create_user: true }) });
+    return api('/auth/v1/otp', { method: 'POST', body: JSON.stringify({ email: email, create_user: true, should_create_user: true }) })
+      .catch(function (err) {
+        var msg = String(err && err.message || '');
+        // 邮箱已在 auth.users 中存在（例如已发过码但未完成资料初始化）：改用登录态 OTP 重发，不报重复键
+        if (/users_email_partial_key|already registered|already exists|duplicate key/i.test(msg)) {
+          return api('/auth/v1/otp', { method: 'POST', body: JSON.stringify({ email: email, create_user: false }) });
+        }
+        throw err;
+      });
   }
   function cloudVerifyCode(email, code) {
     return api('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ email: email, token: code, type: 'email' }) })
