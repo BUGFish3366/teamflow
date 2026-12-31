@@ -52,17 +52,17 @@
               <button type="button" class="auth-tab" data-auth="register">注册</button>
             </div>
             <div class="login-step" id="loginStepPassword">
-              <label class="field-label" for="loginEmail">邮箱地址</label>
-              <input id="loginEmail" class="text-input" type="email" placeholder="name@example.com" autocomplete="email" />
+              <label class="field-label" for="loginEmail">邮箱或成员 ID</label>
+              <input id="loginEmail" class="text-input" type="text" placeholder="邮箱，或成员 ID（如 A0001）" autocomplete="username" />
               <label class="field-label" for="loginPassword">密码</label>
               <input id="loginPassword" class="text-input" type="password" placeholder="输入密码" autocomplete="current-password" />
               <button type="button" class="primary-btn full" id="btnLoginPassword">登录</button>
               <button type="button" class="link-btn center-link" id="btnSwitchCodeLogin">改用邮箱验证码登录</button>
-              <p class="hint" id="loginHint">请使用已注册的邮箱与密码登录。</p>
+              <p class="hint" id="loginHint">支持邮箱 + 密码或成员 ID + 密码登录。</p>
             </div>
             <div class="login-step hidden" id="loginStepCode">
-              <label class="field-label" for="loginCodeEmail">邮箱地址</label>
-              <input id="loginCodeEmail" class="text-input" type="email" placeholder="name@example.com" autocomplete="email" />
+              <label class="field-label" for="loginCodeEmail">邮箱或成员 ID</label>
+              <input id="loginCodeEmail" class="text-input" type="text" placeholder="邮箱，或成员 ID（如 A0001）" autocomplete="username" />
               <button type="button" class="primary-btn full" id="btnSendLoginCode">发送验证码</button>
               <div id="loginCodeVerify" class="hidden">
                 <div class="code-sent-line"><span>验证码已发送至 <strong id="sentEmailLabel"></strong></span><button type="button" class="link-btn" id="btnChangeEmail">更换</button></div>
@@ -91,6 +91,7 @@
               </div>
               <p class="hint" id="regHint">完成邮箱验证后即可创建账号。</p>
             </div>
+            <label class="agree-row"><input type="checkbox" id="agreeTerms" /><span>我已阅读并同意 <button type="button" class="link-btn" id="btnViewTerms">《TeamFlow 用户服务协议与隐私政策》</button></span></label>
           </div>
         </section>
 
@@ -122,6 +123,12 @@
               </button>
               <button type="button" class="rail-btn" data-nav="shop" title="商场">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 8.5h15l-1.2 11H5.7z"/><path d="M8.5 8.5V6.8a3.5 3.5 0 0 1 7 0v1.7"/><path d="M9.5 13.2h5"/></svg>
+              </button>
+              <button type="button" class="rail-btn" data-nav="moments" title="圈子">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9" r="1.4"/><path d="m4.5 16.5 4.5-4.2 3 2.7 3-3 4.5 4.5"/></svg>
+              </button>
+              <button type="button" class="rail-btn" data-nav="teams" title="团队">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3" width="11.5" height="18" rx="1.6"/><path d="M15 8h4.5a1 1 0 0 1 1 1v12H15M7 7h1M11 7h1M7 10.5h1M11 10.5h1M7 14h1M11 14h1M9.5 21v-2.5"/></svg>
               </button>
             </div>
             <div class="rail-bottom">
@@ -283,7 +290,6 @@
             </aside>
             <main class="contacts-main">
               <div class="contacts-header"><h3 id="departmentTitle">全部联系人</h3><span id="departmentCount"></span></div>
-              <p class="hint" id="addMemberHint" style="margin:0 22px 6px">通讯录与云端账号实时同步，成员通过邮箱验证注册后自动出现在列表中。</p>
               <div class="member-grid" id="memberGrid"></div>
             </main>
           </div>
@@ -330,8 +336,7 @@
           <div class="page hidden" id="pageNotices">
             <main class="list-main">
               <div class="list-header">
-                <div><h3>通知与提醒</h3><p>提及、戳一戳、震动、公告与待办提醒</p></div>
-                <button type="button" class="ghost-btn" id="btnReadAllNotices">全部标为已读</button>
+                <div><h3>通知与提醒</h3><p>进入此页即自动全部标为已读</p></div>
               </div>
               <div class="notices-filters" id="noticeFilters">
                 <button type="button" class="filter-chip active" data-nfilter="all">全部</button>
@@ -384,72 +389,191 @@
             </main>
           </div>
 
+          <!-- 圈子（图文动态、点赞、评论） -->
+          <div class="page hidden" id="pageMoments">
+            <main class="moments-main">
+              <div class="moments-feed-col">
+                <div class="moments-topbar"><h3>圈子</h3><span class="muted">分享文字与图片，和伙伴互动</span></div>
+                <div class="moment-composer">
+                  <textarea id="momentInput" class="text-input" rows="3" maxlength="1000" placeholder="分享此刻的想法…"></textarea>
+                  <div class="moment-composer-images" id="momentDraftImages"></div>
+                  <div class="moment-composer-foot">
+                    <button type="button" class="ghost-btn" id="btnMomentImage">添加图片</button>
+                    <input type="file" id="momentImageInput" class="hidden" accept="image/*" multiple />
+                    <span class="muted" id="momentImageHint">最多 4 张</span>
+                    <button type="button" class="primary-btn" id="btnPublishMoment">发布</button>
+                  </div>
+                </div>
+                <div class="moments-list" id="momentsList"></div>
+              </div>
+              <aside class="moments-side" id="momentsSide"></aside>
+            </main>
+          </div>
+
+          <!-- 团队（企业认证板块） -->
+          <div class="page hidden" id="pageTeams">
+            <main class="settings-main teams-main" id="teamsMain"></main>
+          </div>
+
           <!-- 管理后台 -->
           <div class="page hidden" id="pageAdmin">
             <main class="settings-main admin-main">
               <div class="shop-header">
-                <div><h3>管理后台</h3><p>内嵌于 TeamFlow · 管理用户、群聊、公告、商城定价与举报，不存储或展示密码</p></div>
+                <h3>管理后台</h3>
                 <span class="cloud-pill online" id="adminRolePill">管理员</span>
               </div>
               <div class="notices-filters" id="adminTabs">
                 <button type="button" class="filter-chip active" data-atab="overview">概览</button>
+                <button type="button" class="filter-chip" data-atab="subadmins">副管理员</button>
                 <button type="button" class="filter-chip" data-atab="users">用户管理</button>
                 <button type="button" class="filter-chip" data-atab="groups">群聊管理</button>
                 <button type="button" class="filter-chip" data-atab="prices">商城定价</button>
                 <button type="button" class="filter-chip" data-atab="assistant">小助手</button>
                 <button type="button" class="filter-chip" data-atab="ccw">投币核验</button>
+                <button type="button" class="filter-chip" data-atab="teams">团队审批</button>
                 <button type="button" class="filter-chip" data-atab="bans">封禁与举报</button>
+                <button type="button" class="filter-chip" data-atab="feedbacks">反馈与申诉</button>
                 <button type="button" class="filter-chip" data-atab="logs">审计日志</button>
               </div>
               <div id="adminBody"></div>
             </main>
           </div>
 
-          <!-- 设置 -->
+          <!-- 设置（左侧分类 + 右侧内容，参考 KukeChat） -->
           <div class="page hidden" id="pageSettings">
-            <main class="settings-main">
-              <h3>设置</h3>
-              <div class="settings-block">
-                <div class="settings-block-head"><span>账号资料</span></div>
-                <div class="setting-row"><span><strong>个人资料</strong><small>昵称、分组、个性签名与在线状态</small></span><button type="button" class="ghost-btn" id="btnEditProfile">编辑资料</button></div>
-                <div class="setting-row"><span><strong>当前账号</strong><small id="settingsEmail">未登录</small></span><button type="button" class="link-btn" id="btnLogout">退出登录</button></div>
-              </div>
-              <div class="settings-block">
-                <div class="settings-block-head"><span>消息与输入</span></div>
-                <label class="setting-row"><span><strong>Ctrl + Enter 发送</strong><small>关闭时按 Enter 发送、Shift + Enter 换行</small></span><input type="checkbox" id="setCtrlEnter" /></label>
-                <label class="setting-row"><span><strong>消息提示音</strong><small>收到新消息时播放轻提示</small></span><input type="checkbox" id="setSound" /></label>
-                <label class="setting-row"><span><strong>已读状态</strong><small>向会话成员展示消息已读情况</small></span><input type="checkbox" id="setReadReceipt" checked /></label>
-                <label class="setting-row"><span><strong>字体大小</strong><small>调整聊天文字显示尺寸</small></span><select id="setFontSize" class="mini-input"><option value="small">紧凑</option><option value="normal" selected>标准</option><option value="large">偏大</option></select></label>
-              </div>
-              <div class="settings-block">
-                <div class="settings-block-head"><span>通知与震动</span></div>
-                <label class="setting-row"><span><strong>桌面通知</strong><small>窗口未聚焦时显示系统通知</small></span><input type="checkbox" id="setDesktopNotify" checked /></label>
-                <label class="setting-row"><span><strong>震动提醒</strong><small>收到抖动邀请或强提醒时弹出专属提示并震动窗口</small></span><input type="checkbox" id="setShakeEnabled" checked /></label>
-                <label class="setting-row"><span><strong>震动强度</strong><small>调整窗口震动幅度</small></span><select id="setShakeStrength" class="mini-input"><option value="light">轻微</option><option value="normal" selected>标准</option><option value="strong">明显</option></select></label>
-                <div class="setting-row column"><span><strong>免打扰时段</strong><small>该时段内仅放行特别关心与强提醒</small></span><div class="inline-input"><input type="time" id="setMuteStart" class="mini-input" value="22:00" /><span class="muted">至</span><input type="time" id="setMuteEnd" class="mini-input" value="08:00" /></div></div>
-                <div class="setting-row"><span><strong>预览震动效果</strong><small>立即打开震动提醒界面查看样式</small></span><button type="button" class="ghost-btn" id="btnPreviewShake">预览</button></div>
-              </div>
-              <div class="settings-block">
-                <div class="settings-block-head"><span>外观</span></div>
-                <label class="setting-row"><span><strong>主题</strong><small>界面配色方案</small></span><select id="setTheme" class="mini-input"><option value="light" selected>浅色</option><option value="slate">灰岩</option><option value="dark">深色</option></select></label>
-                <label class="setting-row"><span><strong>在线状态对他人可见</strong><small>关闭后他人看到的状态为隐身</small></span><input type="checkbox" id="setStatusVisible" checked /></label>
-              </div>
-              <div class="settings-block">
-                <div class="settings-block-head"><span>隐私与安全</span></div>
-                <label class="setting-row"><span><strong>允许通过邮箱找到我</strong><small>关闭后需通过邀请才能建立会话</small></span><input type="checkbox" id="setEmailFindable" checked /></label>
-                <div class="setting-row"><span><strong>快捷键</strong><small>Enter 发送 · Shift + Enter 换行 · Esc 关闭弹窗与菜单</small></span></div>
-              </div>
-              <div class="settings-block">
-                <div class="settings-block-head"><span>渠道与受理</span><span class="muted">扩展中</span></div>
-                <div class="setting-row"><span><strong>管理渠道与受理规则</strong><small>应用内消息、邮箱与外部渠道接入</small></span><button type="button" class="ghost-btn" id="btnOpenChannels">打开</button></div>
-              </div>
-              <div class="settings-block">
-                <div class="settings-block-head"><span>桌面应用</span></div>
-                <p class="settings-lead">安装后以独立窗口运行，保留可拖动、最小化、最大化、关闭与迷你小窗能力。</p>
-                <div class="settings-actions"><button type="button" class="ghost-btn" id="btnInstallPwa">安装为桌面应用</button></div>
-                <p class="hint" id="installHint">若未弹出安装提示，请点击地址栏右侧的安装图标。</p>
-              </div>
-            </main>
+            <div class="settings-shell">
+              <aside class="settings-sidebar">
+                <div class="settings-side-user" id="settingsSideUser">
+                  <span class="avatar" id="settingsSideAvatar">T</span>
+                  <div><strong id="settingsSideName">我的资料</strong><small id="settingsSideCode">—</small></div>
+                </div>
+                <div class="settings-side-group"><span>账号</span>
+                  <button type="button" class="settings-side-btn active" data-settings-tab="profile">我的资料</button>
+                  <button type="button" class="settings-side-btn" data-settings-tab="security">账号与安全</button>
+                </div>
+                <div class="settings-side-group"><span>偏好</span>
+                  <button type="button" class="settings-side-btn" data-settings-tab="appearance">外观</button>
+                  <button type="button" class="settings-side-btn" data-settings-tab="general">通用</button>
+                  <button type="button" class="settings-side-btn" data-settings-tab="background">聊天背景</button>
+                </div>
+                <div class="settings-side-group"><span>安全与帮助</span>
+                  <button type="button" class="settings-side-btn" data-settings-tab="reports">举报记录</button>
+                  <button type="button" class="settings-side-btn" data-settings-tab="appeals">处罚与申诉</button>
+                  <button type="button" class="settings-side-btn" data-settings-tab="about">关于</button>
+                </div>
+              </aside>
+              <main class="settings-main settings-content" id="settingsContent">
+                <div class="settings-pane" data-settings-pane="profile">
+                  <h3>我的资料</h3>
+                  <p class="settings-lead">别人在个人主页与聊天中看到的信息。</p>
+                  <div class="settings-block">
+                    <div class="settings-block-head"><span>基本资料</span></div>
+                    <div class="setting-row"><span><strong>头像与昵称</strong><small>昵称、分组、个性签名与在线状态</small></span><button type="button" class="ghost-btn" id="btnEditProfile">编辑资料</button></div>
+                    <div class="setting-row"><span><strong>成员 ID</strong><small id="settingsMemberCode">—</small></span></div>
+                    <div class="setting-row"><span><strong>官方认证头衔</strong><small id="settingsMemberTitle">暂无认证团队头衔</small></span></div>
+                    <div class="setting-row"><span><strong>个人主页</strong><small>查看自己的资料卡与公开动态</small></span><button type="button" class="ghost-btn" id="btnViewMyProfile">查看主页</button></div>
+                  </div>
+                </div>
+                <div class="settings-pane hidden" data-settings-pane="security">
+                  <h3>账号与安全</h3>
+                  <p class="settings-lead">登录信息与密码由认证服务托管，此处不展示密码。</p>
+                  <div class="settings-block">
+                    <div class="settings-block-head"><span>登录方式</span></div>
+                    <div class="setting-row"><span><strong>注册邮箱</strong><small id="settingsEmail">未登录</small></span></div>
+                    <div class="setting-row"><span><strong>成员 ID 登录</strong><small>使用唯一编号 + 密码登录，也可使用邮箱验证码</small></span></div>
+                    <div class="setting-row column"><span><strong>修改密码</strong><small>设置至少 6 位新密码，登录后生效</small></span>
+                      <div class="inline-input"><input type="password" id="settingsNewPassword" class="text-input" placeholder="输入新密码" /><button type="button" class="primary-btn" id="btnChangePassword">更新密码</button></div>
+                    </div>
+                    <div class="setting-row"><span><strong>退出登录</strong><small>退出当前账号，回到登录页</small></span><button type="button" class="ghost-btn danger-text" id="btnLogout">退出登录</button></div>
+                  </div>
+                </div>
+                <div class="settings-pane hidden" data-settings-pane="appearance">
+                  <h3>外观</h3>
+                  <p class="settings-lead">修改后立即生效，偏好保存在这台设备上。</p>
+                  <div class="settings-block">
+                    <div class="settings-block-head"><span>明暗模式</span></div>
+                    <div class="theme-preset-grid" id="themePresetGrid">
+                      <button type="button" class="theme-preset" data-theme-preset="light"><span class="theme-preview light"></span><strong>浅色</strong><small>清爽明亮</small></button>
+                      <button type="button" class="theme-preset" data-theme-preset="slate"><span class="theme-preview slate"></span><strong>灰岩</strong><small>克制低饱和</small></button>
+                      <button type="button" class="theme-preset" data-theme-preset="dark"><span class="theme-preview dark"></span><strong>深色</strong><small>夜间护眼</small></button>
+                    </div>
+                    <label class="setting-row"><span><strong>主题</strong><small>与上方预设同步</small></span><select id="setTheme" class="mini-input"><option value="light" selected>浅色</option><option value="slate">灰岩</option><option value="dark">深色</option></select></label>
+                    <label class="setting-row"><span><strong>字体大小</strong><small>调整聊天文字显示尺寸</small></span><select id="setFontSize" class="mini-input"><option value="small">紧凑</option><option value="normal" selected>标准</option><option value="large">偏大</option></select></label>
+                    <label class="setting-row"><span><strong>在线状态对他人可见</strong><small>关闭后他人看到的状态为隐身</small></span><input type="checkbox" id="setStatusVisible" checked /></label>
+                  </div>
+                </div>
+                <div class="settings-pane hidden" data-settings-pane="general">
+                  <h3>通用</h3>
+                  <p class="settings-lead">消息输入、提醒、隐私与渠道受理。</p>
+                  <div class="settings-block">
+                    <div class="settings-block-head"><span>消息与输入</span></div>
+                    <label class="setting-row"><span><strong>Ctrl + Enter 发送</strong><small>关闭时按 Enter 发送、Shift + Enter 换行</small></span><input type="checkbox" id="setCtrlEnter" /></label>
+                    <label class="setting-row"><span><strong>消息提示音</strong><small>收到新消息时播放轻提示</small></span><input type="checkbox" id="setSound" /></label>
+                    <label class="setting-row"><span><strong>已读状态</strong><small>向会话成员展示消息已读情况</small></span><input type="checkbox" id="setReadReceipt" checked /></label>
+                  </div>
+                  <div class="settings-block">
+                    <div class="settings-block-head"><span>通知与震动</span></div>
+                    <label class="setting-row"><span><strong>桌面通知</strong><small>窗口未聚焦时显示系统通知</small></span><input type="checkbox" id="setDesktopNotify" checked /></label>
+                    <label class="setting-row"><span><strong>震动提醒</strong><small>收到抖动邀请或强提醒时弹出专属提示并震动窗口</small></span><input type="checkbox" id="setShakeEnabled" checked /></label>
+                    <label class="setting-row"><span><strong>震动强度</strong><small>调整窗口震动幅度</small></span><select id="setShakeStrength" class="mini-input"><option value="light">轻微</option><option value="normal" selected>标准</option><option value="strong">明显</option></select></label>
+                    <div class="setting-row column"><span><strong>免打扰时段</strong><small>该时段内仅放行特别关心与强提醒</small></span><div class="inline-input"><input type="time" id="setMuteStart" class="mini-input" value="22:00" /><span class="muted">至</span><input type="time" id="setMuteEnd" class="mini-input" value="08:00" /></div></div>
+                    <div class="setting-row"><span><strong>预览震动效果</strong><small>立即打开震动提醒界面查看样式</small></span><button type="button" class="ghost-btn" id="btnPreviewShake">预览</button></div>
+                  </div>
+                  <div class="settings-block">
+                    <div class="settings-block-head"><span>隐私与受理</span></div>
+                    <label class="setting-row"><span><strong>允许通过邮箱找到我</strong><small>关闭后需通过邀请才能建立会话</small></span><input type="checkbox" id="setEmailFindable" checked /></label>
+                    <div class="setting-row"><span><strong>渠道与受理规则</strong><small>应用内消息、邮箱与外部渠道接入</small></span><button type="button" class="ghost-btn" id="btnOpenChannels">打开</button></div>
+                    <div class="setting-row"><span><strong>意见反馈</strong><small>提交建议或问题，管理员在后台受理</small></span><button type="button" class="ghost-btn" id="btnOpenFeedback">提交反馈</button></div>
+                    <div class="setting-row"><span><strong>消息保留</strong><small>聊天记录长期云端保存，超过 90 天自动清理</small></span></div>
+                  </div>
+                </div>
+                <div class="settings-pane hidden" data-settings-pane="background">
+                  <h3>聊天背景</h3>
+                  <p class="settings-lead">使用商场兑换的聊天背景，所有会话立即同步换肤。</p>
+                  <div class="settings-block"><div class="settings-block-head"><span>我的背景</span><button type="button" class="link-btn" id="btnGoShopBg">去商场选购</button></div>
+                    <div class="settings-bg-grid" id="settingsBgGrid"></div>
+                  </div>
+                </div>
+                <div class="settings-pane hidden" data-settings-pane="reports">
+                  <h3>举报记录</h3>
+                  <p class="settings-lead">你提交过的举报与处理结果。</p>
+                  <div class="settings-block"><div class="settings-block-head"><span>我的举报</span><button type="button" class="link-btn" id="btnRefreshMyReports">刷新</button></div>
+                    <div id="myReportsList"></div>
+                  </div>
+                </div>
+                <div class="settings-pane hidden" data-settings-pane="appeals">
+                  <h3>处罚与申诉</h3>
+                  <p class="settings-lead">查看封禁记录，或向管理员提交申诉与反馈。</p>
+                  <div class="settings-block"><div class="settings-block-head"><span>处罚记录</span></div>
+                    <div id="myPunishments"></div>
+                  </div>
+                  <div class="settings-block">
+                    <div class="settings-block-head"><span>提交申诉 / 反馈</span></div>
+                    <label class="field-label" for="appealSubject">主题</label>
+                    <input id="appealSubject" class="text-input" maxlength="60" placeholder="例如：账号封禁申诉" />
+                    <label class="field-label" for="appealContent">说明</label>
+                    <textarea id="appealContent" class="text-input" rows="3" maxlength="1000" placeholder="描述具体情况…"></textarea>
+                    <div class="settings-actions" style="margin-top:12px"><button type="button" class="primary-btn" id="btnSubmitAppeal">提交给管理员</button></div>
+                  </div>
+                </div>
+                <div class="settings-pane hidden" data-settings-pane="about">
+                  <h3>关于</h3>
+                  <p class="settings-lead">TeamFlow · 免费、不限人数的网页即时通讯</p>
+                  <div class="settings-block">
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v21 · 团队认证 / 圈子 / 副管理员体系</small></span></div>
+                    <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong><small>注册与登录前需阅读并同意</small></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
+                    <div class="setting-row"><span><strong>数据存储与保留</strong><small>GitHub Pages 仅托管静态页面，消息与账号存于云端免费数据库；聊天记录默认保留 90 天后自动清理</small></span></div>
+                    <div class="setting-row"><span><strong>金币规则</strong><small>金币仅来自共创世界指定作品投币 1:1 核验或管理员调整，签到不发放金币</small></span></div>
+                  </div>
+                  <div class="settings-block">
+                    <div class="settings-block-head"><span>桌面应用</span></div>
+                    <p class="settings-lead">安装后以独立窗口运行，保留可拖动、最小化、最大化、关闭与迷你小窗能力。</p>
+                    <div class="settings-actions"><button type="button" class="ghost-btn" id="btnInstallPwa">安装为桌面应用</button></div>
+                    <p class="hint" id="installHint">若未弹出安装提示，请点击地址栏右侧的安装图标。</p>
+                  </div>
+                </div>
+              </main>
+            </div>
           </div>
         </section>
       </div>
@@ -837,6 +961,131 @@
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelReport">取消</button>
         <button type="button" class="primary-btn" id="btnConfirmReport">提交举报</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 用户服务协议与隐私政策（初稿） -->
+  <div class="modal-backdrop hidden" id="termsModal">
+    <div class="modal-card terms-card">
+      <div class="modal-header"><h3>TeamFlow 用户服务协议与隐私政策</h3><button type="button" class="icon-btn" data-close="termsModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="terms-body">
+        <p>生效日期：2026 年 12 月 31 日 · 版本 v1.0（初稿）</p>
+        <h4>一、服务说明</h4>
+        <p>TeamFlow 是免费、不限注册人数的网页即时通讯服务，提供账号身份、消息、群聊、公告、协作、圈子、团队认证与虚拟礼物等功能。服务通过 GitHub Pages 提供静态页面，并通过第三方免费云数据库保存账号与消息。</p>
+        <h4>二、账号与成员编号</h4>
+        <p>注册需完成真实邮箱验证码验证，并设置密码。每位成员按注册顺序获得唯一成员编号（A0001、A0002……，A9999 后顺延 B0001），终身唯一、不可修改、不可转让。账号密码由认证服务托管，平台不保存明文密码。请使用本人邮箱注册，妥善保管登录凭据。</p>
+        <h4>三、用户规范</h4>
+        <p>你承诺不发布违法违规、骚扰辱骂、垃圾广告、虚假信息或侵犯他人权益的内容；不冒充官方或他人；不利用接口干扰服务运行。管理员有权依据举报与核查对违规消息、账号采取删除、警告、禁言或封禁措施，并在后台留存操作日志。</p>
+        <h4>四、虚拟金币</h4>
+        <p>金币为应用内虚拟道具仅用于礼物、红包、聊天背景与庆祝道具，不具备法定货币价值，不可提现、不可买卖、不可转让。金币仅来自共创世界指定作品投币 1:1 核验入账或主管理员/获权副管理员调整；每日签到不发放金币。管理员可依据规则调整账号金币数额。</p>
+        <h4>五、内容与数据保留</h4>
+        <p>聊天消息、公告、动态等数据在云端保存，便于成员随时回看；消息默认保留 90 天，超过期限后由系统定期清理，清理后无法恢复。你发布的内容在平台内可见；请勿上传包含敏感个人信息的图片或文件。</p>
+        <h4>六、隐私与信息收集</h4>
+        <p>我们仅收集注册邮箱、昵称、头像配色、在线状态、成员编号及你主动发布的内容，用于提供登录、通讯录与消息服务。邮箱仅用于验证码与登录，不向其他普通成员展示；密码与验证码由认证服务商处理。我们不出售个人信息。可通过成员 ID + 密码或邮箱验证码登录。</p>
+        <h4>七、管理权限</h4>
+        <p>首位注册用户为主管理员，可任命副管理员并授予不同权限；副管理员的操作会被完整记录，主管理员可随时查看审计日志。团队需凭主管理员发放的申请编号提交信息，审核通过后才显示为官方认证团队及头衔。</p>
+        <h4>八、免责与变更</h4>
+        <p>服务基于免费云资源运行，可能因第三方服务维护、配额或网络原因短时不可用，平台将尽力保障但不承诺绝对不间断。本协议可根据服务调整更新，重要变更会通过全站公告告知；继续使用即视为接受更新后的协议。</p>
+      </div>
+      <div class="modal-footer"><button type="button" class="primary-btn" id="btnAcceptTerms">我已阅读并同意</button></div>
+    </div>
+  </div>
+
+  <!-- 个人主页（头像悬停卡片点击后进入） -->
+  <div class="modal-backdrop hidden" id="profileViewModal">
+    <div class="modal-card profile-view-card">
+      <div class="modal-header"><h3>个人主页</h3><button type="button" class="icon-btn" data-close="profileViewModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div id="profileViewBody"></div>
+    </div>
+  </div>
+
+  <!-- 意见反馈 -->
+  <div class="modal-backdrop hidden" id="feedbackModal">
+    <div class="modal-card" style="width:420px">
+      <div class="modal-header"><h3 id="feedbackModalTitle">意见反馈</h3><button type="button" class="icon-btn" data-close="feedbackModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <label class="field-label" for="feedbackSubject">主题</label>
+      <input id="feedbackSubject" class="text-input" maxlength="60" placeholder="简要概括你的建议或问题" />
+      <label class="field-label" for="feedbackContent">详细内容</label>
+      <textarea id="feedbackContent" class="text-input" rows="4" maxlength="1000" placeholder="描述具体情况，便于管理员受理…"></textarea>
+      <p class="hint" id="feedbackHint">反馈将送达管理员后台「反馈与申诉」，处理结果可在设置中查看。</p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelFeedback">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmFeedback">提交</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 任命副管理员 -->
+  <div class="modal-backdrop hidden" id="subAdminModal">
+    <div class="modal-card" style="width:460px">
+      <div class="modal-header"><h3>任命副管理员</h3><button type="button" class="icon-btn" data-close="subAdminModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" style="margin-top:0">输入成员唯一编号（如 A0010）授予副管理员身份，并勾选授予的权限。对方会立即收到任命通知，全部操作将写入审计日志。</p>
+      <label class="field-label" for="subAdminCode">成员 ID</label>
+      <input id="subAdminCode" class="text-input" maxlength="5" placeholder="例如 A0010" />
+      <label class="field-label">授予权限</label>
+      <div class="member-checklist" id="subAdminPermList"></div>
+      <label class="field-label" for="subAdminNote">任命备注（选填）</label>
+      <input id="subAdminNote" class="text-input" maxlength="120" placeholder="例如：负责公告与举报受理" />
+      <p class="hint" id="subAdminHint"></p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelSubAdmin">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmSubAdmin">确认任命</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 填写团队申请信息 -->
+  <div class="modal-backdrop hidden" id="teamApplyModal">
+    <div class="modal-card" style="width:440px">
+      <div class="modal-header"><h3>填写团队信息</h3><button type="button" class="icon-btn" data-close="teamApplyModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <label class="field-label" for="teamApplyCode">申请编号（由主管理员发放）</label>
+      <input id="teamApplyCode" class="text-input" placeholder="例如 TF-2026-0001" />
+      <label class="field-label" for="teamApplyName">团队 / 企业名称</label>
+      <input id="teamApplyName" class="text-input" maxlength="40" placeholder="输入团队名称" />
+      <label class="field-label" for="teamApplyDesc">团队简介</label>
+      <textarea id="teamApplyDesc" class="text-input" rows="3" maxlength="200" placeholder="一句话介绍团队定位"></textarea>
+      <label class="field-label" for="teamApplyColor">企业头像配色</label>
+      <div class="color-swatches" id="teamApplyColors">
+        <button type="button" class="color-swatch active" data-color="#3370ff" style="background:#3370ff"></button>
+        <button type="button" class="color-swatch" data-color="#00a8a0" style="background:#00a8a0"></button>
+        <button type="button" class="color-swatch" data-color="#e5a23a" style="background:#e5a23a"></button>
+        <button type="button" class="color-swatch" data-color="#7b61ff" style="background:#7b61ff"></button>
+        <button type="button" class="color-swatch" data-color="#e0524d" style="background:#e0524d"></button>
+        <button type="button" class="color-swatch" data-color="#4b5563" style="background:#4b5563"></button>
+      </div>
+      <p class="hint" id="teamApplyHint">提交后进入管理员审批，通过后将显示为官方认证团队并授予头衔。</p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelTeamApply">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmTeamApply">提交审批</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 审批团队申请 -->
+  <div class="modal-backdrop hidden" id="teamApproveModal">
+    <div class="modal-card" style="width:400px">
+      <div class="modal-header"><h3>审批团队申请</h3><button type="button" class="icon-btn" data-close="teamApproveModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" id="teamApproveTarget" style="margin-top:0"></p>
+      <label class="field-label" for="teamApproveTitle">官方认证头衔（通过后显示在消息与个人主页）</label>
+      <input id="teamApproveTitle" class="text-input" maxlength="20" placeholder="例如：官方认证 · 星辰工作室" />
+      <label class="field-label" for="teamApproveNote">审核备注（选填）</label>
+      <input id="teamApproveNote" class="text-input" maxlength="120" />
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnRejectTeam">驳回申请</button>
+        <button type="button" class="primary-btn" id="btnApproveTeam">通过认证</button>
       </div>
     </div>
   </div>
