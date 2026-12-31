@@ -106,6 +106,7 @@
               </button>
               <button type="button" class="rail-btn" data-nav="contacts" title="通讯录">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.2 19.5v-.8a4.2 4.2 0 0 1 4.2-4.2h3.2a4.2 4.2 0 0 1 4.2 4.2v.8"/><path d="M16.5 5.4a3 3 0 0 1 0 5.4M17.8 14.8a3.8 3.8 0 0 1 3 3.7v.8"/></svg>
+                <i class="rail-badge hidden" id="railContactsBadge">0</i>
               </button>
               <button type="button" class="rail-btn" data-nav="announcements" title="公告">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5v3a1.5 1.5 0 0 0 1.5 1.5H8l8.5 4V5.5L8 9.5H5.5A1.5 1.5 0 0 0 4 10.5z"/><path d="M20 9.5a3.5 3.5 0 0 1 0 5M7.5 15v3.2a1.3 1.3 0 0 0 2.6 0V15"/></svg>
@@ -166,6 +167,7 @@
               </div>
               <div class="conversation-list" id="conversationList"></div>
             </aside>
+            <div class="panel-resizer" id="panelResizer" role="separator" aria-orientation="vertical" aria-label="拖动调整左侧栏宽度，双击恢复默认" title="拖动调整左侧栏宽度（双击恢复默认）"></div>
             <main class="chat-panel" id="chatPanel">
               <!-- 群内庆祝：铺满聊天背景的烟花粒子画布（位于消息文字下方） -->
               <div class="celebrate-overlay hidden" id="celebrateOverlay">
@@ -217,6 +219,7 @@
               <div class="mention-popover hidden" id="mentionPopover"></div>
               <div class="composer" id="composer">
                 <div class="quote-bar hidden" id="quoteBar"></div>
+                <div class="quick-reply-bar hidden" id="quickReplyBar"></div>
                 <div class="composer-toolbar">
                   <button type="button" class="tool-btn" id="btnEmoji" title="表情">
                     <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="7.2"/><path d="M7.2 8.4h.1M12.7 8.4h.1M7 12a3.6 3.6 0 0 0 6 0"/></svg>
@@ -376,7 +379,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v27 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v30 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -632,7 +635,7 @@
                   <h3>更多</h3>
                   <p class="settings-lead">TeamFlow · 免费、不限人数的网页即时通讯</p>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v27 · 全屏烟花 / 悬挂公告 / 举报审批上下文 / 鸿蒙分段标签</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v30 · 显式好友申请与屏蔽 / 临时对话 / 小助手客服快捷回复 / 可拖拽左侧栏</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong><small>注册与登录前需阅读并同意</small></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                     <div class="setting-row"><span><strong>数据存储与保留</strong><small>GitHub Pages 仅托管静态页面，消息与账号存于云端免费数据库；聊天记录默认保留 90 天后自动清理</small></span></div>
                     <div class="setting-row"><span><strong>金币规则</strong><small>金币仅来自共创世界指定作品投币 1:1 核验或管理员调整，签到不发放金币</small></span></div>
@@ -1066,7 +1069,7 @@
         <h4>六、隐私与信息收集</h4>
         <p>我们仅收集注册邮箱、昵称、头像配色、在线状态、成员编号及你主动发布的内容，用于提供登录、通讯录与消息服务。邮箱仅用于验证码与登录，不向其他普通成员展示；密码与验证码由认证服务商处理。我们不出售个人信息。可通过成员 ID + 密码或邮箱验证码登录。</p>
         <h4>七、管理权限</h4>
-        <p>首位注册用户为主管理员，可任命副管理员并授予不同权限；副管理员的操作会被完整记录，主管理员可随时查看审计日志。团队需凭主管理员发放的申请编号提交信息，审核通过后才显示为官方认证团队及头衔。</p>
+        <p>首位注册用户为主管理员，可设置自身任期与副管理员任期，并按细粒度权限任命副管理员；全部操作写入审计日志。团队申请带有审批时间段，可待定、延期、撤回或驳回；审批通过后向申请人下发专属申请编号，申请人输入编号才正式创建团队，并按团队任期生效，到期需重新审批；创建者经身份与邮箱验证码核验后可解散团队。</p>
         <h4>八、免责与变更</h4>
         <p>服务基于免费云资源运行，可能因第三方服务维护、配额或网络原因短时不可用，平台将尽力保障但不承诺绝对不间断。本协议可根据服务调整更新，重要变更会通过全站公告告知；继续使用即视为接受更新后的协议。</p>
       </div>
@@ -1113,9 +1116,18 @@
       <input id="subAdminCode" class="text-input" maxlength="5" placeholder="例如 A0010" />
       <label class="field-label">授予权限</label>
       <div class="member-checklist" id="subAdminPermList"></div>
+      <label class="field-label">副管理员任期</label>
+      <div class="inline-input" id="subAdminTermRow">
+        <select id="subAdminTermDays" class="text-input">
+          <option value="0">长期有效</option><option value="30">30 天</option><option value="90">90 天</option>
+          <option value="180">180 天</option><option value="365" selected>365 天（推荐）</option>
+          <option value="730">730 天</option><option value="custom">自定义天数</option>
+        </select>
+        <input id="subAdminTermCustom" class="text-input hidden" type="number" min="1" max="3650" placeholder="自定义天数（1–3650）" />
+      </div>
       <label class="field-label" for="subAdminNote">任命备注（选填）</label>
       <input id="subAdminNote" class="text-input" maxlength="120" placeholder="例如：负责公告与举报受理" />
-      <p class="hint" id="subAdminHint"></p>
+      <p class="hint" id="subAdminHint">任期到期后，对方的管理员权限会自动失效，并由审计日志记录。</p>
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelSubAdmin">取消</button>
         <button type="button" class="primary-btn" id="btnConfirmSubAdmin">确认任命</button>
@@ -1129,13 +1141,13 @@
       <div class="modal-header"><h3>凭申请编号创建团队</h3><button type="button" class="icon-btn" data-close="teamApplyModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
-      <p class="hint">输入管理员下发给你的专属申请编号，填写团队信息后进入认证审批。</p>
-      <label class="field-label" for="teamApplyCode">申请编号（由主管理员发放）</label>
-      <input id="teamApplyCode" class="text-input" placeholder="例如 TF-2026-0001" />
-      <label class="field-label" for="teamApplyName">团队 / 企业名称</label>
-      <input id="teamApplyName" class="text-input" maxlength="40" placeholder="输入团队名称" />
-      <label class="field-label" for="teamApplyDesc">团队简介</label>
-      <textarea id="teamApplyDesc" class="text-input" rows="3" maxlength="200" placeholder="一句话介绍团队定位"></textarea>
+      <p class="hint">管理员审批通过后会给你发送专属申请编号。输入编号即可正式创建团队，认证头衔与团队任期从创建成功时生效。</p>
+      <label class="field-label" for="teamApplyCode">审批下发的申请编号</label>
+      <input id="teamApplyCode" class="text-input" placeholder="例如 TF-2026-A1B2C3" />
+      <label class="field-label" for="teamApplyName">团队名称（选填，留空沿用审批通过的名称）</label>
+      <input id="teamApplyName" class="text-input" maxlength="40" placeholder="留空则沿用审批记录中的团队名称" />
+      <label class="field-label" for="teamApplyDesc">团队简介（选填，留空沿用审批记录）</label>
+      <textarea id="teamApplyDesc" class="text-input" rows="2" maxlength="200" placeholder="需要修改简介时可在此填写"></textarea>
       <label class="field-label" for="teamApplyColor">企业头像配色</label>
       <div class="color-swatches" id="teamApplyColors">
         <button type="button" class="color-swatch active" data-color="#3370ff" style="background:#3370ff"></button>
@@ -1158,29 +1170,53 @@
           <input type="file" id="teamApplyBannerInput" class="hidden" accept="image/*" />
         </div>
       </div>
-      <p class="hint" id="teamApplyHint">提交后进入管理员审批，通过后将显示为官方认证团队并授予头衔。</p>
+      <p class="hint" id="teamApplyHint">编号仅可使用一次，且在有效期内有效；创建成功后团队与官方头衔才会生效。</p>
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelTeamApply">取消</button>
-        <button type="button" class="primary-btn" id="btnConfirmTeamApply">提交审批</button>
+        <button type="button" class="primary-btn" id="btnConfirmTeamApply">凭编号创建团队</button>
       </div>
     </div>
   </div>
 
   <!-- 直接向管理员申请创建团队（无需编号，管理员可看到头像/配色与介绍） -->
   <div class="modal-backdrop hidden" id="teamDirectModal">
-    <div class="modal-card" style="width:460px">
+    <div class="modal-card" style="width:540px">
       <div class="modal-header"><h3>向管理员申请创建团队</h3><button type="button" class="icon-btn" data-close="teamDirectModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
-      <p class="hint">无需申请编号。填写后管理员将直接看到团队名称、简介与头像配色，并决定是否认证。</p>
+      <p class="hint">填写详细信息提交给管理员审批；审批有时间段，通过后会向你发送申请编号，凭编号才正式创建团队。</p>
       <div class="team-direct-preview">
         <span class="team-avatar" id="teamDirectAvatar" style="background:#3370ff">团</span>
         <div><strong id="teamDirectPreviewName">团队头像预览</strong><small id="teamDirectPreviewDesc">选择企业配色并填写介绍</small></div>
       </div>
-      <label class="field-label" for="teamDirectName">团队 / 企业名称</label>
-      <input id="teamDirectName" class="text-input" maxlength="40" placeholder="输入团队名称" />
+      <label class="field-label" for="teamDirectCode">管理员已下发的申请编号（选填）</label>
+      <input id="teamDirectCode" class="text-input" maxlength="24" placeholder="若管理员已提前发放编号，可在此填写" />
+      <div class="form-two-col">
+        <div><label class="field-label" for="teamDirectName">团队 / 企业名称</label>
+          <input id="teamDirectName" class="text-input" maxlength="40" placeholder="输入团队名称" /></div>
+        <div><label class="field-label" for="teamDirectContact">联系方式</label>
+          <input id="teamDirectContact" class="text-input" maxlength="60" placeholder="邮箱 / 电话 / 其他联系方式" /></div>
+      </div>
       <label class="field-label" for="teamDirectDesc">团队简介</label>
-      <textarea id="teamDirectDesc" class="text-input" rows="3" maxlength="200" placeholder="介绍团队定位、成员构成或主营业务"></textarea>
+      <textarea id="teamDirectDesc" class="text-input" rows="2" maxlength="200" placeholder="介绍团队定位、成员构成或主营业务"></textarea>
+      <div class="form-two-col">
+        <div><label class="field-label" for="teamDirectPurpose">团队用途</label>
+          <input id="teamDirectPurpose" class="text-input" maxlength="120" placeholder="例如：项目协作 / 企业官方认证" /></div>
+        <div><label class="field-label" for="teamDirectScale">团队规模</label>
+          <input id="teamDirectScale" class="text-input" maxlength="40" placeholder="例如：10–50 人" /></div>
+      </div>
+      <div class="form-two-col">
+        <div><label class="field-label" for="teamDirectTerm">期望团队任期</label>
+          <select id="teamDirectTerm" class="text-input">
+            <option value="90">90 天</option><option value="180">180 天</option>
+            <option value="365" selected>365 天</option><option value="730">730 天</option><option value="0">长期有效</option>
+          </select></div>
+        <div><label class="field-label" for="teamDirectWindow">审批有效时间段</label>
+          <select id="teamDirectWindow" class="text-input">
+            <option value="7">7 天内</option><option value="15">15 天内</option>
+            <option value="30" selected>30 天内</option><option value="60">60 天内</option>
+          </select></div>
+      </div>
       <label class="field-label">企业头像配色</label>
       <div class="color-swatches" id="teamDirectColors">
         <button type="button" class="color-swatch active" data-color="#3370ff" style="background:#3370ff"></button>
@@ -1203,29 +1239,79 @@
           <input type="file" id="teamDirectBannerInput" class="hidden" accept="image/*" />
         </div>
       </div>
-      <p class="hint" id="teamDirectHint">提交后会通知管理员审批；认证通过即授予官方头衔。</p>
+      <p class="hint" id="teamDirectHint">审批通过后，申请编号会以消息与强提醒发给你；凭编号创建团队后头衔才生效。</p>
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelTeamDirect">取消</button>
-        <button type="button" class="primary-btn" id="btnConfirmTeamDirect">提交给管理员</button>
+        <button type="button" class="primary-btn" id="btnConfirmTeamDirect">提交审批申请</button>
       </div>
     </div>
   </div>
 
-  <!-- 审批团队申请 -->
+  <!-- 审批团队申请（详细信息 + 审批时间段 + 团队任期 + 发放编号） -->
   <div class="modal-backdrop hidden" id="teamApproveModal">
-    <div class="modal-card" style="width:400px">
-      <div class="modal-header"><h3>审批团队申请</h3><button type="button" class="icon-btn" data-close="teamApproveModal" title="关闭">
+    <div class="modal-card" style="width:580px">
+      <div class="modal-header"><h3>团队审批详情</h3><button type="button" class="icon-btn" data-close="teamApproveModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
-      <p class="hint" id="teamApproveTarget" style="margin-top:0"></p>
+      <div class="team-approve-detail" id="teamApproveDetail"></div>
       <div class="team-approve-preview hidden" id="teamApprovePreview"></div>
-      <label class="field-label" for="teamApproveTitle">官方认证头衔（通过后显示在消息与个人主页）</label>
-      <input id="teamApproveTitle" class="text-input" maxlength="20" placeholder="例如：官方认证 · 星辰工作室" />
-      <label class="field-label" for="teamApproveNote">审核备注（选填）</label>
-      <input id="teamApproveNote" class="text-input" maxlength="120" />
+      <div class="form-two-col">
+        <div><label class="field-label" for="teamApproveTitle">官方认证头衔</label>
+          <input id="teamApproveTitle" class="text-input" maxlength="20" placeholder="例如：官方认证 · 星辰工作室" /></div>
+        <div><label class="field-label" for="teamApproveCode">指定申请编号（选填，留空自动生成）</label>
+          <input id="teamApproveCode" class="text-input" maxlength="24" placeholder="例如 TF-2026-A1B2C3" /></div>
+      </div>
+      <div class="form-two-col">
+        <div><label class="field-label" for="teamApproveTerm">团队任期（到期需重新审批）</label>
+          <select id="teamApproveTerm" class="text-input">
+            <option value="90">90 天</option><option value="180">180 天</option>
+            <option value="365" selected>365 天</option><option value="730">730 天</option><option value="0">长期有效</option>
+          </select></div>
+        <div><label class="field-label" for="teamApproveCodeDays">编号有效期</label>
+          <select id="teamApproveCodeDays" class="text-input">
+            <option value="3">3 天内</option><option value="7" selected>7 天内</option>
+            <option value="15">15 天内</option><option value="30">30 天内</option>
+          </select></div>
+      </div>
+      <div class="form-two-col">
+        <div><label class="field-label" for="teamApproveNote">审核备注（选填）</label>
+          <input id="teamApproveNote" class="text-input" maxlength="120" placeholder="填写说明，会同步给申请人" /></div>
+        <div><label class="field-label" for="teamApproveExtendDays">待定时延长审批（天）</label>
+          <input id="teamApproveExtendDays" class="text-input" type="number" min="0" max="365" value="7" /></div>
+      </div>
+      <p class="hint" id="teamApproveHint">通过后不会直接生成团队，而是向申请人发送专属申请编号；申请人输入编号后才正式创建团队并生效。</p>
+      <div class="modal-footer team-approve-footer">
+        <button type="button" class="ghost-btn danger-text" id="btnWithdrawTeam">撤回</button>
+        <button type="button" class="ghost-btn" id="btnHoldTeam">设为待定</button>
+        <button type="button" class="ghost-btn danger-text" id="btnRejectTeam">驳回</button>
+        <button type="button" class="primary-btn" id="btnApproveTeam">通过并发放编号</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 解散团队：创建者身份验证 -->
+  <div class="modal-backdrop hidden" id="teamDissolveModal">
+    <div class="modal-card" style="width:480px">
+      <div class="modal-header"><h3>解散团队 · 身份验证</h3><button type="button" class="icon-btn" data-close="teamDissolveModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" style="margin-top:0">团队创建者可随时解散团队。为防止误操作或冒用，需核验身份信息并完成注册邮箱验证码验证，解散后官方头衔将同步移除。</p>
+      <div class="dissolve-identity-box" id="teamDissolveInfo"></div>
+      <label class="field-label" for="dissolveCode">你的成员编号</label>
+      <input id="dissolveCode" class="text-input" maxlength="5" placeholder="例如 A0001" />
+      <label class="field-label" for="dissolveEmail">注册邮箱</label>
+      <input id="dissolveEmail" class="text-input" placeholder="与账号一致的邮箱" />
+      <label class="field-label" for="dissolveName">团队名称（请完整输入以确认）</label>
+      <input id="dissolveName" class="text-input" maxlength="40" placeholder="输入要解散的团队全称" />
+      <label class="field-label" for="dissolveOtp">邮箱验证码</label>
+      <div class="inline-input">
+        <input id="dissolveOtp" class="text-input" maxlength="10" placeholder="6 位验证码" />
+        <button type="button" class="ghost-btn" id="btnSendDissolveOtp">获取验证码</button>
+      </div>
+      <p class="hint" id="teamDissolveHint"></p>
       <div class="modal-footer">
-        <button type="button" class="ghost-btn" id="btnRejectTeam">驳回申请</button>
-        <button type="button" class="primary-btn" id="btnApproveTeam">通过认证</button>
+        <button type="button" class="ghost-btn" id="btnCancelTeamDissolve">取消</button>
+        <button type="button" class="primary-btn danger" id="btnConfirmTeamDissolve">验证并解散团队</button>
       </div>
     </div>
   </div>
