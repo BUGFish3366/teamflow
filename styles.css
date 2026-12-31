@@ -191,6 +191,10 @@ html[data-theme="dark"] .rail-btn.active[data-nav="channels"], html[data-theme="
 .chat-panel[data-chat-bg="bg_night"] .msg-meta,
 .chat-panel[data-chat-bg="bg_starry"] .msg-meta { color: #d6dcf0; }
 .chat-header { height: 52px; flex: 0 0 52px; border-bottom: 1px solid var(--line); padding: 0 18px; display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 3; background: var(--surface); }
+.chat-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+.chat-header-avatar { width: 34px; height: 34px; flex: 0 0 34px; display: inline-flex; }
+.chat-header-avatar:empty { display: none; }
+.chat-header-avatar .avatar { width: 34px; height: 34px; flex: 0 0 34px; font-size: 14px; }
 .chat-header-info { min-width: 0; }
 .chat-header h3 { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-subtitle { font-size: 11px; color: var(--text-sub); margin-top: 2px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -221,16 +225,14 @@ html[data-theme="dark"] .rail-btn.active[data-nav="channels"], html[data-theme="
 .msg-body { max-width: 72%; }
 .msg-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 10.5px; color: var(--text-sub); flex-wrap: wrap; }
 .msg-row.mine .msg-meta { flex-direction: row-reverse; justify-content: flex-start; }
-.msg-sender-group { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.msg-sender-group { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .msg-sender { font-size: 13px; font-weight: 600; color: var(--ink); letter-spacing: .01em; }
-.medal-badge { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 600; line-height: 1.35; white-space: nowrap; vertical-align: middle; border: 1px solid transparent; }
-.medal-badge svg { flex: 0 0 11px; }
+.medal-badge { display: inline-flex; align-items: center; padding: 1px 5px; border-radius: 5px; font-size: 9.5px; font-weight: 500; line-height: 1.35; white-space: nowrap; vertical-align: middle; border: 1px solid transparent; }
 .medal-badge.owner { background: linear-gradient(135deg, #fff2d6, #ffe4a8); color: #966000; border-color: rgba(224,162,58,.38); }
 .medal-badge.manager { background: var(--brand-soft); color: var(--brand); border-color: rgba(51,112,255,.22); }
 .medal-badge.official { background: #e9f2ff; color: #2454c9; border-color: rgba(51,112,255,.26); }
 .medal-badge.granted { background: #eef0fa; color: #565da8; border-color: rgba(108,116,196,.24); }
-.medal-badge.mini { font-size: 9.5px; padding: 1px 5px; margin: 1px 2px 1px 0; }
-.medal-badge.mini svg { width: 9px; height: 9px; flex-basis: 9px; }
+.medal-badge.mini { font-size: 9px; padding: 1px 4px; margin: 1px 2px 1px 0; }
 html[data-theme="dark"] .medal-badge.owner { background: #46341b; color: #ffd38b; border-color: rgba(224,162,58,.4); }
 html[data-theme="dark"] .medal-badge.official { background: #24304e; color: #a8c5ff; }
 html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6beff; }
@@ -355,6 +357,15 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .hm-action-btn:hover { background: var(--brand); color: #fff; }
 .gs-group-card { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 .gs-avatar { width: 42px; height: 42px; flex: 0 0 42px; border-radius: 10px; background: linear-gradient(135deg, #5b8cff, #8a6bff); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 600; }
+.gs-avatar-col { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 0 0 auto; }
+.gs-avatar-col .hm-mini-btn { padding: 3px 8px; font-size: 10.5px; white-space: nowrap; }
+.gs-group-meta { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.gs-color-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+.gs-color-row > span { font-size: 10.5px; color: var(--text-sub); margin-right: 2px; }
+.gs-color-swatch { width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.gs-color-swatch.active { box-shadow: 0 0 0 2px var(--brand); }
+.rail-btn.has-alert .rail-badge.urgent { animation: tf-badge-pulse 2s ease-in-out infinite; }
+@keyframes tf-badge-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(224,82,77,.45); } 50% { box-shadow: 0 0 0 4px rgba(224,82,77,0); } }
 .gs-group-name { font-size: 13.5px; font-weight: 600; color: var(--ink); }
 .gs-inline-block { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; margin-top: 10px; }
 .gs-inline-block .settings-block-head { border-bottom: none; padding-bottom: 0; margin-bottom: 8px; }
@@ -785,11 +796,10 @@ html[data-theme="dark"] .rail-btn.active[data-nav="teams"] { background: #262d4a
 
 .msg-title-badge, .pv-title-badge {
   display: inline-flex; align-items: center; gap: 3px; margin-left: 6px;
-  padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600;
+  padding: 1px 5px; border-radius: 4px; font-size: 9.5px; font-weight: 500;
   background: var(--brand-soft); color: var(--brand); border: 1px solid rgba(51,112,255,.18);
   vertical-align: middle; white-space: nowrap;
 }
-.msg-title-badge svg, .pv-title-badge svg { width: 11px; height: 11px; }
 .profile-hover-card {
   position: fixed; z-index: 190; width: 246px; padding: 14px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px;

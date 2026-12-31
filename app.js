@@ -399,10 +399,9 @@
     return list.slice(0, 3);
   }
   function medalsHtml(conv, m, extraCls) {
-    var medalSvg = '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.3 2l2.7 3 2.7-3M4 5h8l1 3.2A5 5 0 0 1 3 8.2L4 5zM8 11.2v2.8"/></svg>';
     return memberMedals(conv, m).map(function (b) {
       return '<span class="medal-badge ' + b.kind + (extraCls ? ' ' + extraCls : '') + '" title="' + escapeHtml(b.label) + '">' +
-        medalSvg + escapeHtml(b.label) + '</span>';
+        escapeHtml(b.label) + '</span>';
     }).join('');
   }
   function toggleFavorite(memberId) {
@@ -976,6 +975,7 @@
                       id: r.id, name: r.name, type: r.type, memberIds: ms.map(function (m) { return m.user_id; }),
                       ownerId: r.created_by,                       isLobby: r.id === LOBBY_ID || !!r.is_lobby,
                       isAssistant: !!r.is_assistant, isTemp: !!r.is_temp,
+                      avatarUrl: r.avatar_url || '', avatarColor: r.avatar_color || '#3370ff',
                       pinned: !!r.pinned || r.id === LOBBY_ID, muted: !!r.muted, slowMode: !!r.slow_mode,
                       announcement: r.announcement || '', announcementUrgent: !!r.announcement_urgent,
                       announcementAck: r.announcement_acks || [], unread: 0,
@@ -1145,7 +1145,7 @@
       });
       updateStatusIndicator();
       renderConversations(); renderDepartments(); renderMembers(state.activeDept);
-      renderProjects(); renderTodos(); renderNotices(); renderAnnouncementFeed(); renderChat(); updateBadges();
+      renderProjects(); renderTodos(); renderNotices(); renderAnnouncementFeed(); renderChat(); updateBadges(); checkNewAdminPending();
       updateCoinDisplays();
       if (!$('pageShop').classList.contains('hidden')) renderShop();
       if (isManager() && !$('pageAdmin').classList.contains('hidden')) renderAdmin();
@@ -1226,7 +1226,7 @@
   function enterApp() {
     $('loginView').classList.add('hidden');
     $('mainView').classList.remove('hidden');
-    $('railAvatar').textContent = (state.currentUser.name || 'T').slice(0, 1);
+    setTeamAvatarSlot('railAvatar', state.currentUser.avatarUrl || '', state.currentUser.color || '#3370ff', state.currentUser.name || 'T');
     $('settingsEmail').textContent = state.currentUser.email || state.currentUser.name;
     state.status = state.currentUser.status || state.status || 'online';
     updateStatusIndicator(); updateAdminVisibility(); updateCoinDisplays();
@@ -1234,7 +1234,7 @@
     renderProjects(); renderTodos(); renderNotices(); renderAnnouncementFeed(); renderChannels();
     renderShop(); renderMoments(); renderTeams(); renderSettingsPane();
     if (isManager()) renderAdmin();
-    renderChat(); updateBadges(); updateModeBadge(); startPolling();
+    renderChat(); updateBadges(); checkNewAdminPending(); updateModeBadge(); startPolling();
     if (!state.activeConv && state.conversations.length) {
       var lobby = state.conversations.find(function (c) { return c.id === LOBBY_ID; }) || state.conversations[0];
       selectConversation(lobby.id);
@@ -1295,8 +1295,8 @@
       return a.urgent && ((a.ackedBy || []).indexOf(state.currentUser && state.currentUser.id) < 0) &&
         state.announcementAcks.indexOf(a.id) < 0;
     }).length;
-    var pendingReports = (isAdmin() || can('report.handle'))
-      ? state.reports.filter(function (r) { return r.status !== 'resolved'; }).length : 0;
+    var pending = adminPendingCounts();
+    var pendingAdmin = Object.keys(pending).reduce(function (s, k) { return s + (pending[k] || 0); }, 0);
     var pendingFriends = state.friendships.filter(function (f) {
       return f.status === 'pending' && f.addresseeId === (state.currentUser && state.currentUser.id);
     }).length;
@@ -1304,16 +1304,63 @@
     setBadge('railContactsBadge', pendingFriends, true);
     setBadge('railNoticeBadge', pendingAnn, true);
     setBadge('railUnreadBadge', urgentNotice || unreadNotice, urgentNotice > 0);
-    setBadge('railAdminBadge', pendingReports, true);
-    var reportTabBadge = $('adminReportBadge');
-    if (reportTabBadge) {
-      reportTabBadge.textContent = pendingReports > 99 ? '99+' : String(pendingReports);
-      reportTabBadge.classList.toggle('hidden', pendingReports < 1);
-    }
+    setBadge('railAdminBadge', pendingAdmin, true);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-atabbadge]'), function (el) {
+      var n = pending[el.getAttribute('data-atabbadge')] || 0;
+      el.textContent = n > 99 ? '99+' : String(n);
+      el.classList.toggle('hidden', n < 1);
+      el.classList.toggle('urgent', n > 0);
+    });
     setRailAlert('chat', unreadConv);
     setRailAlert('announcements', pendingAnn);
     setRailAlert('notices', urgentNotice || unreadNotice);
-    setRailAlert('admin', pendingReports);
+    setRailAlert('admin', pendingAdmin);
+  }
+  function adminPendingCounts() {
+    if (!isManager()) return {};
+    var meId = state.currentUser && state.currentUser.id;
+    var counts = {
+      reports: can('report.handle') ? state.reports.filter(function (r) { return r.status !== 'resolved'; }).length : 0,
+      feedbacks: can('report.handle') ? state.feedbacks.filter(function (f) { return f.status !== 'resolved'; }).length : 0,
+      teams: can('team.approve') ? state.teams.filter(function (t) { return t.status === 'pending' || t.status === 'on_hold'; }).length : 0,
+      ccw: can('ccw.approve') ? state.ccwVerifications.filter(function (v) { return v.status === 'pending'; }).length : 0,
+      assistant: can('assistant.reply') ? state.conversations.filter(function (c) {
+        if (!c.isAssistant) return false;
+        var last = (state.messages[c.id] || []).slice(-1)[0];
+        if (!last || last.kind === 'system') return false;
+        if (last.meta && last.meta.assistant) return false;
+        if (last.sender === meId) return false;
+        var fromStaff = state.members.some(function (m) {
+          return m.id === last.sender && (m.role === 'admin' || (state.subAdminGrants || []).some(function (g) {
+            return g.user_id === m.id && !g.revoked_at;
+          }));
+        });
+        return !fromStaff;
+      }).length : 0
+    };
+    return counts;
+  }
+  function adminPendingSnapshot() {
+    var snap = { reports: [], feedbacks: [], teams: [], ccw: [] };
+    state.reports.forEach(function (r) { if (r.status !== 'resolved') snap.reports.push(r.id); });
+    state.feedbacks.forEach(function (f) { if (f.status !== 'resolved') snap.feedbacks.push(f.id); });
+    state.teams.forEach(function (t) { if (t.status === 'pending' || t.status === 'on_hold') snap.teams.push(t.id); });
+    state.ccwVerifications.forEach(function (v) { if (v.status === 'pending') snap.ccw.push(v.id); });
+    return snap;
+  }
+  function checkNewAdminPending() {
+    if (!isManager()) { state.adminPendingSeen = null; return; }
+    var now = adminPendingSnapshot();
+    var before = state.adminPendingSeen;
+    state.adminPendingSeen = now;
+    if (!before) return;
+    var added = 0;
+    Object.keys(now).forEach(function (k) {
+      now[k].forEach(function (id) { if (before[k] && before[k].indexOf(id) < 0) added++; });
+    });
+    if (!added) return;
+    showAlert('管理后台新增待受理', '有 ' + added + ' 条新的举报 / 团队 / 反馈 / 投币核验等待处理，后台入口已亮起红色提醒。',
+      { tone: 'danger', actionLabel: '打开管理后台', onAction: function () { setNav('admin'); } });
   }
   function setRailAlert(nav, count) {
     var btn = document.querySelector('.rail-btn[data-nav="' + nav + '"]');
@@ -1453,7 +1500,7 @@
   $('btnAboutTerms').addEventListener('click', function () { $('termsModal').classList.remove('hidden'); });
   $('btnLogout').addEventListener('click', function () {
     session = null; localStorage.removeItem(SESSION_KEY);
-    state.currentUser = null; state.activeConv = null; stopPolling();
+    state.currentUser = null; state.activeConv = null; state.adminPendingSeen = null; stopPolling();
     $('typingIndicator').classList.add('hidden'); resetToLogin();
   });
   $('btnEditProfile').addEventListener('click', function () {
@@ -1511,9 +1558,9 @@
   function memberById(id) {
     return state.members.find(function (m) { return m.id === id; }) || { id: id, name: '用户', color: '#8f959e', group: '未分组', bio: '' };
   }
-  function avatarHtml(m, round) {
+  function avatarHtml(m, round, extraCls) {
     var imgUrl = m && m.avatarUrl ? cloudImageUrl(m.avatarUrl) : '';
-    return '<span class="avatar' + (round ? ' round' : '') + '" data-avatar-id="' + escapeHtml(m && m.id ? m.id : '') + '" style="background:' + escapeHtml((m && m.color) || '#3370ff') + '">' +
+    return '<span class="avatar' + (round ? ' round' : '') + (extraCls ? ' ' + extraCls : '') + '" data-avatar-id="' + escapeHtml(m && m.id ? m.id : '') + '" style="background:' + escapeHtml((m && m.color) || '#3370ff') + '">' +
       escapeHtml(((m && m.name) || '?').slice(0, 1)) +
       (imgUrl ? '<img class="avatar-img" src="' + escapeHtml(imgUrl) + '" alt="" onerror="this.remove()" />' : '') + '</span>';
   }
@@ -1746,7 +1793,7 @@
           var other = c.type === 'direct' ? memberById(c.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || c.memberIds[0]) : null;
           var last = (state.messages[c.id] || []).slice(-1)[0];
           var av = c.isAssistant && !isAdmin() ? assistantAvatar()
-            : (other ? avatarWithStatus(other, true) : '<span class="avatar" style="background:#3370ff">群</span>');
+            : (other ? avatarWithStatus(other, true) : convAvatarHtml(c, 'avatar'));
           var favMark = convIsFavorite(c) ? '<span class="fav-star" title="特别关心">' + ico('star') + '</span>' : '';
           return '<div class="conv-item' + (state.activeConv === c.id ? ' active' : '') + (convIsFavorite(c) ? ' is-fav' : '') + '" data-conv="' + escapeHtml(c.id) + '">' +
             av + '<div class="conv-main"><div class="conv-top"><span class="conv-name">' + favMark + escapeHtml(convDisplayName(c)) +
@@ -1857,6 +1904,7 @@
       if (moreCele) moreCele.classList.add('hidden');
       var gsBtn = $('btnGroupSettings');
       if (gsBtn) gsBtn.classList.add('hidden');
+      $('chatHeaderAvatar').innerHTML = '';
       $('messageList').innerHTML = '<div class="empty-state"><div class="empty-illustration">' + ico('message') + '</div><h4>开始聊天</h4><p>选择左侧会话，或点击「+」发起单聊、创建群聊。</p><button type="button" class="primary-btn" id="btnChatEmptyNew">发起会话</button></div>';
       var b = $('btnChatEmptyNew'); if (b) b.addEventListener('click', openNewChat);
       $('composer').classList.add('hidden'); $('detailPanel').classList.add('hidden');
@@ -1865,6 +1913,8 @@
       return;
     }
     var other = conv.type === 'direct' ? memberById(conv.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || conv.memberIds[0]) : null;
+    $('chatHeaderAvatar').innerHTML = conv.isAssistant && !isAdmin() ? assistantAvatar()
+      : (other ? avatarWithStatus(other, true) : convAvatarHtml(conv, 'avatar', true));
     $('chatTitle').textContent = convDisplayName(conv);
     $('chatSubtitle').textContent = conv.isAssistant
       ? (isAdmin() ? '你以「' + ASSISTANT_NAME + '」身份回复 · ' + (other ? other.name : '') : '官方助手 · 管理员或 AI 接管回复')
@@ -2451,8 +2501,17 @@
       announcement: conv.announcement || '', announcement_urgent: !!conv.announcementUrgent,
       announcement_acks: conv.announcementAck || [],
       description: conv.desc || '', allow_invite: conv.allowInvite !== false,
-      mute_all: !!conv.muteAll, invite_confirm: !!conv.inviteConfirm
+      mute_all: !!conv.muteAll, invite_confirm: !!conv.inviteConfirm,
+      avatar_url: conv.avatarUrl || '', avatar_color: conv.avatarColor || '#3370ff'
     };
+  }
+  var GROUP_AVATAR_COLORS = ['#3370ff', '#5b8cff', '#8a6bff', '#e0524d', '#f08b3c', '#2b9e86', '#5a6478'];
+  function convAvatarHtml(conv, extraCls, round) {
+    var url = conv && conv.avatarUrl ? teamImageUrl(conv.avatarUrl) : '';
+    var label = (conv && conv.name || '群').slice(0, 1);
+    return '<span class="' + (extraCls || 'avatar') + (round ? ' round' : '') + '" style="background:' +
+      escapeHtml((conv && conv.avatarColor) || '#3370ff') + '">' + escapeHtml(label) +
+      (url ? '<img class="avatar-img" src="' + escapeHtml(url) + '" alt="" onerror="this.remove()" />' : '') + '</span>';
   }
   function isGroupOwner(conv) {
     return !!(conv && conv.type === 'group' && state.currentUser && conv.ownerId === state.currentUser.id);
@@ -2610,9 +2669,17 @@
     var root = $('groupSettingsBody');
     var tab = state.groupSettingsTab;
     if (tab === 'info') {
-      root.innerHTML = '<div class="gs-group-card"><div class="gs-avatar">' + escapeHtml((conv.name || '群').slice(0, 1)) + '</div>' +
-        '<div><div class="gs-group-name">' + escapeHtml(convDisplayName(conv)) + '</div>' +
-        '<div class="muted">群号 ' + escapeHtml(conv.id.slice(0, 8).toUpperCase()) + ' · ' + conv.memberIds.length + ' 人 · 群主 ' + escapeHtml(owner.name) + '</div></div>' +
+      var colorSwatches = GROUP_AVATAR_COLORS.map(function (c) {
+        return '<button type="button" class="gs-color-swatch' + ((conv.avatarColor || '#3370ff') === c ? ' active' : '') +
+          '" data-gscolor="' + c + '" style="background:' + c + '" title="群头像配色"></button>';
+      }).join('');
+      root.innerHTML = '<div class="gs-group-card"><div class="gs-avatar-col">' + convAvatarHtml(conv, 'gs-avatar') +
+        (canManage ? '<button type="button" class="hm-mini-btn" id="btnUploadGroupAvatar">上传群头像</button>' +
+          '<input type="file" id="groupAvatarInput" accept="image/*" class="hidden" />' : '') + '</div>' +
+        '<div class="gs-group-meta"><div class="gs-group-name">' + escapeHtml(convDisplayName(conv)) + '</div>' +
+        '<div class="muted">群号 ' + escapeHtml(conv.id.slice(0, 8).toUpperCase()) + ' · ' + conv.memberIds.length + ' 人 · 群主 ' + escapeHtml(owner.name) + '</div>' +
+        (canManage ? '<div class="gs-color-row"><span>头像配色</span>' + colorSwatches + '</div>' +
+          (conv.avatarUrl ? '<button type="button" class="link-btn" id="btnResetGroupAvatar">移除上传的群头像</button>' : '') : '') + '</div>' +
         '<button type="button" class="ghost-btn" id="btnCopyGroupId">复制群号</button></div>' +
         '<label class="field-label">群名称</label><div class="inline-input"><input id="gsGroupName" class="text-input" maxlength="30" value="' + escapeHtml(conv.name || '') + '"' + (canManage ? '' : ' disabled') + '/>' +
         (canManage ? '<button type="button" class="ghost-btn" id="btnSaveGroupName">保存</button>' : '') + '</div>' +
@@ -2625,6 +2692,40 @@
         '<button type="button" class="ghost-btn" id="btnSaveMyNick">保存名片</button></div></div>';
       var copyBtn = $('btnCopyGroupId');
       if (copyBtn) copyBtn.addEventListener('click', function () { copyText(conv.id.slice(0, 8).toUpperCase()); });
+      var uploadGroupAv = $('btnUploadGroupAvatar');
+      var groupAvInput = $('groupAvatarInput');
+      if (uploadGroupAv && groupAvInput) {
+        uploadGroupAv.addEventListener('click', function () { groupAvInput.click(); });
+        groupAvInput.addEventListener('change', function () {
+          var file = this.files && this.files[0];
+          this.value = '';
+          if (!file) return;
+          if (!/^image\//.test(file.type || '')) { showAlert('提示', '请选择图片文件', { tone: 'warn' }); return; }
+          if (file.size > 5 * 1024 * 1024) { showAlert('提示', '群头像不能超过 5 MB', { tone: 'warn' }); return; }
+          uploadGroupAv.textContent = '上传中…'; uploadGroupAv.disabled = true;
+          uploadTeamImage(file).then(function (path) {
+            uploadGroupAv.textContent = '上传群头像'; uploadGroupAv.disabled = false;
+            if (!path) { showAlert('上传失败', '请稍后重试', { tone: 'warn' }); return; }
+            conv.avatarUrl = path;
+            state.teamImageCache[path.slice(8)] = { u: URL.createObjectURL(file), t: Date.now() };
+            saveConvSettings(conv); renderGroupSettings();
+            showToast('群头像已更新', convDisplayName(conv));
+          }).catch(function (err) {
+            uploadGroupAv.textContent = '上传群头像'; uploadGroupAv.disabled = false;
+            showAlert('上传失败', err.message, { tone: 'warn' });
+          });
+        });
+      }
+      var resetGroupAv = $('btnResetGroupAvatar');
+      if (resetGroupAv) resetGroupAv.addEventListener('click', function () {
+        conv.avatarUrl = ''; saveConvSettings(conv); renderGroupSettings();
+      });
+      Array.prototype.forEach.call(root.querySelectorAll('[data-gscolor]'), function (sw) {
+        sw.addEventListener('click', function () {
+          conv.avatarColor = sw.getAttribute('data-gscolor');
+          saveConvSettings(conv); renderGroupSettings();
+        });
+      });
       var saveName = $('btnSaveGroupName');
       if (saveName) saveName.addEventListener('click', function () {
         var v = $('gsGroupName').value.trim();
@@ -3009,8 +3110,8 @@
     hideProfileHoverCard();
     var card = document.createElement('div');
     card.className = 'profile-hover-card';
-    card.innerHTML = '<div class="phc-top"><span class="avatar round" style="background:' + escapeHtml(m.color || '#3370ff') + '">' +
-      escapeHtml((m.name || '?').slice(0, 1)) + '</span><div class="phc-id"><strong>' + escapeHtml(m.name) + '</strong>' +
+    card.innerHTML = '<div class="phc-top">' + avatarHtml(m, true) +
+      '<div class="phc-id"><strong>' + escapeHtml(m.name) + '</strong>' +
       '<small>ID ' + escapeHtml(m.code || '—') + '</small></div></div>' +
       (m.title ? '<div class="phc-title">' + ico('shield') + escapeHtml(m.title) + '</div>' : '') +
       (m.bio ? '<div class="phc-bio">' + escapeHtml(m.bio) + '</div>' : '') +
@@ -3056,9 +3157,9 @@
     }).filter(function (t) { return t.status === 'approved'; });
     $('profileViewBody').innerHTML =
       '<div class="pv-banner"></div><div class="pv-head">' +
-      '<span class="avatar round pv-avatar" style="background:' + escapeHtml(m.color || '#3370ff') + '">' + escapeHtml((m.name || '?').slice(0, 1)) + '</span>' +
+      avatarHtml(m, true, 'pv-avatar') +
       '<div class="pv-main"><div class="pv-name">' + escapeHtml(m.name) +
-      (m.title ? '<span class="pv-title-badge">' + ico('shield') + escapeHtml(m.title) + '</span>' : '') + '</div>' +
+      (m.title ? '<span class="pv-title-badge">' + escapeHtml(m.title) + '</span>' : '') + '</div>' +
       '<div class="pv-code">成员 ID：' + escapeHtml(m.code || '—') + ' · ' + escapeHtml(STATUS_LABELS[statusOf(m)] || '在线') +
       (self ? '' : ' · ' + (isBlockedByMe(id) ? '已屏蔽' : (isFriend(id) ? '我的好友' : '非好友'))) + '</div>' +
       (m.bio ? '<div class="pv-bio">' + escapeHtml(m.bio) + '</div>' : '') + '</div></div>' +
@@ -3306,7 +3407,7 @@
       id: uid(), sender: state.currentUser.id, text: text, kind: 'text', time: nowLabel(),
       replyTo: state.quote ? { name: state.quote.name, text: state.quote.text } : null
     };
-    if (conv.isAssistant && isAdmin()) msg.meta = { assistant: true };
+    if (conv.isAssistant && isManager() && can('assistant.reply')) msg.meta = { assistant: true };
     state.quote = null;
     appendMessage(msg);
     $('syncStatus').textContent = '';
@@ -3700,7 +3801,9 @@
         : (a.urgent && !acked ? '<button type="button" class="primary-btn" data-aack="' + escapeHtml(a.id) + '">确认已读</button>' : '');
       var replies = state.announcementComments[a.id] || [];
       var replyHtml = replies.length ? replies.map(function (r) {
-        return '<div class="ann-reply"><span class="ann-reply-avatar">' + escapeHtml((r.authorName || '成').slice(0, 1)) + '</span>' +
+        return '<div class="ann-reply">' + avatarHtml({ id: r.authorId || '', name: r.authorName || '成',
+          color: r.authorId ? memberById(r.authorId).color : '#3370ff',
+          avatarUrl: r.authorId ? memberById(r.authorId).avatarUrl : '' }, true, 'ann-reply-avatar') +
           '<div class="ann-reply-body"><div class="ann-reply-head"><strong>' + escapeHtml(r.authorName || '成员') + '</strong><span>' + escapeHtml(r.time || '') + '</span></div>' +
           '<div class="ann-reply-text">' + escapeHtml(r.text) + '</div></div></div>';
       }).join('') : '';
@@ -4059,10 +4162,10 @@
     if (isCloud) refreshCloudData(); else renderFeedbackPage();
   });
   $('btnSubmitVersionFeedback').addEventListener('click', function () {
-    var subject = $('fbSubject').value.trim() || (state.feedbackType + ' · v30');
+    var subject = $('fbSubject').value.trim() || (state.feedbackType + ' · v31');
     var content = $('fbContent').value.trim();
     if (!content) { $('fbHint').textContent = '请填写反馈内容。'; return; }
-    var fullSubject = '[' + state.feedbackType + ' / v30] ' + subject;
+    var fullSubject = '[' + state.feedbackType + ' / v31] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content };
     var btn = $('btnSubmitVersionFeedback');
     btn.disabled = true; $('fbHint').textContent = '提交中…';
@@ -4077,7 +4180,7 @@
       $('fbSubject').value = ''; $('fbContent').value = '';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v30 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v31 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -5993,9 +6096,9 @@
         return '<img src="' + escapeHtml(momentImageUrl(img)) + '" alt="动态图片" loading="lazy" />';
       }).join('');
       return '<article class="moment-card" data-moment="' + escapeHtml(m.id) + '">' +
-        '<div class="moment-head"><span class="avatar round" data-avatar-id="' + escapeHtml(m.authorId) + '" style="background:' + escapeHtml(author.color || '#3370ff') + '">' + escapeHtml((author.name || '?').slice(0, 1)) + '</span>' +
+        '<div class="moment-head">' + avatarHtml(author, true) +
         '<div class="moment-author"><div class="moment-name">' + escapeHtml(author.name) +
-        (author.title ? '<span class="pv-title-badge">' + ico('shield') + escapeHtml(author.title) + '</span>' : '') + '</div>' +
+        (author.title ? '<span class="pv-title-badge">' + escapeHtml(author.title) + '</span>' : '') + '</div>' +
         '<small>' + escapeHtml(momentTimeLabel(m.createdAt)) + ' · ID ' + escapeHtml(author.code || '—') + '</small></div>' +
         (m.authorId === uid0 ? '<button type="button" class="link-btn" data-mdel="' + escapeHtml(m.id) + '">删除</button>' : '') + '</div>' +
         (m.content ? '<div class="moment-text">' + escapeHtml(m.content) + '</div>' : '') +
@@ -6054,14 +6157,14 @@
     });
     $('momentsSide').innerHTML =
       '<div class="moments-side-card">' +
-      '<div class="msc-head"><span class="avatar round" data-avatar-id="' + escapeHtml(uid0) + '" style="background:' + escapeHtml(me.color || '#3370ff') + '">' + escapeHtml((me.name || 'T').slice(0, 1)) + '</span>' +
+      '<div class="msc-head">' + avatarHtml(me, true) +
       '<div><strong>' + escapeHtml(me.name) + '</strong><small>ID ' + escapeHtml(me.code || '—') + '</small></div></div>' +
-      (me.title ? '<div class="pv-title-badge">' + ico('shield') + escapeHtml(me.title) + '</div>' : '') +
+      (me.title ? '<div class="pv-title-badge">' + escapeHtml(me.title) + '</div>' : '') +
       '<div class="moments-side-stats"><div><strong>' + myCount + '</strong><span>我的动态</span></div><div><strong>' + myLikes + '</strong><span>我点赞的</span></div></div>' +
       '<button type="button" class="ghost-btn" id="btnSideProfile">查看个人主页</button></div>' +
       '<div class="moments-active-card"><div class="msc-label">最近活跃</div>' +
       (recent.length ? recent.slice(0, 4).map(function (r) {
-        return '<div class="msc-active-row"><span class="avatar round" data-avatar-id="' + escapeHtml(r.id) + '" style="background:' + escapeHtml(r.color) + '">' + escapeHtml((r.name || '?').slice(0, 1)) + '</span>' +
+        return '<div class="msc-active-row">' + avatarHtml(memberById(r.id), true) +
           '<div><strong>' + escapeHtml(r.name) + '</strong><small>' + escapeHtml(r.text) + '</small></div><span class="msc-active-time">' + escapeHtml(r.time) + '</span></div>';
       }).join('') : '<p class="muted msc-active-empty">还没有人发过动态，等你来开场。</p>') + '</div>';
     var sp = $('btnSideProfile'); if (sp) sp.addEventListener('click', function () { openProfileView(uid0); });
