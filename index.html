@@ -379,7 +379,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v31 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v33 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -479,21 +479,23 @@
                 <h3>管理后台</h3>
                 <span class="cloud-pill online" id="adminRolePill">管理员</span>
               </div>
-              <div class="notices-filters" id="adminTabs">
-                <button type="button" class="filter-chip active" data-atab="overview">概览</button>
-                <button type="button" class="filter-chip" data-atab="subadmins">副管理员</button>
-                <button type="button" class="filter-chip" data-atab="users">用户管理</button>
-                <button type="button" class="filter-chip" data-atab="groups">群聊管理</button>
-                <button type="button" class="filter-chip" data-atab="prices">商城定价</button>
-                <button type="button" class="filter-chip" data-atab="assistant">小助手<i class="tab-badge hidden" data-atabbadge="assistant"></i></button>
-                <button type="button" class="filter-chip" data-atab="ccw">投币核验<i class="tab-badge hidden" data-atabbadge="ccw"></i></button>
-                <button type="button" class="filter-chip" data-atab="teams">团队审批<i class="tab-badge hidden" data-atabbadge="teams"></i></button>
-                <button type="button" class="filter-chip" data-atab="reports">举报审批<i class="tab-badge hidden" id="adminReportBadge" data-atabbadge="reports"></i></button>
-                <button type="button" class="filter-chip" data-atab="bans">封禁记录</button>
-                <button type="button" class="filter-chip" data-atab="feedbacks">反馈与申诉<i class="tab-badge hidden" data-atabbadge="feedbacks"></i></button>
-                <button type="button" class="filter-chip" data-atab="logs">审计日志</button>
+              <div class="admin-shell">
+                <aside class="admin-sidebar" id="adminTabs" aria-label="管理后台导航">
+                  <button type="button" class="admin-nav-btn active" data-atab="overview">概览</button>
+                  <button type="button" class="admin-nav-btn" data-atab="subadmins">副管理员</button>
+                  <button type="button" class="admin-nav-btn" data-atab="users">用户管理</button>
+                  <button type="button" class="admin-nav-btn" data-atab="groups">群聊管理</button>
+                  <button type="button" class="admin-nav-btn" data-atab="prices">商城定价</button>
+                  <button type="button" class="admin-nav-btn" data-atab="assistant">小助手<i class="tab-badge hidden" data-atabbadge="assistant"></i></button>
+                  <button type="button" class="admin-nav-btn" data-atab="ccw">投币核验<i class="tab-badge hidden" data-atabbadge="ccw"></i></button>
+                  <button type="button" class="admin-nav-btn" data-atab="teams">团队审批<i class="tab-badge hidden" data-atabbadge="teams"></i></button>
+                  <button type="button" class="admin-nav-btn" data-atab="reports">举报审批<i class="tab-badge hidden" id="adminReportBadge" data-atabbadge="reports"></i></button>
+                  <button type="button" class="admin-nav-btn" data-atab="bans">封禁记录</button>
+                  <button type="button" class="admin-nav-btn" data-atab="feedbacks">反馈与申诉<i class="tab-badge hidden" data-atabbadge="feedbacks"></i></button>
+                  <button type="button" class="admin-nav-btn" data-atab="logs">审计日志</button>
+                </aside>
+                <div class="admin-content" id="adminBody"></div>
               </div>
-              <div id="adminBody"></div>
             </main>
           </div>
 
@@ -635,7 +637,7 @@
                   <h3>更多</h3>
                   <p class="settings-lead">TeamFlow · 免费、不限人数的网页即时通讯</p>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v31 · 后台待受理红色气泡 / 个人与群头像上传</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v33 · 后台左侧竖排导航 / 分页自然宽度 / 待受理红点 / 头像自定义</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong><small>注册与登录前需阅读并同意</small></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                     <div class="setting-row"><span><strong>数据存储与保留</strong><small>GitHub Pages 仅托管静态页面，消息与账号存于云端免费数据库；聊天记录默认保留 90 天后自动清理</small></span></div>
                     <div class="setting-row"><span><strong>金币规则</strong><small>金币仅来自共创世界指定作品投币 1:1 核验或管理员调整，签到不发放金币</small></span></div>

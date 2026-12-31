@@ -446,9 +446,9 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 /* 通知 / 公告 */
 .list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* 鸿蒙分段胶囊：各子页面切换栏 */
-.notices-filters { display: flex; flex-wrap: wrap; gap: 5px; padding: 5px; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+.notices-filters { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 5px; padding: 5px; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
 .list-main > .notices-filters { margin: 14px 22px 14px; }
-.notices-filters .filter-chip { min-height: 36px; padding: 8px 18px; border-radius: 10px; font-size: 12.5px; border: 1px solid transparent; }
+.notices-filters .filter-chip { flex: 0 0 auto; min-height: 36px; padding: 8px 18px; border-radius: 10px; font-size: 12.5px; border: 1px solid transparent; }
 .notices-filters .filter-chip:hover { background: var(--surface-hover); color: var(--ink); }
 .notices-filters .filter-chip.active { background: var(--surface); color: var(--brand); border-color: rgba(51,112,255,.16); font-weight: 600; box-shadow: 0 2px 8px rgba(20,32,56,.08); }
 .notices-list { flex: 1; overflow-y: auto; padding: 12px 24px 24px; }
@@ -1037,7 +1037,24 @@ html[data-theme="dark"] .rail-btn.active[data-nav="teams"] { background: #262d4a
 }
 
 /* 举报审批工作台：案件列表 + 消息上下文 + 处置栏 */
-.admin-main { container-type: inline-size; container-name: admin; padding: 18px 22px; }
+.admin-main { padding: 18px 22px; }
+/* 管理后台：左侧竖排导航 + 右侧内容（分页多时不拉伸成横条） */
+.admin-shell { display: flex; align-items: flex-start; gap: 16px; }
+.admin-sidebar { width: 172px; flex: 0 0 172px; display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+.admin-nav-btn { position: relative; width: 100%; min-height: 38px; display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-radius: 9px; text-align: left; font-size: 12.5px; color: var(--text-sub); white-space: nowrap; transition: background .15s, color .15s; }
+.admin-nav-btn .admin-tab-ico { display: inline-flex; flex: 0 0 15px; opacity: .82; }
+.admin-nav-btn svg { flex: 0 0 15px; }
+.admin-nav-btn:hover { background: var(--surface-hover); color: var(--ink); }
+.admin-nav-btn.active { background: var(--surface); color: var(--brand); font-weight: 600; box-shadow: 0 2px 8px rgba(20,32,56,.06); }
+.admin-nav-btn.active::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--brand); }
+.admin-sidebar .tab-badge { margin-left: auto; }
+.admin-content { flex: 1 1 auto; min-width: 0; container-type: inline-size; container-name: admin; }
+@media (max-width: 900px) {
+  .admin-shell { flex-direction: column; }
+  .admin-sidebar { width: 100%; flex: 0 0 auto; flex-direction: row; flex-wrap: wrap; }
+  .admin-nav-btn { width: auto; flex: 0 0 auto; }
+  .admin-nav-btn.active::before { display: none; }
+}
 .tab-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; margin-left: 5px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 10px; font-style: normal; vertical-align: middle; }
 .report-console-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
 .report-console-head h4 { font-size: 15.5px; font-weight: 600; color: var(--ink); }

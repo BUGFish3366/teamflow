@@ -4162,10 +4162,10 @@
     if (isCloud) refreshCloudData(); else renderFeedbackPage();
   });
   $('btnSubmitVersionFeedback').addEventListener('click', function () {
-    var subject = $('fbSubject').value.trim() || (state.feedbackType + ' · v31');
+    var subject = $('fbSubject').value.trim() || (state.feedbackType + ' · v33');
     var content = $('fbContent').value.trim();
     if (!content) { $('fbHint').textContent = '请填写反馈内容。'; return; }
-    var fullSubject = '[' + state.feedbackType + ' / v31] ' + subject;
+    var fullSubject = '[' + state.feedbackType + ' / v33] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content };
     var btn = $('btnSubmitVersionFeedback');
     btn.disabled = true; $('fbHint').textContent = '提交中…';
@@ -4180,7 +4180,7 @@
       $('fbSubject').value = ''; $('fbContent').value = '';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v31 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v33 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -4877,8 +4877,19 @@
       assistant: 'assistant.reply', ccw: 'ccw.approve', teams: 'team.approve',
       reports: 'report.handle', bans: 'user.ban', feedbacks: 'report.handle', logs: 'audit.view'
     };
+    var adminTabIcons = {
+      overview: 'poll', subadmins: 'shield', users: 'users', groups: 'message',
+      prices: 'gift', assistant: 'celebrate', ccw: 'coin', teams: 'shield',
+      reports: 'report', bans: 'ban', feedbacks: 'message', logs: 'file'
+    };
     Array.prototype.forEach.call(document.querySelectorAll('[data-atab]'), function (b) {
       var t = b.getAttribute('data-atab');
+      if (!b.querySelector('.admin-tab-ico') && adminTabIcons[t]) {
+        var icoWrap = document.createElement('span');
+        icoWrap.className = 'admin-tab-ico';
+        icoWrap.innerHTML = ico(adminTabIcons[t]);
+        b.insertBefore(icoWrap, b.firstChild);
+      }
       var allowed = isAdmin() || (t === 'logs' && isManager()) || (t === 'overview' && isManager()) ||
         (!tabPerm[t] && false) || (tabPerm[t] && can(tabPerm[t]));
       b.classList.toggle('hidden', !allowed);
