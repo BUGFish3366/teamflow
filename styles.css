@@ -73,11 +73,11 @@ svg { flex: 0 0 auto; }
 .code-input { letter-spacing: 1px; }
 .mini-input { border: 1px solid #dfe1e6; border-radius: 6px; padding: 5px 8px; background: var(--surface); font-size: 11.5px; outline: none; }
 .mini-input:focus { border-color: var(--brand); }
-.primary-btn { background: var(--brand); color: #fff; border-radius: 8px; padding: 8px 16px; font-weight: 500; transition: background .15s; }
+.primary-btn { background: var(--brand); color: #fff; border-radius: 8px; padding: 8px 16px; font-weight: 500; white-space: nowrap; transition: background .15s; }
 .primary-btn:hover { background: var(--brand-dark); }
 .primary-btn:disabled { opacity: .45; cursor: not-allowed; }
 .primary-btn.full { width: 100%; margin-top: 16px; }
-.ghost-btn { border: 1px solid #dfe1e6; border-radius: 8px; padding: 7px 14px; background: var(--surface); color: var(--ink); font-size: 12px; }
+.ghost-btn { border: 1px solid #dfe1e6; border-radius: 8px; padding: 7px 14px; background: var(--surface); color: var(--ink); font-size: 12px; white-space: nowrap; }
 .ghost-btn:hover { background: var(--surface-hover); }
 .link-btn { color: var(--brand); font-size: 12px; }
 .link-btn:hover { text-decoration: underline; }
@@ -311,6 +311,18 @@ html[data-theme="dark"] .rail-btn.active[data-nav="channels"], html[data-theme="
 .gs-checkin-counts { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-faint); margin-top: 8px; }
 .gs-mute-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .gs-mute-row select, .gs-mute-row input { flex: 1; min-width: 0; }
+/* 右侧群管理：仿 KukeChat 卡片分组，按钮横排不挤压 */
+.detail-panel.is-manage .detail-body { padding: 12px; background: var(--surface-soft); }
+.detail-panel.is-manage .gs-inline-block,
+.detail-panel.is-manage .settings-block { background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 13px 14px; margin-top: 0; margin-bottom: 10px; box-shadow: 0 1px 4px rgba(20, 32, 56, .03); }
+.detail-panel.is-manage .inline-input { flex-wrap: wrap; gap: 8px; }
+.detail-panel.is-manage .inline-input .text-input { flex: 1 1 100%; max-width: none; }
+.detail-panel.is-manage .inline-input > .ghost-btn,
+.detail-panel.is-manage .inline-input > .primary-btn { margin-left: auto; padding: 6px 14px; font-size: 12px; }
+.detail-panel.is-manage .inline-input.member-search-row { flex-wrap: nowrap; }
+.detail-panel.is-manage .inline-input.member-search-row .text-input { flex: 1 1 auto; }
+.detail-panel.is-manage .gs-field { margin-top: 10px; }
+.detail-panel.is-manage .settings-block-head { border-bottom: none; padding-bottom: 0; margin-bottom: 8px; }
 .detail-section-title { font-size: 11px; color: var(--text-faint); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
 .detail-block { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
 .detail-member { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 0; font-size: 12px; }
@@ -404,7 +416,7 @@ html[data-theme="dark"] .rail-btn.active[data-nav="channels"], html[data-theme="
 .ann-reply-form .primary-btn { flex: 0 0 auto; }
 
 /* 设置与渠道 */
-.settings-main { flex: 1; overflow-y: auto; padding: 22px 28px 40px; max-width: 720px; }
+.settings-main { flex: 1; min-width: 0; overflow-y: auto; padding: 22px 28px 40px; }
 .settings-main > h3 { font-size: 16px; font-weight: 600; margin-bottom: 14px; }
 .settings-lead { color: var(--text-sub); line-height: 1.65; font-size: 12px; }
 .settings-block { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); margin-bottom: 13px; padding: 14px 16px; }
@@ -417,7 +429,8 @@ html[data-theme="dark"] .rail-btn.active[data-nav="channels"], html[data-theme="
 .setting-row.column { flex-direction: column; align-items: stretch; gap: 8px; }
 .setting-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--brand); flex: 0 0 auto; }
 .inline-input { display: flex; align-items: center; gap: 8px; }
-.inline-input .text-input { max-width: 280px; }
+.inline-input .text-input { flex: 1; min-width: 0; max-width: 280px; }
+.inline-input > .ghost-btn, .inline-input > .primary-btn { flex: 0 0 auto; }
 .settings-form { margin-top: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); }
 .settings-form .field-label:first-child { margin-top: 0; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
@@ -496,6 +509,7 @@ html[data-theme="dark"] .rail-btn.active[data-nav="channels"], html[data-theme="
 .shop-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .shop-header h3 { font-size: 17px; font-weight: 600; color: var(--ink); }
 .shop-header p { font-size: 12px; color: var(--text-faint); margin-top: 4px; }
+.admin-main .shop-header { align-items: center; }
 .shop-wallet { display: flex; align-items: center; gap: 10px; }
 .wallet-coin { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 9px; background: var(--surface-soft); border: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--ink); }
 .wallet-coin svg { color: #8a8f99; }
@@ -592,10 +606,6 @@ html[data-theme="dark"] .rail-btn.active[data-nav="channels"], html[data-theme="
 .group-settings-body .field-label { margin-top: 12px; }
 .group-settings-body .settings-block { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
 .group-settings-body .settings-block .settings-block-head { margin-bottom: 8px; }
-.gs-group-card { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
-.gs-avatar { width: 44px; height: 44px; border-radius: 11px; background: linear-gradient(135deg, #6e9bff, #4a7bff); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 600; flex: 0 0 auto; }
-.gs-group-card > div:nth-child(2) { flex: 1; min-width: 0; }
-.gs-group-name { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 3px; }
 .gs-member-list { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; }
 .gs-member-list .detail-member { border-bottom: 1px solid var(--line); }
 .gs-member-list .detail-member:last-child { border-bottom: none; }

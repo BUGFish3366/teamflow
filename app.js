@@ -390,7 +390,7 @@
     if (next && isMaximized) toggleMaximize();
     el.classList.toggle('is-mini', next);
     $('btnMiniMode').title = next ? '展开完整窗口' : '迷你小窗';
-    if (!isMaximized) setTimeout(centerWindow, 0);
+    if (!next) setMaximized(true);
   }
   function pushNotice(n, targetUserId) {
     var item = Object.assign({ id: uid(), read: false, urgent: false, time: nowLabel(), created_at: new Date().toISOString() }, n);
@@ -440,14 +440,16 @@
     var rect = win.getBoundingClientRect();
     setWindowPosition(Math.max(12, (window.innerWidth - rect.width) / 2), Math.max(12, (window.innerHeight - rect.height) / 2));
   }
-  function toggleMaximize() {
-    isMaximized = !isMaximized;
+  function setMaximized(flag) {
+    isMaximized = !!flag;
     win.classList.toggle('is-maximized', isMaximized);
     $('maxIcon').innerHTML = isMaximized
       ? '<rect x="2.8" y="2.8" width="5.6" height="5.6" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4.2 2.2V1.6h6.2v6.2h-.6" fill="none" stroke="currentColor" stroke-width="1.2"/>'
       : '<rect x="2.2" y="2.2" width="7.6" height="7.6" fill="none" stroke="currentColor" stroke-width="1.3"/>';
+    $('btnMaximize').title = isMaximized ? '还原窗口' : '最大化';
     if (!isMaximized) setTimeout(centerWindow, 0);
   }
+  function toggleMaximize() { setMaximized(!isMaximized); }
   function hideWindow() { win.classList.add('is-hidden'); $('restorePill').classList.remove('hidden'); }
   function showWindow() { win.classList.remove('is-hidden'); $('restorePill').classList.add('hidden'); if (!isMaximized) centerWindow(); }
   $('btnMinimize').addEventListener('click', hideWindow);
@@ -945,7 +947,6 @@
   var UNCONFIGURED_TIP = '正式云端尚未配置：请在 app.js 顶部填写 Supabase Project URL 与 anon public key 后重新部署。';
   function updateModeBadge() {
     $('syncStatus').textContent = isCloud ? '实时同步已连接' : '云端未配置';
-    $('addMemberHint').textContent = '通讯录与云端账号实时同步，成员通过邮箱验证注册后自动出现在列表中。';
     if (!isCloud) {
       $('loginHint').textContent = UNCONFIGURED_TIP;
       $('regHint').textContent = UNCONFIGURED_TIP;
@@ -2210,7 +2211,7 @@
       var q = (state.groupMemberQuery || '').toLowerCase();
       var list = conv.memberIds.map(function (id) { return { m: memberById(id), role: groupRoleLabel(conv, id), muted: isMemberMuted(conv, id) }; })
         .filter(function (x) { return !q || (x.m.name || '').toLowerCase().indexOf(q) >= 0 || (x.m.code || '').toLowerCase().indexOf(q) >= 0 || (x.m.email || '').toLowerCase().indexOf(q) >= 0; });
-      root.innerHTML = '<div class="inline-input" style="margin-bottom:12px"><input id="gsMemberSearch" class="text-input" placeholder="搜索群成员" value="' + escapeHtml(state.groupMemberQuery || '') + '"/>' +
+      root.innerHTML = '<div class="inline-input member-search-row" style="margin-bottom:12px"><input id="gsMemberSearch" class="text-input" placeholder="搜索群成员" value="' + escapeHtml(state.groupMemberQuery || '') + '"/>' +
         '<button type="button" class="primary-btn" id="btnGSInvite">+ 邀请成员</button></div>' +
         '<div class="gs-member-list">' + (list.length ? list.map(function (x) {
           var isMe = x.m.id === myId;
@@ -3913,7 +3914,7 @@
   }
   bindSettings();
   updateModeBadge();
-  centerWindow();
+  setMaximized(true);
   showWindow();
   if (isCloud && session && session.access_token) {
     var fresh = (!session.expires_at || session.expires_at - Date.now() > 120000)
