@@ -229,7 +229,12 @@
     friendships: [],
     blocks: [],
     contactSection: 'friends',
-    assistantQuickOpen: false
+    assistantQuickOpen: false,
+    assistantConvs: [],
+    assistantMessages: {},
+    assistantOfficial: false,
+    deskConvId: '',
+    deskReadCount: {}
   };
   var deferredInstallPrompt = null;
 
@@ -371,22 +376,25 @@
     return '<span class="avatar-wrap">' + avatarHtml(m, round) + '<span class="status-dot ' + escapeHtml(statusOf(m)) + '" title="' + escapeHtml(STATUS_LABELS[statusOf(m)] || '在线') + '"></span></span>';
   }
   function isAssistantMessageFromBot(conv, m) {
-    if (!conv || !conv.isAssistant || !m || !state.currentUser) return false;
-    var isOther = m.sender !== state.currentUser.id;
-    return isAdmin() ? !isOther : isOther;
+    if (!conv || !conv.isAssistant || !m) return false;
+    // 以「TeamFlow 小助手」客服身份代发的消息统一标记 meta.assistant
+    if (m.meta && m.meta.assistant) return true;
+    return isAssistantIdentityMember(conv, { id: m.sender });
   }
   function displayNameInConv(conv, m) {
     if (conv && conv.isAssistant) {
-      var isOther = m.id !== state.currentUser.id;
-      return (isAdmin() ? isOther : !isOther) ? (m.name || '成员') : ASSISTANT_NAME;
+      return isAssistantIdentityMember(conv, m) ? ASSISTANT_NAME : (m.name || '成员');
     }
     if (!conv || conv.type !== 'group') return m.name;
     var map = state.groupNicknames[conv.id] || {};
     return map[m.id] || m.name;
   }
-  // 群内勋章：群主 / 群管理员 / 官方认证头衔 / 群内赋予头衔，最多叠加 3 枚，佩戴在名称左侧
+  // 群内勋章：群主 / 群管理员 / 主管理员发放的「官方」头衔 / 群内赋予头衔，最多叠加 3 枚
   function memberMedals(conv, m) {
     if (!m || !m.id) return [];
+    if (isAssistantIdentityMember(conv, m)) {
+      return state.assistantOfficial ? [{ label: '官方', kind: 'official' }] : [];
+    }
     var list = [];
     if (conv && conv.type === 'group') {
       if (m.id === conv.ownerId) list.push({ label: '群主', kind: 'owner' });
@@ -553,8 +561,21 @@
     }
     return conv.name;
   }
-  function assistantAvatar() {
-    return avatarWithStatus({ name: ASSISTANT_NAME, color: '#4f46e5' }, true);
+  var ASSISTANT_COLOR = '#4f46e5';
+  function assistantAvatar(round) {
+    return '<span class="avatar-wrap">' +
+      '<span class="avatar' + (round === false ? '' : ' round') + ' assistant-avatar" title="' + escapeHtml(ASSISTANT_NAME) + '">' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="2.8" y="12.5" width="3.6" height="6" rx="1.6"/><rect x="17.6" y="12.5" width="3.6" height="6" rx="1.6"/><path d="M19.4 18.5c0 1.5-1.6 2.5-4 2.5h-1.6"/></svg>' +
+      '</span><span class="status-dot online"></span></span>';
+  }
+  // 小助手会话中，管理员的席位代表「TeamFlow 小助手」客服身份，而非管理员个人资料
+  function isAssistantIdentityMember(conv, m) {
+    return !!(conv && conv.isAssistant && m && state.currentUser && m.id === state.currentUser.id);
+  }
+  function displayMemberForConv(conv, m) {
+    if (!isAssistantIdentityMember(conv, m)) return m;
+    return { id: m.id, name: ASSISTANT_NAME, code: '', group: '官方客服', bio: '',
+      color: ASSISTANT_COLOR, status: 'online', title: '', avatarUrl: '' };
   }
 
   /* ---------------- 浮动窗口控制 ---------------- */
@@ -844,7 +865,8 @@
           api('/rest/v1/feedbacks?select=*&order=created_at.desc&limit=100', { headers: cloudHeaders() }).catch(function () { return []; }),
           isManager() ? api('/rest/v1/bans?select=*&order=created_at.desc&limit=100', { headers: cloudHeaders() }).catch(function () { return []; }) : Promise.resolve([]),
           api('/rest/v1/friendships?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
-          api('/rest/v1/blocks?select=*', { headers: cloudHeaders() }).catch(function () { return []; })
+          api('/rest/v1/blocks?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/official_titles?select=*', { headers: cloudHeaders() }).catch(function () { return []; })
         ]);
       })
       .then(function (res) {
@@ -948,10 +970,12 @@
         state.blocks = (res[27] || []).map(function (b) {
           return { id: b.id, blockerId: b.blocker_id, blockedId: b.blocked_id, createdAt: b.created_at };
         });
+        state.assistantOfficial = (res[28] || []).some(function (x) { return x.subject === 'assistant'; });
         updateCoinDisplays();
         state.projects = (res[2] || []).map(function (p) { return { id: p.id, name: p.name, desc: p.description, color: p.color || '#3370ff' }; });
         state.todos = (res[3] || []).map(todoFromRow);
-        state.notifications = (res[4] || []).map(noticeFromRow);
+        // 小助手留言不进入通知栏，统一在管理后台「小助手消息」查看
+        state.notifications = (res[4] || []).filter(function (n) { return n.type !== 'assistant'; }).map(noticeFromRow);
         refreshDepartments();
         var ids = links.map(function (x) { return x.conversation_id; });
         if (ids.indexOf(LOBBY_ID) < 0) ids.push(LOBBY_ID);
@@ -987,9 +1011,26 @@
             }));
           })
           .then(function (convs) {
-            state.conversations = convs;
+            // 小助手客服会话与管理员个人聊天彻底分离：仅在后台「小助手」客服工作台展示
+            state.assistantConvs = [];
+            state.assistantMessages = {};
+            var personal = [];
+            convs.forEach(function (c) {
+              if (c.isAssistant && isAdmin()) state.assistantConvs.push(c);
+              else personal.push(c);
+            });
+            state.conversations = personal;
             state.messages = {};
-            return Promise.all(convs.map(cloudLoadMessages));
+            return Promise.all(personal.map(cloudLoadMessages)).then(function () {
+              return Promise.all(state.assistantConvs.map(function (c) {
+                return api('/rest/v1/messages?select=*&conversation_id=eq.' + encodeURIComponent(c.id) + '&order=created_at.asc&limit=200', { headers: cloudHeaders() })
+                  .then(function (rows) {
+                    state.assistantMessages[c.id] = (rows || []).map(function (m) {
+                      return { id: m.id, sender: m.sender_id, text: m.content, kind: m.kind, meta: m.meta, time: formatCloudTime(m.created_at), createdAt: m.created_at };
+                    });
+                  }).catch(function () { state.assistantMessages[c.id] = []; });
+              }));
+            });
           });
       });
   }
@@ -1030,7 +1071,7 @@
     if (state.realtimeSocket && state.realtimeSocket.readyState === 1) state.realtimeSocket.send(JSON.stringify(payload));
   }
   function realtimeJoinTopics() {
-    var tables = ['messages', 'notifications', 'todos', 'conversations', 'profiles', 'wallets', 'coin_ledger', 'reports', 'shop_bag', 'announcements', 'announcement_comments', 'shop_prices', 'group_checkins', 'ccw_bindings', 'ccw_donation_verifications', 'sub_admin_grants', 'teams', 'team_members', 'team_application_codes', 'moments', 'moment_likes', 'moment_comments', 'feedbacks', 'admin_audit_logs', 'friendships', 'blocks'];
+    var tables = ['messages', 'notifications', 'todos', 'conversations', 'profiles', 'wallets', 'coin_ledger', 'reports', 'shop_bag', 'announcements', 'announcement_comments', 'shop_prices', 'group_checkins', 'ccw_bindings', 'ccw_donation_verifications', 'sub_admin_grants', 'teams', 'team_members', 'team_application_codes', 'moments', 'moment_likes', 'moment_comments', 'feedbacks', 'admin_audit_logs', 'friendships', 'blocks', 'official_titles'];
     var token = session && session.access_token;
     var list = tables.map(function (t) {
       return { topic: 'realtime:public:' + t, event: 'phx_join',
@@ -1309,7 +1350,7 @@
       var n = pending[el.getAttribute('data-atabbadge')] || 0;
       el.textContent = n > 99 ? '99+' : String(n);
       el.classList.toggle('hidden', n < 1);
-      el.classList.toggle('urgent', n > 0);
+      el.classList.toggle('urgent', n > 0 && el.getAttribute('data-atabbadge') !== 'assistant');
     });
     setRailAlert('chat', unreadConv);
     setRailAlert('announcements', pendingAnn);
@@ -1324,19 +1365,13 @@
       feedbacks: can('report.handle') ? state.feedbacks.filter(function (f) { return f.status !== 'resolved'; }).length : 0,
       teams: can('team.approve') ? state.teams.filter(function (t) { return t.status === 'pending' || t.status === 'on_hold'; }).length : 0,
       ccw: can('ccw.approve') ? state.ccwVerifications.filter(function (v) { return v.status === 'pending'; }).length : 0,
-      assistant: can('assistant.reply') ? state.conversations.filter(function (c) {
-        if (!c.isAssistant) return false;
-        var last = (state.messages[c.id] || []).slice(-1)[0];
-        if (!last || last.kind === 'system') return false;
-        if (last.meta && last.meta.assistant) return false;
-        if (last.sender === meId) return false;
-        var fromStaff = state.members.some(function (m) {
-          return m.id === last.sender && (m.role === 'admin' || (state.subAdminGrants || []).some(function (g) {
-            return g.user_id === m.id && !g.revoked_at;
-          }));
-        });
-        return !fromStaff;
-      }).length : 0
+      assistant: can('assistant.reply') ? state.assistantConvs.reduce(function (sum, c) {
+        var msgs = state.assistantMessages[c.id] || [];
+        var readAt = state.deskReadCount[c.id] || 0;
+        return sum + msgs.slice(readAt).filter(function (m) {
+          return !(m.meta && m.meta.assistant) && m.sender !== meId;
+        }).length;
+      }, 0) : 0
     };
     return counts;
   }
@@ -1775,7 +1810,7 @@
   function renderConversations() {
     var q = ($('conversationSearch').value || '').trim().toLowerCase();
     var list = state.conversations.filter(function (c) {
-      if (c.isAssistant && isAdmin() && c.id !== state.activeConv) return false;
+      if (c.isAssistant && isAdmin()) return false;
       if (c.type === 'direct' && !c.isAssistant && c.memberIds.some(function (id) { return isBlockedByMe(id); })) return false;
       if (state.convFilter === 'pinned' && !c.pinned) return false;
       if (state.convFilter === 'group' && c.type !== 'group') return false;
@@ -1792,7 +1827,7 @@
       ? list.map(function (c) {
           var other = c.type === 'direct' ? memberById(c.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || c.memberIds[0]) : null;
           var last = (state.messages[c.id] || []).slice(-1)[0];
-          var av = c.isAssistant && !isAdmin() ? assistantAvatar()
+          var av = c.isAssistant ? assistantAvatar()
             : (other ? avatarWithStatus(other, true) : convAvatarHtml(c, 'avatar'));
           var favMark = convIsFavorite(c) ? '<span class="fav-star" title="特别关心">' + ico('star') + '</span>' : '';
           return '<div class="conv-item' + (state.activeConv === c.id ? ' active' : '') + (convIsFavorite(c) ? ' is-fav' : '') + '" data-conv="' + escapeHtml(c.id) + '">' +
@@ -1913,15 +1948,24 @@
       return;
     }
     var other = conv.type === 'direct' ? memberById(conv.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || conv.memberIds[0]) : null;
-    $('chatHeaderAvatar').innerHTML = conv.isAssistant && !isAdmin() ? assistantAvatar()
-      : (other ? avatarWithStatus(other, true) : convAvatarHtml(conv, 'avatar', true));
+    $('chatHeaderAvatar').innerHTML = conv.isAssistant ? assistantAvatar()
+      : (other ? avatarWithStatus(displayMemberForConv(conv, other), true) : convAvatarHtml(conv, 'avatar', true));
     $('chatTitle').textContent = convDisplayName(conv);
     $('chatSubtitle').textContent = conv.isAssistant
-      ? (isAdmin() ? '你以「' + ASSISTANT_NAME + '」身份回复 · ' + (other ? other.name : '') : '官方助手 · 管理员或 AI 接管回复')
+      ? '官方客服 · 主管理员在管理后台以「' + ASSISTANT_NAME + '」身份回复'
       : (conv.type === 'group'
       ? conv.memberIds.length + ' 位成员' + (conv.muteAll ? ' · 全员禁言' : '') + (conv.slowMode ? ' · 慢速模式' : '') + (conv.muted ? ' · 免打扰' : '')
       : (conv.isTemp ? '临时对话 · 不自动成为好友' + (other && isFriend(other.id) ? ' · 已互加好友' : '')
       : (other ? ((STATUS_LABELS[statusOf(other)] || '在线') + ' · ' + (isFriend(other.id) ? '好友' : (other.group || '未分组')) + (other.bio ? ' · ' + other.bio : '')) : '')));
+    // 表情与附件在所有会话保留；礼物、红包、投票、群待办、庆祝等仅群聊可用
+    var isGroupConv = conv.type === 'group';
+    ['btnMention', 'btnRedPacket', 'btnGift', 'btnComposerMore'].forEach(function (bid) {
+      var b = $(bid);
+      if (b) b.classList.toggle('hidden', !isGroupConv);
+    });
+    var toolSep = document.querySelector('.composer-toolbar .tool-sep');
+    if (toolSep) toolSep.classList.toggle('hidden', !isGroupConv);
+    if (!isGroupConv) $('composerMoreMenu').classList.add('hidden');
     $('composer').classList.remove('hidden');
     renderQuickReplies(conv);
     var groupBtn = $('btnGroupCelebrate');
@@ -1979,7 +2023,7 @@
         var selected = state.multiSelect && state.selectedMsgIds.indexOf(m.id) >= 0;
         var selectBox = state.multiSelect
           ? '<input type="checkbox" class="msg-select-box" data-msg-select="' + escapeHtml(m.id) + '"' + (selected ? ' checked' : '') + '/>' : '';
-        var avHtml = isAssistantMessageFromBot(conv, m) ? assistantAvatar() : avatarWithStatus(sender, false);
+        var avHtml = isAssistantMessageFromBot(conv, m) ? assistantAvatar(false) : avatarWithStatus(displayMemberForConv(conv, sender), false);
         return '<div class="msg-row' + (mine ? ' mine' : '') + (selected ? ' is-selected' : '') + (state.animateMsgId === m.id ? ' bubble-enter' : '') + '" data-row-msg="' + escapeHtml(m.id) + '">' +
           selectBox + avHtml +
           '<div class="msg-body"><div class="msg-meta"><span class="msg-sender-group">' +
@@ -2561,7 +2605,7 @@
         '<div class="qq-member-grid">' + members.map(function (m) {
           var role = m.id === conv.ownerId ? '群主' : groupRoleLabel(conv, m.id) || ((conv.memberTitles || {})[m.id] || '');
           return '<div class="qq-member" data-dact="memberCard" data-id="' + escapeHtml(m.id) + '" title="' + escapeHtml(displayNameInConv(conv, m)) + '">' +
-            avatarWithStatus(m, true) +
+            avatarWithStatus(displayMemberForConv(conv, m), true) +
             '<div class="qq-member-name">' + medalsHtml(conv, m, 'mini') + '<span>' + escapeHtml(displayNameInConv(conv, m)) + '</span></div>' +
             '<div class="qq-member-role">' + escapeHtml(role) + '</div></div>';
         }).join('') + '</div></div>' +
@@ -2577,10 +2621,12 @@
         '<div class="detail-block"><div class="detail-section-title"><span>会话成员（' + members.length + '）</span></div>' +
         members.map(function (m) {
           var isMe = m.id === (state.currentUser && state.currentUser.id);
-          return '<div class="detail-member">' + avatarWithStatus(m, true) +
-            '<div class="detail-member-main"><div class="detail-member-name">' + medalsHtml(conv, m, 'mini') + escapeHtml(displayNameInConv(conv, m)) + (m.code ? ' <span class="member-code">' + escapeHtml(m.code) + '</span>' : '') + '</div>' +
+          var asstIdent = isAssistantIdentityMember(conv, m);
+          return '<div class="detail-member">' + avatarWithStatus(displayMemberForConv(conv, m), true) +
+            '<div class="detail-member-main"><div class="detail-member-name">' + medalsHtml(conv, m, 'mini') + escapeHtml(displayNameInConv(conv, m)) +
+            (asstIdent ? ' <span class="member-code">官方客服</span>' : (m.code ? ' <span class="member-code">' + escapeHtml(m.code) + '</span>' : '')) + '</div>' +
             '<div class="detail-member-meta">' + escapeHtml(STATUS_LABELS[statusOf(m)] || '在线') + '</div></div>' +
-            (isMe ? '' : '<button type="button" class="hm-mini-btn" data-dact="poke" data-id="' + escapeHtml(m.id) + '">戳</button>') + '</div>';
+            (isMe || asstIdent ? '' : '<button type="button" class="hm-mini-btn" data-dact="poke" data-id="' + escapeHtml(m.id) + '">戳</button>') + '</div>';
         }).join('') + '</div>';
     }
     $('detailBody').innerHTML = html;
@@ -2603,6 +2649,10 @@
         else if (act === 'remove') removeMember(id);
         else if (act === 'nickname') openNicknameModal(id);
         else if (act === 'memberCard') {
+          if (isAssistantIdentityMember(conv, { id: id })) {
+            showAlert(ASSISTANT_NAME, '官方客服身份，由主管理员在管理后台「小助手消息」代发回复，与管理员个人账号相互独立。');
+            return;
+          }
           if (id === (state.currentUser && state.currentUser.id)) {
             state.groupSettingsTab = 'nickname'; openGroupSettings();
           } else {
@@ -3113,7 +3163,7 @@
     card.innerHTML = '<div class="phc-top">' + avatarHtml(m, true) +
       '<div class="phc-id"><strong>' + escapeHtml(m.name) + '</strong>' +
       '<small>ID ' + escapeHtml(m.code || '—') + '</small></div></div>' +
-      (m.title ? '<div class="phc-title">' + ico('shield') + escapeHtml(m.title) + '</div>' : '') +
+      (m.title ? '<div class="phc-title">' + escapeHtml(m.title) + '</div>' : '') +
       (m.bio ? '<div class="phc-bio">' + escapeHtml(m.bio) + '</div>' : '') +
       '<div class="phc-status">' + escapeHtml(STATUS_LABELS[statusOf(m)] || '在线') + (m.group ? ' · ' + escapeHtml(m.group) : '') + '</div>' +
       '<div class="phc-actions"><button type="button" class="primary-btn" data-phc="profile">个人主页</button>' +
@@ -3168,7 +3218,7 @@
       '<div><strong>' + escapeHtml(m.group || '未分组') + '</strong><span>分组</span></div></div>' +
       (myTeams.length ? '<div class="pv-section"><div class="pv-section-title">官方认证团队</div>' + myTeams.map(function (t) {
         return '<div class="pv-team">' + teamAvatarHtml(t, 'team-avatar-mini') +
-          '<span>' + escapeHtml(t.name) + '</span><span class="tag-badge admin">' + escapeHtml(t.badgeTitle || '官方认证') + '</span></div>';
+          '<span>' + escapeHtml(t.name) + '</span></div>';
       }).join('') + '</div>' : '') +
       '<div class="pv-section"><div class="pv-section-title">最近动态</div>' +
       (myMoments.length ? myMoments.slice(0, 3).map(function (x) {
@@ -3746,6 +3796,12 @@
     Array.prototype.forEach.call($('noticesList').querySelectorAll('[data-njump]'), function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-njump');
+        var notice = state.notifications.find(function (n) { return n.convId === id; });
+        if (isManager() && can('assistant.reply') && (notice && notice.type === 'assistant' ||
+            state.assistantConvs.some(function (c) { return c.id === id; }))) {
+          state.deskConvId = id; state.adminTab = 'assistant';
+          setNav('admin'); renderAdmin(); return;
+        }
         setNav('chat'); selectConversation(id);
       });
     });
@@ -4039,11 +4095,11 @@
       $('settingsSideName').textContent = me.name || '我的信息';
       $('settingsSideCode').textContent = 'ID ' + (me.code || '—');
       $('settingsMemberCode').textContent = me.code || '—';
-      $('settingsMemberTitle').textContent = me.title ? ('官方认证 · ' + me.title) : '暂无认证团队头衔（通过团队认证后自动显示）';
+      $('settingsMemberTitle').textContent = me.title === '官方' ? '官方（由主管理员发放）' : '暂无官方头衔（由主管理员发放）';
       var heroTitle = $('settingsHeroTitle');
       if (heroTitle) {
-        heroTitle.classList.toggle('hidden', !me.title);
-        if (me.title) heroTitle.innerHTML = ico('shield') + escapeHtml(me.title);
+        heroTitle.classList.toggle('hidden', me.title !== '官方');
+        if (me.title === '官方') heroTitle.textContent = '官方';
       }
     }
     Array.prototype.forEach.call(document.querySelectorAll('[data-theme-preset]'), function (b) {
@@ -4162,10 +4218,10 @@
     if (isCloud) refreshCloudData(); else renderFeedbackPage();
   });
   $('btnSubmitVersionFeedback').addEventListener('click', function () {
-    var subject = $('fbSubject').value.trim() || (state.feedbackType + ' · v33');
+    var subject = $('fbSubject').value.trim() || (state.feedbackType + ' · v35');
     var content = $('fbContent').value.trim();
     if (!content) { $('fbHint').textContent = '请填写反馈内容。'; return; }
-    var fullSubject = '[' + state.feedbackType + ' / v33] ' + subject;
+    var fullSubject = '[' + state.feedbackType + ' / v35] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content };
     var btn = $('btnSubmitVersionFeedback');
     btn.disabled = true; $('fbHint').textContent = '提交中…';
@@ -4180,7 +4236,7 @@
       $('fbSubject').value = ''; $('fbContent').value = '';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v33 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v35 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -4869,17 +4925,36 @@
     if (left <= 0) return '<span class="tag-badge banned">已到期</span>';
     return '<span class="tag-badge' + (left <= 30 ? ' urgent' : ' admin') + '">至 ' + formatDateShort(endIso) + ' · 剩 ' + left + ' 天</span>';
   }
+  function sendAssistantDeskMessage(cid, text) {
+    if (!isCloud || !state.currentUser || !cid) return;
+    var msg = { id: uid(), sender: state.currentUser.id, text: text, kind: 'text',
+      meta: { assistant: true, desk: true }, time: nowLabel(), createdAt: new Date().toISOString() };
+    api('/rest/v1/messages', {
+      method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
+      body: JSON.stringify({ conversation_id: cid, sender_id: state.currentUser.id, content: text, kind: 'text', meta: msg.meta })
+    }).then(function (rows) {
+      var r = rows && rows[0];
+      if (r) { msg.id = r.id; msg.createdAt = r.created_at; msg.time = formatCloudTime(r.created_at); }
+      if (!state.assistantMessages[cid]) state.assistantMessages[cid] = [];
+      state.assistantMessages[cid].push(msg);
+      state.deskReadCount[cid] = state.assistantMessages[cid].length;
+      adminLog('小助手客服回复', text.slice(0, 60));
+      renderAdmin(); updateBadges();
+      showToast('已以「' + ASSISTANT_NAME + '」身份发送', '仅对方可见，不进入你的个人聊天');
+    }).catch(function (err) { showAlert('发送失败', err.message, { tone: 'danger' }); });
+  }
   function renderAdmin() {
     if (!isManager()) return;
     var tab = state.adminTab;
     var tabPerm = {
       subadmins: null, users: 'user.coins', groups: 'group.manage', prices: 'shop.price',
       assistant: 'assistant.reply', ccw: 'ccw.approve', teams: 'team.approve',
-      reports: 'report.handle', bans: 'user.ban', feedbacks: 'report.handle', logs: 'audit.view'
+      reports: 'report.handle', bans: 'user.ban', feedbacks: 'report.handle', logs: 'audit.view',
+      assistant: 'assistant.reply', official: null
     };
     var adminTabIcons = {
       overview: 'poll', subadmins: 'shield', users: 'users', groups: 'message',
-      prices: 'gift', assistant: 'celebrate', ccw: 'coin', teams: 'shield',
+      prices: 'gift', official: 'shield', assistant: 'celebrate', ccw: 'coin', teams: 'shield',
       reports: 'report', bans: 'ban', feedbacks: 'message', logs: 'file'
     };
     Array.prototype.forEach.call(document.querySelectorAll('[data-atab]'), function (b) {
@@ -4900,6 +4975,31 @@
     var pill = $('adminRolePill');
     if (pill) pill.textContent = isAdmin() ? '主管理员' : '副管理员 · ' + (state.myPermissions.length + ' 项权限');
     var body = $('adminBody');
+    if (tab === 'official') {
+      if (!isAdmin()) { body.innerHTML = '<div class="admin-empty">仅主管理员可发放或撤销「官方」头衔</div>'; return; }
+      var asstOn = !!state.assistantOfficial;
+      var officialRows = state.members.map(function (m) {
+        var on = m.title === '官方';
+        return '<tr><td>' + avatarHtml(m, true) + ' ' + escapeHtml(m.name) + '</td><td>' + escapeHtml(m.code || '—') +
+          '</td><td>' + escapeHtml(m.email || '—') + '</td><td>' +
+          (on ? '<span class="medal-badge official">官方</span>' : '<span class="muted">—</span>') + '</td>' +
+          '<td><button type="button" class="hm-mini-btn" data-adm="' + (on ? 'revoke-official' : 'grant-official') +
+          '" data-id="' + escapeHtml(m.code || m.email || m.id) + '">' + (on ? '撤销' : '授予「官方」') + '</button></td></tr>';
+      }).join('');
+      body.innerHTML = '<div class="settings-block"><div class="settings-block-head"><span>官方头衔发放（固定显示「官方」两字）</span></div>' +
+        '<p class="settings-lead">头衔仅由主管理员发放，与团队认证无关；所有已发放头衔统一显示为纯文字「官方」。</p>' +
+        '<div class="ledger-row"><span><strong>TeamFlow 小助手</strong> · 独立客服身份，不等于你的个人账号</span>' +
+        '<button type="button" class="hm-mini-btn" data-adm="' + (asstOn ? 'revoke-assistant-official' : 'grant-assistant-official') +
+        '" data-id="assistant">' + (asstOn ? '撤销「官方」' : '授予「官方」') + '</button></div></div>' +
+        '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>成员头衔（' + state.members.length + '）</span></div>' +
+        '<table class="admin-table"><thead><tr><th>成员</th><th>ID</th><th>邮箱</th><th>头衔</th><th>操作</th></tr></thead><tbody>' +
+        (officialRows || '<tr><td colspan="5">暂无成员</td></tr>') + '</tbody></table></div>' +
+        '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>清空所有团队</span></div>' +
+        '<p class="hint">删除全部团队、申请编号与团队通知，并清理所有成员因团队产生的头衔；不影响账号、消息、群聊与金币。</p>' +
+        '<button type="button" class="ghost-btn danger" data-adm="clear-all-teams" data-id="">清空所有团队</button></div>';
+      bindAdminTable(body);
+      return;
+    }
     if (tab === 'subadmins') {
       if (!isAdmin()) { body.innerHTML = '<div class="admin-empty">仅主管理员可任命副管理员</div>'; return; }
       var meEnd = state.currentUser.adminTermEnd || null;
@@ -5099,30 +5199,63 @@
         showToast('商城价格已更新', changed.length ? ('已同步 ' + changed.length + ' 项商品价格') : '价格未发生变化');
       });
     } else if (tab === 'assistant') {
-      var assistantConvs = state.conversations.filter(function (c) { return c.isAssistant; });
-      var rows = assistantConvs.map(function (c) {
-        var uid0 = c.memberIds.find(function (x) { return x !== state.currentUser.id; }) || c.memberIds[0];
-        var m = state.members.find(function (x) { return x.id === uid0; }) || { name: '成员', email: '', code: '' };
-        var last = (state.messages[c.id] || []).slice(-1)[0];
-        return '<tr><td>' + escapeHtml(m.name) + (m.code ? ' <span class="member-code">' + escapeHtml(m.code) + '</span>' : '') + '</td><td>' + escapeHtml(m.email || '—') + '</td>' +
-          '<td>' + escapeHtml(last ? ((last.text || '[' + last.kind + ']').slice(0, 42)) : '暂无消息') + '</td>' +
-          '<td><button type="button" class="hm-mini-btn" data-adm="reply-assistant" data-id="' + escapeHtml(c.id) + '">以小助手身份回复</button></td></tr>';
-      }).join('');
-      var missing = state.members.filter(function (m) {
-        return m.id !== state.currentUser.id && !assistantConvs.some(function (c) { return c.memberIds.indexOf(m.id) >= 0; });
+      var deskConvs = state.assistantConvs.slice().sort(function (a, b) {
+        var la = (state.assistantMessages[a.id] || []).slice(-1)[0];
+        var lb = (state.assistantMessages[b.id] || []).slice(-1)[0];
+        return String(lb && lb.createdAt || '').localeCompare(String(la && la.createdAt || ''));
       });
-      var missingHtml = missing.length ? '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>尚未建立小助手会话的成员</span></div>' +
-        missing.map(function (m) {
-          return '<div class="ledger-row"><span>' + escapeHtml(m.name) + (m.code ? ' (' + escapeHtml(m.code) + ')' : '') + ' · ' + escapeHtml(m.email || '') + '</span><button type="button" class="hm-mini-btn" data-adm="assistant-by-code" data-id="' + escapeHtml(m.code || m.email || m.id) + '">按 ID 建立会话</button></div>';
-        }).join('') + '</div>' : '';
-      body.innerHTML = '<p class="settings-lead">新成员加入不会自动成为你的好友。你在这里通过「' + ASSISTANT_NAME + '」扮演客服联系成员：按成员 ID 搜索发消息，或回复对方主动发来的留言；进入会话后可使用客服快捷回复。</p>' +
-        '<div class="settings-block"><div class="settings-block-head"><span>按成员 ID / 邮箱联系成员</span></div>' +
-        '<div class="inline-input"><input type="text" id="assistantSearchKey" class="text-input" maxlength="80" placeholder="输入成员 ID（如 A0002）或注册邮箱" />' +
-        '<button type="button" class="primary-btn" id="btnAssistantFind">搜索并发消息</button></div>' +
-        '<p class="hint" id="assistantSearchHint">将以「' + ASSISTANT_NAME + '」身份打开或建立客服会话，不添加好友、不自动建立私信关系。</p></div>' +
-        '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>小助手客服会话（' + assistantConvs.length + '）</span></div>' +
-        '<table class="admin-table"><thead><tr><th>成员</th><th>注册邮箱</th><th>最近一条</th><th>操作</th></tr></thead><tbody>' +
-        (rows || '<tr><td colspan="4">暂无小助手会话</td></tr>') + '</tbody></table></div>' + missingHtml;
+      if (!deskConvs.some(function (c) { return c.id === state.deskConvId; })) {
+        state.deskConvId = deskConvs.length ? deskConvs[0].id : '';
+      }
+      var memberOfDeskConv = function (c) {
+        var uid0 = c.memberIds.find(function (x) { return x !== state.currentUser.id; }) || c.memberIds[0];
+        return state.members.find(function (x) { return x.id === uid0; }) || { id: uid0 || '', name: '成员', email: '', code: '' };
+      };
+      var convRowsHtml = deskConvs.map(function (c) {
+        var m = memberOfDeskConv(c);
+        var msgs = state.assistantMessages[c.id] || [];
+        var last = msgs.slice(-1)[0];
+        var readAt = state.deskReadCount[c.id] || 0;
+        var unread = Math.max(0, msgs.length - readAt);
+        return '<button type="button" class="desk-conv-item' + (c.id === state.deskConvId ? ' active' : '') + '" data-desk="' + escapeHtml(c.id) + '">' +
+          '<span class="desk-conv-name">' + avatarHtml(m, true) + '<span><strong>' + escapeHtml(m.name) + '</strong>' +
+          (m.code ? '<small>' + escapeHtml(m.code) + '</small>' : '') + '</span>' +
+          (unread ? '<em class="unread-dot">' + unread + '</em>' : '') + '</span>' +
+          '<span class="desk-conv-preview">' + escapeHtml(last ? ((last.text || '[' + last.kind + ']').slice(0, 42)) : '暂无消息') + '</span></button>';
+      }).join('');
+      var activeDesk = deskConvs.find(function (c) { return c.id === state.deskConvId; });
+      var deskMsgs = activeDesk ? (state.assistantMessages[activeDesk.id] || []) : [];
+      if (activeDesk) state.deskReadCount[activeDesk.id] = deskMsgs.length;
+      var activeMember = activeDesk ? memberOfDeskConv(activeDesk) : null;
+      var deskMsgHtml = deskMsgs.map(function (m) {
+        var fromBot = !!(m.meta && m.meta.assistant);
+        var who = fromBot ? ASSISTANT_NAME : (memberById(m.sender) || { name: '成员' }).name;
+        var badge = (fromBot && state.assistantOfficial) ? '<span class="medal-badge official">官方</span>' : '';
+        return '<div class="desk-msg' + (fromBot ? ' bot' : '') + '"><div class="desk-msg-meta">' + badge +
+          '<strong>' + escapeHtml(who) + '</strong><span>' + escapeHtml(m.time || '') + '</span></div>' +
+          '<div class="bubble">' + renderTextWithMentions(m.text || '') + '</div></div>';
+      }).join('');
+      var quickHtml = ASSISTANT_ADMIN_QUICK.map(function (it, i) {
+        return '<button type="button" class="quick-reply-chip" data-desk-qi="' + i + '">' + escapeHtml(it.label) + '</button>';
+      }).join('');
+      body.innerHTML = '<p class="settings-lead">' + escapeHtml(ASSISTANT_NAME) + ' 是独立客服身份，≠ 你的个人账号（' +
+        escapeHtml(state.currentUser.code || state.currentUser.name) + '）。此处发送的消息仅出现在对方的「' + escapeHtml(ASSISTANT_NAME) +
+        '」会话中，不会进入你的个人聊天列表，也不会给你自己发通知。</p>' +
+        '<div class="desk-shell"><div class="desk-list"><div class="settings-block-head"><span>客服会话（' + deskConvs.length + '）</span></div>' +
+        '<div class="inline-input"><input type="text" id="assistantSearchKey" class="text-input" maxlength="80" placeholder="输入成员 ID 或邮箱" />' +
+        '<button type="button" class="primary-btn" id="btnAssistantFind">建立会话</button></div>' +
+        '<p class="hint" id="assistantSearchHint">不添加好友、不建立私信关系。</p>' +
+        '<div class="desk-conv-list">' + (convRowsHtml || '<p class="hint">暂无客服会话，可输入成员 ID 建立</p>') + '</div></div>' +
+        '<div class="desk-pane">' + (activeMember
+          ? '<div class="desk-pane-head">' + avatarHtml(activeMember, true) +
+            '<div><strong>' + escapeHtml(activeMember.name) + '</strong><small>' + escapeHtml((activeMember.code || '') + (activeMember.email ? ' · ' + activeMember.email : '')) + '</small></div>' +
+            '<span class="tag-badge admin">以 ' + escapeHtml(ASSISTANT_NAME) + ' 身份回复</span></div>' +
+            '<div class="desk-messages">' + (deskMsgHtml || '<p class="hint">还没有消息</p>') + '</div>' +
+            '<div class="quick-reply-bar"><span class="quick-reply-label">客服快捷回复</span>' + quickHtml + '</div>' +
+            '<div class="inline-input"><input type="text" id="deskReplyInput" class="text-input" maxlength="2000" placeholder="以 ' + escapeHtml(ASSISTANT_NAME) + ' 身份输入回复…" />' +
+            '<button type="button" class="primary-btn" id="btnDeskSend">发送</button></div>'
+          : '<div class="admin-empty">选择左侧会话，或按成员 ID 建立客服会话</div>') + '</div></div>';
+      bindAdminTable(body);
       var findBtn = $('btnAssistantFind');
       if (findBtn) findBtn.addEventListener('click', function () {
         var key = ($('assistantSearchKey').value || '').trim();
@@ -5130,21 +5263,32 @@
         if (!can('assistant.reply')) { showAlert('提示', '你的副管理员权限中未包含「小助手代发」', { tone: 'warn' }); return; }
         callRpc('assistant_open_for_code', { p_code: key }, '', '', function (cid) {
           if (!cid) return;
-          var target = memberByKey(key);
-          var conv = state.conversations.find(function (x) { return x.id === cid; });
-          if (!conv) {
-            conv = { id: cid, name: ASSISTANT_NAME, type: 'direct', isAssistant: true,
-              memberIds: [state.currentUser.id, target ? target.id : ''], ownerId: state.currentUser.id,
-              pinned: false, muted: false, slowMode: false, announcement: '', announcementUrgent: false,
-              announcementAck: [], unread: 0, desc: '由管理员或 AI 接管回复的官方助手会话',
-              allowInvite: true, muteAll: false, inviteConfirm: false, memberRoles: {}, memberMute: {}, memberTitles: {} };
-            state.conversations.unshift(conv); state.messages[cid] = [];
-          }
-          cloudLoadMessages(conv).then(function () { setNav('chat'); selectConversation(cid); })
-            .catch(function () { setNav('chat'); selectConversation(cid); });
+          state.deskConvId = cid;
+          refreshCloudData();
+          showToast('已打开客服会话', '仅对方可见，不会出现在你的个人聊天列表');
         });
       });
-      bindAdminTable(body);
+      Array.prototype.forEach.call(body.querySelectorAll('[data-desk]'), function (b) {
+        b.addEventListener('click', function () { state.deskConvId = b.getAttribute('data-desk'); renderAdmin(); });
+      });
+      Array.prototype.forEach.call(body.querySelectorAll('[data-desk-qi]'), function (b) {
+        b.addEventListener('click', function () {
+          var it = ASSISTANT_ADMIN_QUICK[Number(b.getAttribute('data-desk-qi'))];
+          var inp = $('deskReplyInput');
+          if (it && inp) { inp.value = it.text; inp.focus(); }
+        });
+      });
+      var sendBtn = $('btnDeskSend');
+      if (sendBtn) sendBtn.addEventListener('click', function () {
+        var inp = $('deskReplyInput');
+        var text = inp ? inp.value.trim() : '';
+        if (!text || !state.deskConvId) return;
+        sendAssistantDeskMessage(state.deskConvId, text);
+      });
+      var deskInput = $('deskReplyInput');
+      if (deskInput) deskInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); var sb = $('btnDeskSend'); if (sb) sb.click(); }
+      });
     } else if (tab === 'ccw') {
       var pending = state.ccwVerifications.filter(function (v) { return v.status === 'pending'; });
       var done = state.ccwVerifications.filter(function (v) { return v.status !== 'pending'; });
@@ -5198,7 +5342,6 @@
         var act = btn.getAttribute('data-adm');
         var id = btn.getAttribute('data-id');
         var need = { coin: 'user.coins', ban: 'user.ban', mute: 'group.manage', dissolve: 'group.manage',
-          'reply-assistant': 'assistant.reply', 'create-assistant': 'assistant.reply', 'assistant-by-code': 'assistant.reply',
           'approve-ccw': 'ccw.approve', 'reject-ccw': 'ccw.approve',
           resolve: 'report.handle', 'r-delete': 'report.handle', 'r-warn': 'report.handle', 'r-ban': 'report.handle',
           'fb-reply': 'report.handle', 'team-review': 'team.approve' }[act];
@@ -5237,43 +5380,39 @@
           $('adminCoinTarget').textContent = m ? (m.name + '（' + (m.email || '') + '）· 当前 ' + (m.coins || 0) + ' 金币') : '';
           $('adminCoinDelta').value = ''; $('adminCoinReason').value = '';
           $('adminCoinModal').classList.remove('hidden');
-        } else if (act === 'reply-assistant') {
-          var convA = state.conversations.find(function (x) { return x.id === id; });
-          if (convA) {
-            state.activeConv = convA.id; state.quote = null; $('quoteBar').classList.add('hidden');
-            setNav('chat'); renderConversations(); renderChat();
-          }
-        } else if (act === 'assistant-by-code' && isCloud) {
-          var inp = $('assistantSearchKey');
-          if (inp) inp.value = id;
-          var find = $('btnAssistantFind');
-          if (find) find.click();
-        } else if (act === 'create-assistant' && m && isCloud) {
-          var aid = state.currentUser.id;
-          api('/rest/v1/conversations', {
-            method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
-            body: JSON.stringify({ name: ASSISTANT_NAME, type: 'direct', is_assistant: true, created_by: aid, description: '由管理员或 AI 接管回复的官方助手会话' })
-          }).then(function (rows) {
-            var cid = rows[0].id;
-            return api('/rest/v1/conversation_members', {
-              method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
-              body: JSON.stringify([{ conversation_id: cid, user_id: m.id, role: 'member' }, { conversation_id: cid, user_id: aid, role: 'admin' }])
-            }).then(function () { return cid; });
-          }).then(function (cid) {
-            var welcome = '欢迎加入 TeamFlow！我是 TeamFlow 小助手，有任何问题可以直接在这里留言，管理员会在这里回复你。';
-            return api('/rest/v1/messages', {
-              method: 'POST', headers: cloudHeaders(),
-              body: JSON.stringify({ conversation_id: cid, sender_id: aid, content: welcome, kind: 'text', meta: { assistant: true } })
-            }).then(function () {
-              state.conversations.unshift({ id: cid, name: ASSISTANT_NAME, type: 'direct', isAssistant: true,
-                memberIds: [m.id, aid], ownerId: aid, pinned: false, muted: false, slowMode: false,
-                announcement: '', announcementUrgent: false, announcementAck: [], unread: 0, desc: '',
-                allowInvite: true, muteAll: false, inviteConfirm: false, memberRoles: {}, memberMute: {}, memberTitles: {} });
-              state.messages[cid] = [{ id: uid(), sender: aid, text: welcome, kind: 'text', time: nowLabel(), meta: { assistant: true } }];
-              adminLog('建立小助手会话', m.name);
-              renderAdmin(); renderConversations(); renderChat();
-            }).catch(function () {});
-          }).catch(function (err) { showAlert('操作失败', '建立失败：' + err.message, { tone: 'danger' }); });
+        } else if (act === 'grant-assistant-official' || act === 'revoke-assistant-official') {
+          if (!isAdmin()) { showAlert('提示', '仅主管理员可发放官方头衔', { tone: 'warn' }); return; }
+          var grantAsst = act === 'grant-assistant-official';
+          callRpc('admin_set_official_title', { p_subject: 'assistant', p_grant: grantAsst }, '', '', function () {
+            state.assistantOfficial = grantAsst;
+            renderAdmin(); renderChat(); updateBadges();
+            showToast(grantAsst ? '已授予「官方」' : '已撤销「官方」', ASSISTANT_NAME);
+          });
+        } else if (act === 'grant-official' || act === 'revoke-official') {
+          if (!isAdmin()) { showAlert('提示', '仅主管理员可发放官方头衔', { tone: 'warn' }); return; }
+          var grantMem = act === 'grant-official';
+          callRpc('admin_set_official_title', { p_subject: id, p_grant: grantMem }, '', '', function () {
+            var target = memberByKey(id);
+            if (target) target.title = grantMem ? '官方' : '';
+            if (state.currentUser && (state.currentUser.code === id || state.currentUser.email === id || state.currentUser.id === id)) {
+              state.currentUser.title = grantMem ? '官方' : '';
+            }
+            renderAdmin(); renderSettingsPane(); renderChat(); updateBadges();
+            showToast(grantMem ? '已授予「官方」头衔' : '已撤销「官方」头衔', target ? target.name : id);
+          });
+        } else if (act === 'clear-all-teams') {
+          if (!isAdmin()) { showAlert('提示', '仅主管理员可清空所有团队', { tone: 'warn' }); return; }
+          askConfirm('清空所有团队', '将删除全部团队、申请编号与团队通知，并清理所有人因团队产生的头衔。此操作不可撤销，确定继续？', { tone: 'danger' }).then(function (ok) {
+            if (!ok) return;
+            callRpc('admin_clear_all_teams', {}, '', '', function (res) {
+              state.teams = []; state.teamMembers = []; state.teamCodes = [];
+              state.members.forEach(function (x) { x.title = ''; });
+              state.currentUser.title = '';
+              state.notifications = state.notifications.filter(function (n) { return n.type !== 'team'; });
+              renderAdmin(); renderTeams(); renderSettingsPane(); renderChat(); renderConversations(); updateBadges();
+              showToast('团队已清空', '已删除 ' + ((res && res.teams) || 0) + ' 个团队，并清理全部团队头衔');
+            });
+          });
         } else if (act === 'approve-ccw') {
           var v0 = state.ccwVerifications.find(function (x) { return x.id === id; });
           if (!v0) return;
@@ -5605,7 +5744,7 @@
       rows.push('<span>团队任期：<b>长期有效</b></span>');
     }
     if (t.badgeTitle && t.status === 'active') {
-      rows.push('<span>认证头衔：<b>' + escapeHtml(t.badgeTitle) + '</b>（群内勋章 / 消息 / 个人主页可见）</span>');
+      rows.push('<span>团队认证名称：<b>' + escapeHtml(t.badgeTitle) + '</b>（仅作团队档案记录，不作为个人头衔显示）</span>');
     }
     if (t.reviewNote) rows.push('<span>审核备注：' + escapeHtml(t.reviewNote) + '</span>');
     return rows.length ? '<div class="team-timeline">' + rows.join('') + '</div>' : '';
@@ -5804,12 +5943,11 @@
         status: 'active', official: true, badgeTitle: t.badge_title || '', expiresAt: t.expires_at || '', termDays: t.term_days || 365 };
       if (idx >= 0) state.teams[idx] = Object.assign({}, state.teams[idx], created);
       else state.teams.unshift(created);
-      if (t.badge_title) state.currentUser.title = t.badge_title;
       if (!state.teamMembers.some(function (m) { return m.team_id === t.id && m.user_id === state.currentUser.id; })) {
         state.teamMembers.push({ team_id: t.id, user_id: state.currentUser.id, role: 'owner', title: t.badge_title || '' });
       }
       $('teamApplyModal').classList.add('hidden');
-      showToast('团队已正式创建', '认证头衔已生效' + (t.expires_at ? ('，任期至 ' + formatDateShort(t.expires_at)) : ''));
+      showToast('团队已正式创建', '团队任期已生效' + (t.expires_at ? ('至 ' + formatDateShort(t.expires_at)) : ''));
       renderTeams(); renderSettingsPane(); renderChat();
       if (isManager()) renderAdmin();
     }).catch(function (err) { $('teamApplyHint').textContent = '创建失败：' + err.message; });
@@ -5839,7 +5977,7 @@
         return '<div class="approve-detail-row"><span>' + r[0] + '</span><div>' + r[1] + '</div></div>';
       }).join('') + '</div>';
     updateTeamApprovePreview(teamId);
-    $('teamApproveTitle').value = t.badgeTitle || ('官方认证 · ' + t.name);
+    $('teamApproveTitle').value = t.badgeTitle || t.name;
     $('teamApproveCode').value = t.status === 'approved' && t.code ? t.code : '';
     var termOpts = ['90', '180', '365', '730', '0'];
     $('teamApproveTerm').value = termOpts.indexOf(String(t.termDays)) >= 0 ? String(t.termDays) : '365';
@@ -5874,7 +6012,7 @@
     var title = $('teamApproveTitle').value.trim();
     var rpc = '', payload = { p_team_id: id, p_note: note };
     if (action === 'approve') {
-      if (!title) { $('teamApproveHint').textContent = '请填写官方认证头衔'; return; }
+      if (!title) { $('teamApproveHint').textContent = '请填写团队认证名称'; return; }
       rpc = 'approve_team_application';
       payload = Object.assign(payload, { p_title: title, p_term_days: parseInt($('teamApproveTerm').value, 10) || 0,
         p_code_days: parseInt($('teamApproveCodeDays').value, 10) || 7, p_code: $('teamApproveCode').value.trim().toUpperCase() });
@@ -5977,10 +6115,9 @@
       });
     }).then(function () {
       t.status = 'dissolved'; t.official = false;
-      if (state.currentUser.title === t.badgeTitle) state.currentUser.title = '';
       state.teamMembers = state.teamMembers.filter(function (m) { return m.team_id !== t.id; });
       $('teamDissolveModal').classList.add('hidden');
-      showToast('团队已解散', '已完成身份验证，官方头衔已同步移除');
+      showToast('团队已解散', '已完成身份验证');
       renderTeams(); renderSettingsPane(); renderChat();
       if (isManager()) renderAdmin();
     }).catch(function (err) { $('teamDissolveHint').textContent = '验证未通过：' + err.message; })

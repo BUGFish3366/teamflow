@@ -379,7 +379,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v33 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v35 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -486,7 +486,8 @@
                   <button type="button" class="admin-nav-btn" data-atab="users">用户管理</button>
                   <button type="button" class="admin-nav-btn" data-atab="groups">群聊管理</button>
                   <button type="button" class="admin-nav-btn" data-atab="prices">商城定价</button>
-                  <button type="button" class="admin-nav-btn" data-atab="assistant">小助手<i class="tab-badge hidden" data-atabbadge="assistant"></i></button>
+                  <button type="button" class="admin-nav-btn" data-atab="official">官方头衔</button>
+                  <button type="button" class="admin-nav-btn" data-atab="assistant">小助手消息<i class="tab-badge hidden" data-atabbadge="assistant"></i></button>
                   <button type="button" class="admin-nav-btn" data-atab="ccw">投币核验<i class="tab-badge hidden" data-atabbadge="ccw"></i></button>
                   <button type="button" class="admin-nav-btn" data-atab="teams">团队审批<i class="tab-badge hidden" data-atabbadge="teams"></i></button>
                   <button type="button" class="admin-nav-btn" data-atab="reports">举报审批<i class="tab-badge hidden" id="adminReportBadge" data-atabbadge="reports"></i></button>
@@ -547,7 +548,7 @@
                     <div class="settings-block-head"><span>基本资料</span></div>
                     <div class="setting-row"><span><strong>头像与昵称</strong><small>上传个人头像，设置昵称、分组、签名与在线状态</small></span><button type="button" class="ghost-btn" id="btnEditProfile">编辑资料</button></div>
                     <div class="setting-row"><span><strong>成员 ID</strong><small id="settingsMemberCode">—</small></span></div>
-                    <div class="setting-row"><span><strong>官方认证头衔</strong><small id="settingsMemberTitle">暂无认证团队头衔</small></span></div>
+                    <div class="setting-row"><span><strong>官方头衔</strong><small id="settingsMemberTitle">暂无官方头衔（由主管理员发放）</small></span></div>
                     <div class="setting-row"><span><strong>个人主页</strong><small>查看自己的资料卡与公开动态</small></span><button type="button" class="ghost-btn" id="btnViewMyProfile">查看主页</button></div>
                   </div>
                 </div>
@@ -637,7 +638,7 @@
                   <h3>更多</h3>
                   <p class="settings-lead">TeamFlow · 免费、不限人数的网页即时通讯</p>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v33 · 后台左侧竖排导航 / 分页自然宽度 / 待受理红点 / 头像自定义</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v35 · 小助手消息独立栏 / 独立客服头像 / 群功能仅群内可用</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong><small>注册与登录前需阅读并同意</small></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                     <div class="setting-row"><span><strong>数据存储与保留</strong><small>GitHub Pages 仅托管静态页面，消息与账号存于云端免费数据库；聊天记录默认保留 90 天后自动清理</small></span></div>
                     <div class="setting-row"><span><strong>金币规则</strong><small>金币仅来自共创世界指定作品投币 1:1 核验或管理员调整，签到不发放金币</small></span></div>
@@ -1143,7 +1144,7 @@
       <div class="modal-header"><h3>凭申请编号创建团队</h3><button type="button" class="icon-btn" data-close="teamApplyModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
-      <p class="hint">管理员审批通过后会给你发送专属申请编号。输入编号即可正式创建团队，认证头衔与团队任期从创建成功时生效。</p>
+      <p class="hint">管理员审批通过后会给你发送专属申请编号。输入编号即可正式创建团队，团队任期从创建成功时生效（个人「官方」头衔由主管理员单独发放）。</p>
       <label class="field-label" for="teamApplyCode">审批下发的申请编号</label>
       <input id="teamApplyCode" class="text-input" placeholder="例如 TF-2026-A1B2C3" />
       <label class="field-label" for="teamApplyName">团队名称（选填，留空沿用审批通过的名称）</label>
@@ -1258,8 +1259,8 @@
       <div class="team-approve-detail" id="teamApproveDetail"></div>
       <div class="team-approve-preview hidden" id="teamApprovePreview"></div>
       <div class="form-two-col">
-        <div><label class="field-label" for="teamApproveTitle">官方认证头衔</label>
-          <input id="teamApproveTitle" class="text-input" maxlength="20" placeholder="例如：官方认证 · 星辰工作室" /></div>
+        <div><label class="field-label" for="teamApproveTitle">团队认证名称</label>
+          <input id="teamApproveTitle" class="text-input" maxlength="20" placeholder="例如：星辰工作室（不作为个人头衔）" /></div>
         <div><label class="field-label" for="teamApproveCode">指定申请编号（选填，留空自动生成）</label>
           <input id="teamApproveCode" class="text-input" maxlength="24" placeholder="例如 TF-2026-A1B2C3" /></div>
       </div>

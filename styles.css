@@ -1223,3 +1223,39 @@ html[data-theme="dark"] .fireworks-caption { background: rgba(36, 41, 52, .88); 
 @media (max-width: 620px) {
   .approve-detail-grid { grid-template-columns: 1fr; }
 }
+
+/* ===== v34：管理后台「小助手客服」独立工作台 ===== */
+.desk-shell { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 14px; margin-top: 14px; min-height: 440px; }
+.desk-list { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); min-width: 0; }
+.desk-list .inline-input { display: flex; gap: 6px; }
+.desk-conv-list { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; max-height: 390px; }
+.desk-conv-item { display: flex; flex-direction: column; gap: 5px; width: 100%; text-align: left; padding: 9px 10px; border: 1px solid transparent; border-radius: 10px; background: var(--surface-soft); cursor: pointer; transition: background .15s, border-color .15s; }
+.desk-conv-item:hover { background: var(--surface-hover); }
+.desk-conv-item.active { background: var(--brand-soft); border-color: rgba(51,112,255,.28); }
+.desk-conv-name { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink); min-width: 0; }
+.desk-conv-name > span { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.desk-conv-name small { font-size: 10.5px; color: var(--text-faint); }
+.desk-conv-name .unread-dot { font-style: normal; flex: 0 0 auto; }
+.desk-conv-preview { font-size: 11px; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk-pane { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); min-width: 0; overflow: hidden; }
+.desk-pane-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface-soft); }
+.desk-pane-head > div { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.desk-pane-head strong { font-size: 13px; color: var(--ink); }
+.desk-pane-head small { font-size: 11px; color: var(--text-faint); margin-top: 2px; }
+.desk-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; max-height: 370px; }
+.desk-msg { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; max-width: 82%; }
+.desk-msg.bot { align-self: flex-end; align-items: flex-end; }
+.desk-msg-meta { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--text-faint); }
+.desk-msg-meta strong { color: var(--text-sub); font-weight: 600; font-size: 11px; }
+.desk-pane > .quick-reply-bar { margin: 0 16px 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
+.desk-pane > .inline-input { padding: 0 16px 14px; }
+@container admin (max-width: 720px) {
+  .desk-shell { grid-template-columns: 1fr; }
+  .desk-conv-list { max-height: 180px; }
+}
+
+/* v35：TeamFlow 小助手独立客服头像（不使用主管理员个人头像） */
+.assistant-avatar { background: linear-gradient(135deg, #4f46e5, #3370ff) !important; color: #fff !important; font-size: 0; }
+.assistant-avatar svg { display: block; }
+html[data-theme="dark"] .assistant-avatar { background: linear-gradient(135deg, #5b5bf0, #5b8cff) !important; }
+.composer-toolbar .tool-btn.hidden { display: none; }
