@@ -4496,7 +4496,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v39 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v40 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -4626,7 +4626,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v39] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v40] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -4645,7 +4645,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v39 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v40 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
