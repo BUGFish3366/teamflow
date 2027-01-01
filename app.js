@@ -110,6 +110,7 @@
     { key: 'assistant.reply', label: '小助手代发', desc: '以 TeamFlow 小助手身份回复' },
     { key: 'ccw.approve', label: '投币核验', desc: '核准共创世界投币 1:1 入账' },
     { key: 'team.approve', label: '团队审批', desc: '发放申请编号与审批官方认证团队' },
+    { key: 'official.title', label: '官方头衔', desc: '按成员 ID 授予或撤销「官方」头衔' },
     { key: 'audit.view', label: '查看全部日志', desc: '查看所有管理员的操作审计日志' }
   ];
   var SETTINGS_KEY = 'teamflow_settings_v1';
@@ -261,14 +262,15 @@
   function isAtAllMessage(m) {
     return !!m && (/@全体成员|@所有人/.test(m.text || '') || !!(m.meta && m.meta.atAll));
   }
-  function isAssistantSeatId(id) {
+  // 客服席位只在具体的小助手会话上下文里成立，不能按管理员角色全局封禁个人账号
+  function isAssistantSeatId(id, convOverride) {
     if (!id) return false;
-    var all = state.assistantConvs.concat(state.conversations.filter(function (c) { return c.isAssistant; }));
-    return all.some(function (c) { return isAssistantIdentityMember(c, { id: id }); });
+    var conv = convOverride === undefined ? currentConv() : convOverride;
+    return !!(conv && conv.isAssistant && isAssistantIdentityMember(conv, { id: id }));
   }
-  function canPokeTarget(id) {
-    var cur = currentConv();
-    return !!id && id !== (state.currentUser && state.currentUser.id) && !isAssistantSeatId(id) && !(cur && cur.isAssistant);
+  function canPokeTarget(id, convOverride) {
+    var cur = convOverride === undefined ? currentConv() : convOverride;
+    return !!id && id !== (state.currentUser && state.currentUser.id) && !isAssistantSeatId(id, cur) && !(cur && cur.isAssistant);
   }
   var deferredInstallPrompt = null;
 
@@ -1359,7 +1361,7 @@
   function enterApp() {
     $('loginView').classList.add('hidden');
     $('mainView').classList.remove('hidden');
-    setTeamAvatarSlot('railAvatar', state.currentUser.avatarUrl || '', state.currentUser.color || '#3370ff', state.currentUser.name || 'T');
+    refreshSelfAvatarSlots();
     $('settingsEmail').textContent = state.currentUser.email || state.currentUser.name;
     cleanupNoisyNotices();
     state.status = state.currentUser.status || state.status || 'online';
@@ -2007,6 +2009,9 @@
     $('typingIndicator').classList.add('hidden');
     setDetailMode('overview');
     $('detailTitle').textContent = conv.type === 'group' ? '群资料概览' : '会话详情';
+    $('detailPanel').classList.remove('hidden');
+    syncDetailToggle();
+    window.dispatchEvent(new Event('tf-layout-change'));
     renderConversations(); renderChat(); syncRealtimeChannel();
   }
   function renderAnnouncementBar(conv) {
@@ -2079,12 +2084,14 @@
       if (moreCele) moreCele.classList.add('hidden');
       var gsBtn = $('btnGroupSettings');
       if (gsBtn) gsBtn.classList.add('hidden');
+      var convAddBtn0 = $('btnConvAddFriend');
+      if (convAddBtn0) convAddBtn0.classList.add('hidden');
       $('chatHeaderAvatar').innerHTML = '';
       $('messageList').innerHTML = '<div class="empty-state"><div class="empty-illustration">' + ico('message') + '</div><h4>开始聊天</h4><p>选择左侧会话，或点击「+」发起单聊、创建群聊。</p><button type="button" class="primary-btn" id="btnChatEmptyNew">发起会话</button></div>';
       var b = $('btnChatEmptyNew'); if (b) b.addEventListener('click', openNewChat);
       $('composer').classList.add('hidden'); $('detailPanel').classList.add('hidden');
       $('quickReplyBar').classList.add('hidden');
-      setDetailMode('overview');
+      setDetailMode('overview'); syncDetailToggle();
       return;
     }
     var other = conv.type === 'direct' ? memberById(conv.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || conv.memberIds[0]) : null;
@@ -2114,6 +2121,13 @@
     if (moreCele) moreCele.classList.toggle('hidden', conv.type !== 'group');
     var gsBtn = $('btnGroupSettings');
     if (gsBtn) gsBtn.classList.toggle('hidden', conv.type !== 'group');
+    var convAddBtn = $('btnConvAddFriend');
+    if (convAddBtn) {
+      var headerCanAdd = !!(conv.type === 'direct' && other && other.id && other.id !== (state.currentUser && state.currentUser.id) &&
+        !isFriend(other.id) && !isAssistantIdentityMember(conv, other) && !conv.isAssistant);
+      convAddBtn.classList.toggle('hidden', !headerCanAdd);
+      convAddBtn.setAttribute('data-add-key', headerCanAdd ? (other.code || other.email || other.id) : '');
+    }
     renderAnnouncementBar(conv);
     var list = state.messages[conv.id] || [];
     var searchQ = ($('msgSearchInput').value || '').trim().toLowerCase();
@@ -2755,6 +2769,9 @@
         '<label class="detail-setting"><span>消息免打扰</span><input type="checkbox" data-setting="muted"' + (conv.muted ? ' checked' : '') + '/></label>' +
         '<button type="button" class="hm-action-btn" data-dact="groupTodo"><span>+</span>发起群待办</button></div>';
     } else {
+      var otherDetail = conv.type === 'direct' ? memberById(conv.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || conv.memberIds[0]) : null;
+      var canAddFriend = !!(otherDetail && otherDetail.id && otherDetail.id !== (state.currentUser && state.currentUser.id) &&
+        !isFriend(otherDetail.id) && !isAssistantIdentityMember(conv, otherDetail) && !conv.isAssistant);
       html = '<div class="detail-section-title"><span>会话设置</span></div>' +
         '<label class="detail-setting"><span>置顶会话</span><input type="checkbox" data-setting="pinned"' + (conv.pinned ? ' checked' : '') + '/></label>' +
         '<label class="detail-setting"><span>免打扰</span><input type="checkbox" data-setting="muted"' + (conv.muted ? ' checked' : '') + '/></label>' +
@@ -2767,7 +2784,9 @@
             (asstIdent ? ' <span class="member-code">官方客服</span>' : (m.code ? ' <span class="member-code">' + escapeHtml(m.code) + '</span>' : '')) + '</div>' +
             '<div class="detail-member-meta">' + escapeHtml(STATUS_LABELS[statusOf(m)] || '在线') + '</div></div>' +
             (isMe || asstIdent || conv.isAssistant ? '' : '<button type="button" class="hm-mini-btn" data-dact="poke" data-id="' + escapeHtml(m.id) + '">戳</button>') + '</div>';
-        }).join('') + '</div>';
+        }).join('') + '</div>' +
+        (canAddFriend ? '<div class="qq-card-foot"><button type="button" class="hm-manage-btn detail-add-friend" data-dact="addFriend" data-id="' +
+          escapeHtml(otherDetail.code || otherDetail.email || otherDetail.id) + '">+ 加为好友</button></div>' : '');
     }
     $('detailBody').innerHTML = html;
     Array.prototype.forEach.call($('detailBody').querySelectorAll('[data-setting]'), function (input) {
@@ -2785,7 +2804,8 @@
         else if (act === 'groupSettings') openGroupSettings();
         else if (act === 'announcement') openAnnouncement();
         else if (act === 'groupTodo') openTodoModal(true);
-        else if (act === 'poke') pokeMember(id);
+        else if (act === 'addFriend') sendFriendRequestTo(id, '');
+        else if (act === 'poke') pokeMember(id, conv);
         else if (act === 'remove') removeMember(id);
         else if (act === 'nickname') openNicknameModal(id);
         else if (act === 'memberCard') {
@@ -2799,7 +2819,7 @@
             var rect = btn.getBoundingClientRect();
             showContextMenu(rect.left, rect.bottom + 4,
               [{ id: 'nick', label: '设置群名片', icon: 'at', run: function () { openNicknameModal(id); } }]
-                .concat(canPokeTarget(id) ? [{ id: 'poke', label: '戳一戳', icon: 'poke', run: function () { pokeMember(id); } }] : [])
+                .concat(canPokeTarget(id, conv) ? [{ id: 'poke', label: '戳一戳', icon: 'poke', run: function () { pokeMember(id, conv); } }] : [])
                 .concat(canManageGroupSettings(conv) ? [
                 { id: 'title', label: '设置群头衔', icon: 'star', run: function () { state.groupSettingsTab = 'nickname'; openGroupSettings(); } },
                 { id: 'mute', label: '固定禁言', icon: 'mute', run: function () { state.groupMuteTarget = id; state.groupSettingsTab = 'mute'; openGroupSettings(); } }
@@ -2820,6 +2840,10 @@
     var row = Object.assign({ conversation_id: conv.id, user_id: userId }, patch || {});
     if (isCloud) cloudUpsert('conversation_members', row).catch(function () {});
       }
+  function syncDetailToggle() {
+    var panel = $('detailPanel'), btn = $('btnToggleDetail');
+    if (btn && panel) btn.classList.toggle('active', !panel.classList.contains('hidden'));
+  }
   function setDetailMode(mode) {
     state.detailMode = mode;
     var panel = $('detailPanel');
@@ -2836,7 +2860,8 @@
     state.groupSettingsTab = state.groupSettingsTab || 'info';
     $('detailTitle').textContent = '群管理 · ' + convDisplayName(conv);
     $('detailPanel').classList.remove('hidden');
-    setDetailMode('manage');
+    setDetailMode('manage'); syncDetailToggle();
+    window.dispatchEvent(new Event('tf-layout-change'));
     renderGroupSettings();
   }
   function closeGroupSettings() {
@@ -3084,7 +3109,7 @@
           if (isGroupOwner(conv) && !isMe && x.role !== '群主') {
             acts.push({ id: 'role', label: x.role === '管理员' ? '撤销管理员' : '设为管理员', icon: 'shield' });
           }
-          if (canPokeTarget(x.m.id)) acts.push({ id: 'poke', label: '戳一戳', icon: 'poke' });
+          if (canPokeTarget(x.m.id, conv)) acts.push({ id: 'poke', label: '戳一戳', icon: 'poke' });
           acts.push({ id: 'nick', label: '查看名片 / 群昵称', icon: 'user' });
           var moreBtn = acts.length
             ? '<button type="button" class="gs-member-more" data-gsm-more="1" data-id="' + escapeHtml(x.m.id) + '" title="更多操作" aria-label="更多操作">' +
@@ -3129,7 +3154,7 @@
             renderGroupSettings();
           } });
         }
-        if (canPokeTarget(id)) arr.push({ id: 'poke', label: '戳一戳', icon: 'poke', run: function () { pokeMember(id); } });
+        if (canPokeTarget(id, conv)) arr.push({ id: 'poke', label: '戳一戳', icon: 'poke', run: function () { pokeMember(id, conv); } });
         arr.push({ id: 'nick', label: '查看名片 / 设置群昵称', icon: 'user', run: function () { openNicknameModal(id); } });
         return arr;
       };
@@ -3162,7 +3187,7 @@
               saveConvSettings(conv);
               appendMessage({ id: uid(), sender: myId, text: memberById(id).name + ' 已被移出群聊', kind: 'system', time: nowLabel(), meta: { system_event: 'member.removed' } });
             });
-          } else if (act === 'poke') pokeMember(id);
+          } else if (act === 'poke') pokeMember(id, conv);
           else if (act === 'nick') openNicknameModal(id);
         });
       });
@@ -3233,7 +3258,7 @@
           state.conversations = state.conversations.filter(function (x) { return x.id !== conv.id; });
           state.activeConv = null;
           $('detailPanel').classList.add('hidden');
-          setDetailMode('overview');
+          setDetailMode('overview'); syncDetailToggle();
           renderConversations(); renderChat();
         });
       });
@@ -3248,7 +3273,7 @@
           state.activeConv = null;
           if (isCloud) api('/rest/v1/conversations?id=eq.' + encodeURIComponent(conv.id), { method: 'DELETE', headers: cloudHeaders() }).catch(function () {});
           $('detailPanel').classList.add('hidden');
-          setDetailMode('overview');
+          setDetailMode('overview'); syncDetailToggle();
           renderConversations(); renderChat(); renderAdmin();
         });
       });
@@ -3291,8 +3316,8 @@
   });
   function pokeMember(targetId, convOverride) {
     if (!state.currentUser || !targetId || targetId === state.currentUser.id) return;
-    var cur = currentConv();
-    if ((cur && cur.isAssistant) || (convOverride && convOverride.isAssistant) || isAssistantSeatId(targetId)) {
+    var cur = convOverride === null ? null : currentConv();
+    if ((cur && cur.isAssistant) || (convOverride && convOverride.isAssistant) || isAssistantSeatId(targetId, convOverride === undefined ? cur : convOverride)) {
       showToast(ASSISTANT_NAME + ' 不支持拍一拍', '', { tone: 'warn' });
       return;
     }
@@ -3426,12 +3451,12 @@
           ? '<button type="button" class="ghost-btn" data-pvact="unblock">解除屏蔽</button>'
           : (isFriend(id)
             ? '<button type="button" class="primary-btn" data-pvact="chat">发消息</button>' +
-              (canPokeTarget(id) ? '<button type="button" class="ghost-btn" data-pvact="poke">戳一戳</button>' : '') +
+              (canPokeTarget(id, null) ? '<button type="button" class="ghost-btn" data-pvact="poke">戳一戳</button>' : '') +
               '<button type="button" class="ghost-btn" data-pvact="remove">移除好友</button>' +
               '<button type="button" class="ghost-btn danger" data-pvact="block">屏蔽</button>'
             : '<button type="button" class="primary-btn" data-pvact="add">加为好友</button>' +
               '<button type="button" class="ghost-btn" data-pvact="temp">临时对话</button>' +
-              (canPokeTarget(id) ? '<button type="button" class="ghost-btn" data-pvact="poke">戳一戳</button>' : '') +
+              (canPokeTarget(id, null) ? '<button type="button" class="ghost-btn" data-pvact="poke">戳一戳</button>' : '') +
               '<button type="button" class="ghost-btn danger" data-pvact="block">屏蔽</button>')) + '</div>';
     $('profileViewModal').classList.remove('hidden');
     var bEdit = $('btnPvEdit'); if (bEdit) bEdit.addEventListener('click', function () { $('profileViewModal').classList.add('hidden'); $('btnEditProfile').click(); });
@@ -3441,7 +3466,7 @@
         $('profileViewModal').classList.add('hidden');
         if (act === 'chat') startDirectChat(id);
         else if (act === 'temp') openTempChat(id);
-        else if (act === 'poke') pokeMember(id);
+        else if (act === 'poke') pokeMember(id, null);
         else if (act === 'add') sendFriendRequestTo(m.code || m.email, '');
         else if (act === 'unblock') callRpc('unblock_member', { p_code: m.code || m.email }, '已解除屏蔽', m.name);
         else if (act === 'remove') askConfirm('移除好友', '确定将 ' + m.name + ' 从「我的好友」中移除？', { tone: 'danger' }).then(function (ok) { if (ok) callRpc('remove_friend', { p_code: m.code || m.email }, '已移除好友', m.name); });
@@ -3466,14 +3491,23 @@
       method: 'DELETE', headers: cloudHeaders()
     }).catch(function () {});
   }
+  var btnConvAddFriend = $('btnConvAddFriend');
+  if (btnConvAddFriend) btnConvAddFriend.addEventListener('click', function () {
+    var key = btnConvAddFriend.getAttribute('data-add-key');
+    if (key) sendFriendRequestTo(key, '');
+  });
   $('btnToggleDetail').addEventListener('click', function () {
     var panel = $('detailPanel');
     panel.classList.toggle('hidden');
     if (!panel.classList.contains('hidden')) closeGroupSettings();
+    syncDetailToggle();
+    window.dispatchEvent(new Event('tf-layout-change'));
   });
   $('btnCloseDetail').addEventListener('click', function () {
     $('detailPanel').classList.add('hidden');
     setDetailMode('overview');
+    syncDetailToggle();
+    window.dispatchEvent(new Event('tf-layout-change'));
   });
   $('btnNewChat').addEventListener('click', openNewChat);
 
@@ -4400,7 +4434,7 @@
   $('btnViewMyProfile').addEventListener('click', function () { if (state.currentUser) openProfileView(state.currentUser.id); });
   $('btnHeroViewProfile').addEventListener('click', function () { $('btnViewMyProfile').click(); });
   $('btnHeroEditProfile').addEventListener('click', function () { $('btnEditProfile').click(); });
-  $('btnGoShopBg').addEventListener('click', function () { state.shopTab = 'background'; setNav('shop'); });
+  $('btnGoShopBg').addEventListener('click', function () { showToast('商场下个版本开放', '聊天背景设置暂不可用'); });
   $('btnRefreshMyReports').addEventListener('click', function () { refreshCloudData(); renderSettingsPane(); });
   var pwdMode = 'old';
   Array.prototype.forEach.call(document.querySelectorAll('#pwdModeTabs [data-pwdmode]'), function (btn) {
@@ -4496,7 +4530,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v40 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v43 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -4626,7 +4660,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v40] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v43] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -4645,7 +4679,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v40 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v43 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -4896,6 +4930,18 @@
 
   function renderShop() {
     updateCoinDisplays();
+    $('shopTabs').classList.add('hidden');
+    $('coinLedger').classList.add('hidden');
+    $('shopGrid').classList.remove('hidden');
+    $('shopGrid').innerHTML = '<div class="vip-coming"><div class="vip-coming-art">' +
+      '<svg viewBox="0 0 120 120" fill="none" aria-hidden="true">' +
+      '<circle cx="60" cy="60" r="52" fill="var(--brand-soft)"/>' +
+      '<path d="M36 44h48l-4 44H40z" fill="var(--brand)" opacity=".88"/>' +
+      '<path d="M48 44v-6a12 12 0 0 1 24 0v6" stroke="var(--brand-dark)" stroke-width="5" stroke-linecap="round"/>' +
+      '<circle cx="60" cy="66" r="7" fill="#ffd166"/>' +
+      '</svg></div><span class="tag-badge admin">即将上线</span>' +
+      '<h4>商场</h4><p>下个版本开放</p></div>';
+    return;
     var tab = state.shopTab;
     Array.prototype.forEach.call(document.querySelectorAll('[data-stab]'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-stab') === tab);
@@ -5453,6 +5499,40 @@
       return { url: 'storage:' + path, name: file.name, preview: URL.createObjectURL(file) };
     });
   }
+  function bindDeskResizer() {
+    var shell = document.querySelector('.desk-shell'), handle = $('deskResizerY');
+    if (!shell || !handle) return;
+    var KEY = 'tf_desk_height_v43', MIN = 420, DEFAULT = 640;
+    var saved = Number(readJson(KEY, DEFAULT));
+    function maxH() { return Math.max(MIN, window.innerHeight - 180); }
+    function apply(h, save) {
+      var cur = Math.min(maxH(), Math.max(MIN, isFinite(h) && h > 0 ? h : DEFAULT));
+      shell.style.setProperty('--desk-height', Math.round(cur) + 'px');
+      if (save) writeJson(KEY, Math.round(cur));
+    }
+    apply(saved, false);
+    var dragging = false, startY = 0, startH = 0;
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      dragging = true; startY = e.clientY; startH = shell.getBoundingClientRect().height;
+      handle.classList.add('dragging');
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    handle.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      apply(startH + (e.clientY - startY), false);
+    });
+    function endDrag(e) {
+      if (!dragging) return;
+      dragging = false; handle.classList.remove('dragging');
+      try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
+      writeJson(KEY, Math.round(shell.getBoundingClientRect().height));
+    }
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+    handle.addEventListener('dblclick', function () { apply(DEFAULT, true); });
+  }
   function renderAssistantDesk(body) {
     var deskConvs = state.assistantConvs.slice().sort(function (a, b) {
       var la = (state.assistantMessages[a.id] || []).slice(-1)[0];
@@ -5523,9 +5603,11 @@
           '<textarea id="deskReplyInput" class="text-input desk-reply-input" rows="3" maxlength="2000" placeholder="以 ' + escapeHtml(ASSISTANT_NAME) + ' 身份输入回复…"></textarea>' +
           '<div class="desk-composer-foot"><span class="hint">Enter 发送 · Shift + Enter 换行</span>' +
           '<button type="button" class="primary-btn" id="btnDeskSend">发送</button></div></div>'
-        : '<div class="admin-empty">选择左侧会话，或按成员 ID 建立客服会话</div>') + '</div></div>' +
+        : '<div class="admin-empty">选择左侧会话，或按成员 ID 建立客服会话</div>') + '</div>' +
+      '<div class="desk-resizer-y" id="deskResizerY" title="上下拖动调整客服消息区高度，双击恢复默认"></div></div>' +
       renderAssistantDeskConfig();
     bindAdminTable(body);
+    bindDeskResizer();
     var findBtn = $('btnAssistantFind');
     if (findBtn) findBtn.addEventListener('click', function () {
       var key = ($('assistantSearchKey').value || '').trim();
@@ -5751,7 +5833,7 @@
       subadmins: null, users: 'user.coins', groups: 'group.manage', prices: 'shop.price',
       assistant: 'assistant.reply', ccw: 'ccw.approve', teams: 'team.approve',
       reports: 'report.handle', bans: 'user.ban', feedbacks: 'report.handle', logs: 'audit.view',
-      official: null
+      official: 'official.title'
     };
     var adminTabIcons = {
       overview: 'poll', subadmins: 'shield', users: 'users', groups: 'message',
@@ -5777,27 +5859,43 @@
     if (pill) pill.textContent = isAdmin() ? '主管理员' : '副管理员 · ' + (state.myPermissions.length + ' 项权限');
     var body = $('adminBody');
     if (tab === 'official') {
-      if (!isAdmin()) { body.innerHTML = '<div class="admin-empty">仅主管理员可发放或撤销「官方」头衔</div>'; return; }
+      if (!isAdmin() && !can('official.title')) { body.innerHTML = '<div class="admin-empty">没有官方头衔权限</div>'; return; }
       var asstOn = !!state.assistantOfficial;
-      var officialRows = state.members.map(function (m) {
-        var on = m.title === '官方';
-        return '<tr><td>' + avatarHtml(m, true) + ' ' + escapeHtml(m.name) + '</td><td>' + escapeHtml(m.code || '—') +
-          '</td><td>' + escapeHtml(m.email || '—') + '</td><td>' +
-          (on ? '<span class="medal-badge official">官方</span>' : '<span class="muted">—</span>') + '</td>' +
-          '<td><button type="button" class="hm-mini-btn" data-adm="' + (on ? 'revoke-official' : 'grant-official') +
-          '" data-id="' + escapeHtml(m.code || m.email || m.id) + '">' + (on ? '撤销' : '授予「官方」') + '</button></td></tr>';
-      }).join('');
-      body.innerHTML = '<div class="settings-block"><div class="settings-block-head"><span>官方头衔发放（固定显示「官方」两字）</span></div>' +
-        '<p class="settings-lead">头衔仅由主管理员发放，与团队认证无关；所有已发放头衔统一显示为纯文字「官方」。</p>' +
-        '<div class="ledger-row"><span><strong>TeamFlow 小助手</strong> · 独立客服身份，不等于你的个人账号</span>' +
-        '<button type="button" class="hm-mini-btn" data-adm="' + (asstOn ? 'revoke-assistant-official' : 'grant-assistant-official') +
-        '" data-id="assistant">' + (asstOn ? '撤销「官方」' : '授予「官方」') + '</button></div></div>' +
-        '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>成员头衔（' + state.members.length + '）</span></div>' +
-        '<table class="admin-table"><thead><tr><th>成员</th><th>ID</th><th>邮箱</th><th>头衔</th><th>操作</th></tr></thead><tbody>' +
-        (officialRows || '<tr><td colspan="5">暂无成员</td></tr>') + '</tbody></table></div>' +
-        '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>清空所有团队</span></div>' +
-        '<p class="hint">删除全部团队、申请编号与团队通知，并清理所有成员因团队产生的头衔；不影响账号、消息、群聊与金币。</p>' +
-        '<button type="button" class="ghost-btn danger" data-adm="clear-all-teams" data-id="">清空所有团队</button></div>';
+      body.innerHTML = '<div class="settings-block"><div class="settings-block-head"><span>官方头衔</span></div>' +
+        '<div class="ledger-row"><span><strong>TeamFlow 小助手</strong></span>' +
+        (isAdmin() ? '<button type="button" class="hm-mini-btn" data-adm="' + (asstOn ? 'revoke-assistant-official' : 'grant-assistant-official') +
+          '" data-id="assistant">' + (asstOn ? '撤销「官方」' : '授予「官方」') + '</button>' : '') + '</div></div>' +
+        '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>按成员 ID 发放</span></div>' +
+        '<div class="inline-input"><input type="text" id="officialSearchInput" class="text-input" maxlength="80" placeholder="输入成员 ID，如 A0001" />' +
+        '<button type="button" class="primary-btn" id="btnOfficialSearch">搜索</button></div>' +
+        '<div id="officialSearchResult" style="margin-top:12px"></div></div>' +
+        (isAdmin() ? '<div class="settings-block" style="margin-top:14px"><div class="settings-block-head"><span>清空所有团队</span></div>' +
+        '<button type="button" class="ghost-btn danger" data-adm="clear-all-teams" data-id="">清空所有团队</button></div>' : '');
+      function renderOfficialResult() {
+        var box = $('officialSearchResult'); if (!box) return;
+        var q = (($('officialSearchInput').value || '')).trim();
+        if (!q) { box.innerHTML = ''; return; }
+        var up = q.toUpperCase(), low = q.toLowerCase();
+        var found = state.members.find(function (m) {
+          return (m.code || '').toUpperCase() === up || (m.email || '').toLowerCase() === low ||
+            (m.id || '') === q || (m.name || '').toLowerCase().indexOf(low) >= 0;
+        });
+        if (found) {
+          var on = found.title === '官方';
+          box.innerHTML = '<div class="ledger-row"><span>' + avatarHtml(found, true) + ' <strong>' + escapeHtml(found.name) + '</strong>' +
+            ' <span class="muted">' + escapeHtml(found.code || '') + (found.email ? ' · ' + escapeHtml(found.email) : '') + '</span>' +
+            (on ? ' <span class="medal-badge official">官方</span>' : '') + '</span>' +
+            '<button type="button" class="hm-mini-btn" data-adm="' + (on ? 'revoke-official' : 'grant-official') +
+            '" data-id="' + escapeHtml(found.code || found.email || found.id) + '">' + (on ? '撤销「官方」' : '授予「官方」') + '</button></div>';
+        } else {
+          box.innerHTML = '<div class="ledger-row"><span class="muted">未找到，可直接按 ID 操作</span><span>' +
+            '<button type="button" class="hm-mini-btn" data-adm="grant-official" data-id="' + escapeHtml(up) + '">授予「官方」</button> ' +
+            '<button type="button" class="hm-mini-btn" data-adm="revoke-official" data-id="' + escapeHtml(up) + '">撤销「官方」</button></span></div>';
+        }
+        bindAdminTable(box);
+      }
+      $('btnOfficialSearch').addEventListener('click', renderOfficialResult);
+      $('officialSearchInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); renderOfficialResult(); } });
       bindAdminTable(body);
       return;
     }
@@ -6046,7 +6144,9 @@
           'approve-ccw': 'ccw.approve', 'reject-ccw': 'ccw.approve',
           resolve: 'report.handle', 'r-delete': 'report.handle', 'r-warn': 'report.handle', 'r-ban': 'report.handle',
           'fb-reply': 'report.handle', 'fb-reply-done': 'report.handle', 'fb-status': 'report.handle',
-          'appeal-status': 'report.handle', 'appeal-reply': 'report.handle', 'team-review': 'team.approve' }[act];
+          'appeal-status': 'report.handle', 'appeal-reply': 'report.handle', 'team-review': 'team.approve',
+          'grant-official': 'official.title', 'revoke-official': 'official.title',
+          'grant-assistant-official': 'official.title', 'revoke-assistant-official': 'official.title' }[act];
         if (need && !can(need)) { showAlert('提示', '你的副管理员权限中未包含此操作', { tone: 'warn' }); return; }
         var m = state.members.find(function (x) { return x.id === id; });
         var c = state.conversations.find(function (x) { return x.id === id; });
@@ -6088,7 +6188,6 @@
           $('adminCoinDelta').value = ''; $('adminCoinReason').value = '';
           $('adminCoinModal').classList.remove('hidden');
         } else if (act === 'grant-assistant-official' || act === 'revoke-assistant-official') {
-          if (!isAdmin()) { showAlert('提示', '仅主管理员可发放官方头衔', { tone: 'warn' }); return; }
           var grantAsst = act === 'grant-assistant-official';
           callRpc('admin_set_official_title', { p_subject: 'assistant', p_grant: grantAsst }, '', '', function () {
             state.assistantOfficial = grantAsst;
@@ -6096,7 +6195,6 @@
             showToast(grantAsst ? '已授予「官方」' : '已撤销「官方」', ASSISTANT_NAME);
           });
         } else if (act === 'grant-official' || act === 'revoke-official') {
-          if (!isAdmin()) { showAlert('提示', '仅主管理员可发放官方头衔', { tone: 'warn' }); return; }
           var grantMem = act === 'grant-official';
           callRpc('admin_set_official_title', { p_subject: id, p_grant: grantMem }, '', '', function () {
             var target = memberByKey(id);
@@ -6365,6 +6463,7 @@
           u: u.indexOf('http') === 0 ? u : config.url.replace(/\/$/, '') + '/storage/v1' + u,
           t: Date.now()
         };
+        refreshSelfAvatarSlots();
         if (!$('pageTeams').classList.contains('hidden')) renderTeams();
         if (!$('pageAdmin').classList.contains('hidden')) renderAdmin();
         if (!$('pageSettings').classList.contains('hidden')) renderSettingsPane();
@@ -6374,6 +6473,12 @@
       }).catch(function () { delete state.teamImagePending[path]; });
     }
     return '';
+  }
+  function refreshSelfAvatarSlots() {
+    var me = state.currentUser;
+    if (!me) return;
+    setTeamAvatarSlot('railAvatar', me.avatarUrl || '', me.color || '#3370ff', me.name || 'T');
+    setTeamAvatarSlot('settingsSideAvatar', me.avatarUrl || '', me.color || '#3370ff', me.name || 'T');
   }
   function cloudImageUrl(val) { return teamImageUrl(val); }
   function teamAvatarHtml(team, cls) {
@@ -7116,6 +7221,80 @@
     if (!t.closest('#contextMenu') && !ctxTrigger) closeContextMenu();
   });
 
+  /* ---------------- 聊天消息区拖拽（上下 + 左右，均带临界范围） ---------------- */
+  function initChatResizer() {
+    var page = $('pageChat'), chat = $('chatPanel'), rx = $('chatResizerX'), ry = $('chatResizerY'), win = $('appWindow');
+    if (!page || !chat || !rx || !ry) return;
+    var WKEY = 'tf_chat_width_v43', HKEY = 'tf_chat_height_v43', MIN_W = 360, MIN_H = 280;
+    var savedW = Number(readJson(WKEY, 0)), savedH = Number(readJson(HKEY, 0));
+    function maxW() {
+      var conv = page.querySelector('.conversation-panel');
+      var det = $('detailPanel');
+      var used = (conv ? conv.getBoundingClientRect().width : 320) + 7 +
+        (det && !det.classList.contains('hidden') ? det.getBoundingClientRect().width : 0);
+      return Math.max(MIN_W, (win ? win.clientWidth : window.innerWidth) - used);
+    }
+    function maxH() { return Math.max(MIN_H, (win ? win.clientHeight : window.innerHeight) - 36 - 20); }
+    function applyW(w, save) {
+      var m = maxW(), cur = Math.min(m, Math.max(MIN_W, isFinite(w) && w > 0 ? w : m));
+      chat.style.setProperty('--chat-width', Math.round(cur) + 'px');
+      chat.classList.toggle('is-x-resized', m - cur > 2);
+      if (save) writeJson(WKEY, Math.round(cur));
+    }
+    function applyH(h, save) {
+      var cur = Math.min(maxH(), Math.max(MIN_H, isFinite(h) && h > 0 ? h : maxH()));
+      chat.style.setProperty('--chat-height', Math.round(cur) + 'px');
+      chat.classList.add('is-y-resized');
+      if (save) writeJson(HKEY, Math.round(cur));
+    }
+    if (savedW > 0) applyW(savedW, false);
+    if (savedH > 0) applyH(savedH, false);
+    var dx = false, startX = 0, startW = 0;
+    rx.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      dx = true; startX = e.clientX; startW = chat.getBoundingClientRect().width;
+      rx.classList.add('dragging'); page.classList.add('is-resizing');
+      try { rx.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    rx.addEventListener('pointermove', function (e) { if (dx) applyW(startW + (e.clientX - startX), false); });
+    function endX(e) {
+      if (!dx) return;
+      dx = false; rx.classList.remove('dragging'); page.classList.remove('is-resizing');
+      try { rx.releasePointerCapture(e.pointerId); } catch (err) {}
+      writeJson(WKEY, Math.round(chat.getBoundingClientRect().width));
+    }
+    rx.addEventListener('pointerup', endX);
+    rx.addEventListener('pointercancel', endX);
+    rx.addEventListener('dblclick', function () { chat.classList.remove('is-x-resized'); writeJson(WKEY, 0); });
+    var dy = false, startY = 0, startH = 0;
+    ry.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      dy = true; startY = e.clientY; startH = chat.getBoundingClientRect().height;
+      ry.classList.add('dragging'); page.classList.add('is-resizing-y');
+      try { ry.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    ry.addEventListener('pointermove', function (e) { if (dy) applyH(startH + (e.clientY - startY), false); });
+    function endY(e) {
+      if (!dy) return;
+      dy = false; ry.classList.remove('dragging'); page.classList.remove('is-resizing-y');
+      try { ry.releasePointerCapture(e.pointerId); } catch (err) {}
+      writeJson(HKEY, Math.round(chat.getBoundingClientRect().height));
+    }
+    ry.addEventListener('pointerup', endY);
+    ry.addEventListener('pointercancel', endY);
+    ry.addEventListener('dblclick', function () {
+      chat.classList.remove('is-y-resized'); chat.style.removeProperty('--chat-height'); writeJson(HKEY, 0);
+    });
+    function clampLayout() {
+      if (Number(readJson(WKEY, 0)) > 0 || chat.classList.contains('is-x-resized')) applyW(chat.getBoundingClientRect().width, false);
+      if (chat.classList.contains('is-y-resized')) applyH(chat.getBoundingClientRect().height, false);
+    }
+    window.addEventListener('resize', clampLayout);
+    window.addEventListener('tf-layout-change', clampLayout);
+  }
+
   /* ---------------- 左侧栏分界拖拽（带临界范围） ---------------- */
   function initPanelResizer() {
     var page = $('pageChat'), handle = $('panelResizer'), win = $('appWindow');
@@ -7178,6 +7357,7 @@
   initPanelResizer();
   updateModeBadge();
   setMaximized(true);
+  initChatResizer();
   showWindow();
   if (isCloud && session && session.access_token) {
     var fresh = (!session.expires_at || session.expires_at - Date.now() > 120000)
