@@ -1,4 +1,4 @@
-const CACHE = 'teamflow-v46';
+const CACHE = 'teamflow-v47';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

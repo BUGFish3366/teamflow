@@ -2011,7 +2011,7 @@
         '<div style="min-width:0;flex:1"><div class="member-name">' + escapeHtml(m.name) + (m.code ? ' <span class="member-code">' + escapeHtml(m.code) + '</span>' : '') + '</div>' +
         '<div class="member-meta">已屏蔽 · ' + escapeHtml(formatCloudTime(b.createdAt)) + '</div></div>' +
         '<span class="contact-card-actions"><button type="button" class="hm-mini-btn" data-cact="unblock" data-id="' + escapeHtml(m.id) + '">解除屏蔽</button></span></div>';
-    }).join('') : '<div class="empty-state" style="grid-column:1/-1"><div class="empty-illustration">' + ico('mute') + '</div><h4>没有屏蔽任何人</h4><p>在成员名片或好友卡片中可屏蔽对方；屏蔽后对方无法给你发私信，群内消息会折叠显示。</p></div>');
+    }).join('') : '<div class="empty-state" style="grid-column:1/-1"><div class="empty-illustration">' + ico('mute') + '</div><h4>没有屏蔽任何人</h4><p>可在临时会话右上角「屏蔽」、成员名片或好友卡片中屏蔽对方；屏蔽后对方无法给你发私信，群内消息会折叠显示。</p></div>');
     bindContactActions($('memberGrid'));
   }
   function renderMembers(dept, query) {
@@ -2276,6 +2276,12 @@
       convAddBtn.classList.toggle('hidden', !headerCanAdd);
       convAddBtn.setAttribute('data-add-key', headerCanAdd ? (other.code || other.email || other.id) : '');
     }
+    var convBlockBtn = $('btnConvBlock');
+    if (convBlockBtn) {
+      var headerCanBlock = !!(conv.isTemp && conv.type === 'direct' && other && other.id && other.id !== (state.currentUser && state.currentUser.id) && !conv.isAssistant);
+      convBlockBtn.classList.toggle('hidden', !headerCanBlock);
+      convBlockBtn.setAttribute('data-block-id', headerCanBlock ? other.id : '');
+    }
     renderAnnouncementBar(conv);
     var list = state.messages[conv.id] || [];
     var searchQ = ($('msgSearchInput').value || '').trim().toLowerCase();
@@ -2420,15 +2426,21 @@
     var claimedKeys = Object.keys(claims);
     var myClaim = state.currentUser ? claims[state.currentUser.id] : null;
     var remain = Math.max(0, p.count - claimedKeys.length);
-    var action = mine
-      ? '<span class="muted">' + claimedKeys.length + '/' + p.count + ' 已领取</span>'
-      : (myClaim ? '<span class="muted">已领取 ' + myClaim + ' 金币</span>' : (remain > 0 ? '<button type="button" class="ghost-btn" data-act="openPacket" data-msg="' + escapeHtml(m.id) + '">领取</button>' : '<span class="muted">已领完</span>'));
-    var detail = p.detailOpen ? '<div class="forward-lines">' + (claimedKeys.length ? claimedKeys.map(function (uid) {
-      return '<div class="forward-line">' + escapeHtml(memberById(uid).name) + '：' + claims[uid] + ' 金币</div>';
-    }).join('') : '<div class="forward-line">暂无领取记录</div>') + '</div>' : '';
-    return '<div class="card-msg packet-card"><div class="card-msg-head"><span class="card-tag">红包</span></div>' +
-      '<div class="packet-head"><span class="packet-art" style="--art-bg:#fff0ea">' + drawShopArt(itemById(p.cover || 'cover_minimal'), 30) + '</span><div><div class="card-title">' + escapeHtml(p.wish || '恭喜发财') + '</div><div class="card-foot" style="margin-top:2px">' + (p.mode === 'lucky' ? '拼手气' : '均分') + ' · ' + p.count + ' 份 · ' + p.total + ' 金币</div></div></div>' +
-      '<div class="card-btn-row"><button type="button" class="link-btn" data-act="packetDetail" data-msg="' + escapeHtml(m.id) + '">' + (p.detailOpen ? '收起记录' : '领取记录') + '</button>' + action + '</div>' + detail + '</div>';
+    var action = myClaim
+      ? '<span class="rp-done-text">已领取 ' + myClaim + ' 金币</span>'
+      : (remain > 0 ? '<button type="button" class="rp-open-btn" data-act="openPacket" data-msg="' + escapeHtml(m.id) + '">开红包</button>' : '<span class="rp-done-text">已领完</span>');
+    var detail = p.detailOpen
+      ? '<div class="rp-record-list">' + (claimedKeys.length ? claimedKeys.map(function (uid) {
+          return '<div class="rp-record-line"><span>' + escapeHtml(memberById(uid).name) + (uid === (state.currentUser && state.currentUser.id) ? '（我）' : '') + '</span><strong>' + claims[uid] + ' 金币</strong></div>';
+        }).join('') : '<div class="rp-record-line muted">还没有人领取，快来抢第一份</div>') + '</div>'
+      : '';
+    return '<div class="card-msg packet-card">' +
+      '<div class="rp-card-red"><div class="rp-card-top"><span class="rp-card-tag">TeamFlow 红包</span><span class="rp-card-status">' + (remain > 0 ? '还有 ' + remain + ' 份' : '已领完') + '</span></div>' +
+      '<div class="rp-card-main"><div class="rp-card-wish">' + escapeHtml(p.wish || '恭喜发财，大吉大利') + '</div>' +
+      '<div class="rp-card-sub">' + (p.mode === 'equal' ? '均分' : '拼手气') + ' · ' + p.count + ' 份 · ' + p.total + ' 金币</div></div>' +
+      '<div class="rp-card-bottom"><span>' + escapeHtml(memberById(m.sender).name) + ' 的红包</span>' + action + '</div></div>' +
+      '<div class="rp-card-foot"><button type="button" class="link-btn" data-act="packetDetail" data-msg="' + escapeHtml(m.id) + '">' + (p.detailOpen ? '收起记录' : '领取记录 ' + claimedKeys.length + '/' + p.count) + '</button>' +
+      '<span class="rp-mine-tip">' + (mine ? '自己也可领取' : '每人限领一次') + '</span></div>' + detail + '</div>';
   }
   function renderCelebrateCard(m) {
     var c = m.meta.celebrate;
@@ -2498,7 +2510,8 @@
       appendMessage({ id: uid(), sender: state.currentUser.id, text: '[礼物] ' + item.name, kind: 'gift', time: nowLabel(),
         meta: { gift: { itemId: item.id, count: cnt, accepted: false, returned: true, wish: '回赠给你' } } });
     } else if (act === 'openPacket') {
-      claimRedPacket(msg, conv, state.currentUser.id);
+      var got = claimRedPacket(msg, conv, state.currentUser.id);
+      if (got > 0) openPacketOverlay(msg, conv, got);
     } else if (act === 'packetDetail') {
       msg.meta.packet.detailOpen = !msg.meta.packet.detailOpen;
       persistMessageUpdate(conv, msg);  renderChat();
@@ -2666,19 +2679,33 @@
     $('reportHint').textContent = '举报会直接送达管理员后台，你的身份对普通成员不可见。';
     $('reportModal').classList.remove('hidden');
   }
+  // 屏蔽弹窗里的「举报对方」：以人为举报对象，不必绑定某一条消息
+  function openUserReportModal(conv, targetId) {
+    if (!conv || !targetId || !state.currentUser) return;
+    var target = memberById(targetId);
+    state.reportTarget = { convId: conv.id, msgId: '', targetUserId: targetId };
+    $('reportTargetInfo').innerHTML = '被举报人：<strong>' + escapeHtml(target.name) + '</strong> · 来自临时会话「' + escapeHtml(convDisplayName(conv)) + '」<br>请说明骚扰或其他违规行为，便于管理员核实处理。';
+    $('reportDetail').value = '';
+    var har = $('reportModal').querySelector('input[name="reportReason"][value="骚扰或辱骂"]');
+    if (har) har.checked = true;
+    $('reportHint').textContent = '举报会直接送达管理员后台，你的身份对普通成员不可见。';
+    $('reportModal').classList.remove('hidden');
+  }
   function submitReport() {
     var t = state.reportTarget;
     if (!t || !state.currentUser) return;
     var conv = state.conversations.find(function (c) { return c.id === t.convId; });
-    var msg = (state.messages[t.convId] || []).find(function (m) { return m.id === t.msgId; });
-    if (!conv || !msg) { $('reportModal').classList.add('hidden'); return; }
+    var msg = t.targetUserId ? null : (state.messages[t.convId] || []).find(function (m) { return m.id === t.msgId; });
+    if (!conv || (!msg && !t.targetUserId)) { $('reportModal').classList.add('hidden'); return; }
     var reasonEl = $('reportModal').querySelector('input[name="reportReason"]:checked');
     var reason = reasonEl ? reasonEl.value : '其他';
     var detail = $('reportDetail').value.trim();
-    var sender = memberById(msg.sender);
-    var snippet = msg.text || (msg.meta && msg.meta.fileName) || '[卡片消息]';
+    var isUserReport = !!t.targetUserId;
+    var targetUserId = isUserReport ? t.targetUserId : msg.sender;
+    var sender = memberById(targetUserId);
+    var snippet = isUserReport ? '临时会话骚扰 / 不当行为举报' : (msg.text || (msg.meta && msg.meta.fileName) || '[卡片消息]');
     var convList = state.messages[conv.id] || [];
-    var msgIdx = convList.findIndex(function (x) { return x.id === msg.id; });
+    var msgIdx = isUserReport ? -1 : convList.findIndex(function (x) { return x.id === msg.id; });
     var packCtx = function (m) {
       var sd = memberById(m.sender);
       return { senderId: m.sender, name: sd.name, time: m.time || '', kind: m.kind || 'text',
@@ -2687,11 +2714,11 @@
     var ctxBefore = msgIdx >= 0 ? convList.slice(Math.max(0, msgIdx - 6), msgIdx).map(packCtx) : [];
     var ctxAfter = msgIdx >= 0 ? convList.slice(msgIdx + 1, msgIdx + 4).map(packCtx) : [];
     var report = {
-      id: uid(), convId: conv.id, convName: convDisplayName(conv), msgId: msg.id,
+      id: uid(), convId: conv.id, convName: convDisplayName(conv), msgId: isUserReport ? '' : msg.id,
       reporterId: state.currentUser.id, reporterName: state.currentUser.name,
-      targetId: msg.sender, targetName: sender.name,
+      targetId: targetUserId, targetName: sender.name, targetType: isUserReport ? 'user' : 'message',
       snippet: snippet.slice(0, 120), reason: reason, detail: detail,
-      msgTime: msg.time || nowLabel(), contextBefore: ctxBefore, contextAfter: ctxAfter,
+      msgTime: isUserReport ? nowLabel() : (msg.time || nowLabel()), contextBefore: ctxBefore, contextAfter: ctxAfter,
       status: 'open', time: nowLabel()
     };
     state.reports.unshift(report);
@@ -2699,7 +2726,8 @@
       api('/rest/v1/reports', {
         method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
         body: JSON.stringify({ id: report.id, reporter_id: state.currentUser.id, conv_id: conv.id, conv_name: convDisplayName(conv),
-          target_id: msg.id, target_user_id: msg.sender, target_name: sender.name, reporter_name: state.currentUser.name, snippet: snippet.slice(0, 120),
+          target_type: report.targetType, target_id: isUserReport ? targetUserId : msg.id, target_user_id: targetUserId,
+          target_name: sender.name, reporter_name: state.currentUser.name, snippet: snippet.slice(0, 120),
           reason: reason, detail: detail, msg_time: report.msgTime,
           context_before: JSON.stringify(ctxBefore), context_after: JSON.stringify(ctxAfter), status: 'open' })
       }).catch(function () {});
@@ -2707,7 +2735,7 @@
     adminLog('收到举报', reason + ' · ' + sender.name + ' @ ' + convDisplayName(conv));
     var admins = state.members.filter(function (m) { return m.role === 'admin'; });
     admins.forEach(function (a) {
-      pushNotice({ type: 'report', title: '新的消息举报', body: reason + '：' + sender.name + '（' + convDisplayName(conv) + '）', urgent: true }, a.id);
+      pushNotice({ type: 'report', title: isUserReport ? '新的用户举报' : '新的消息举报', body: reason + '：' + sender.name + '（' + convDisplayName(conv) + '）', urgent: true }, a.id);
     });
     if (!admins.length) pushNotice({ type: 'report', title: '举报已提交', body: reason + '，管理员可在后台受理' });
     $('reportModal').classList.add('hidden');
@@ -2717,6 +2745,44 @@
   $('btnCancelReport').addEventListener('click', function () { $('reportModal').classList.add('hidden'); });
   $('btnCloseReport').addEventListener('click', function () { $('reportModal').classList.add('hidden'); });
   $('btnConfirmReport').addEventListener('click', submitReport);
+  /* 临时会话右上角「屏蔽对方」确认弹窗 */
+  var blockDialogTarget = null;
+  function openBlockDialog(targetId) {
+    var conv = currentConv(), m = memberById(targetId);
+    if (!conv || !m || !state.currentUser) return;
+    blockDialogTarget = { convId: conv.id, targetId: targetId };
+    $('blockConfirmTarget').innerHTML = '确定屏蔽 <strong>' + escapeHtml(m.name) + '</strong>（' + escapeHtml(m.code || m.email || '') + '）吗？';
+    $('blockConfirmModal').classList.remove('hidden');
+  }
+  $('btnConvBlock').addEventListener('click', function () { openBlockDialog($('btnConvBlock').getAttribute('data-block-id')); });
+  $('btnCancelBlock').addEventListener('click', function () { $('blockConfirmModal').classList.add('hidden'); });
+  $('btnBlockReport').addEventListener('click', function () {
+    var t = blockDialogTarget;
+    $('blockConfirmModal').classList.add('hidden');
+    if (!t) return;
+    var c = state.conversations.find(function (x) { return x.id === t.convId; });
+    if (c) openUserReportModal(c, t.targetId);
+  });
+  $('btnConfirmBlock').addEventListener('click', function () {
+    var t = blockDialogTarget; if (!t) return;
+    var m = memberById(t.targetId); if (!m) return;
+    var me = state.currentUser && state.currentUser.id;
+    $('blockConfirmModal').classList.add('hidden');
+    callRpc('block_member', { p_code: m.code || m.email }, '已屏蔽', m.name + ' 已加入「屏蔽的人」', function () {
+      state.blocks = state.blocks.filter(function (b) { return !(b.blockerId === me && b.blockedId === t.targetId); });
+      state.blocks.push({ id: uid(), blockerId: me, blockedId: t.targetId, createdAt: new Date().toISOString() });
+      state.friendships = state.friendships.filter(function (f) {
+        return !((f.requesterId === me && f.addresseeId === t.targetId) || (f.addresseeId === me && f.requesterId === t.targetId));
+      });
+      state.conversations = state.conversations.filter(function (c) { return c.id !== t.convId; });
+      delete state.messages[t.convId];
+      if (state.activeConv === t.convId) {
+        state.activeConv = '';
+        if (state.conversations.length) selectConversation(state.conversations[0].id);
+      }
+      renderConversations(); renderChat(); updateBadges();
+    });
+  });
   function openConvContextMenu(ev, convId) {
     var conv = state.conversations.find(function (c) { return c.id === convId; });
     if (!conv) return;
@@ -3684,12 +3750,13 @@
     $('directMemberSelect').innerHTML = candidates.length
       ? candidates.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name + (m.code ? ' · ' + m.code : '')) + '</option>'; }).join('')
       : '<option value="">暂无好友，请先到通讯录「新的好友」发送申请</option>';
-    var groupCandidates = allCandidates.filter(function (m) { return !isBlockedByMe(m.id) && !isBlockingMe(m.id); });
+    // 同群不等于好友：建群只能邀请自己的好友
+    var groupCandidates = allCandidates.filter(function (m) { return isFriend(m.id) && !isBlockedByMe(m.id) && !isBlockingMe(m.id); });
     $('groupMemberChecklist').innerHTML = groupCandidates.length
       ? groupCandidates.map(function (m) {
           return '<label class="check-item"><input type="checkbox" value="' + escapeHtml(m.id) + '"/>' + avatarHtml(m, true) + '<span>' + escapeHtml(m.name) + '</span></label>';
         }).join('')
-      : '<div style="padding:10px;color:#8f959e;font-size:12px">暂无可选成员，可先到通讯录添加</div>';
+      : '<div style="padding:10px;color:#8f959e;font-size:12px">暂无可选好友，请先到通讯录添加好友后再创建群聊</div>';
     if (kind === 'group') $('groupNameInput').focus();
   }
   Array.prototype.forEach.call(document.querySelectorAll('#newChatModal .modal-tab'), function (t) {
@@ -3713,6 +3780,8 @@
       var name = $('groupNameInput').value.trim();
       if (!name) { $('groupNameInput').focus(); return; }
       var ids = Array.prototype.slice.call($('groupMemberChecklist').querySelectorAll('input:checked')).map(function (i) { return i.value; });
+      var notFriend = ids.find(function (id) { return !isFriend(id); });
+      if (notFriend) { showAlert('无法创建群聊', '只能邀请已是好友的成员，请先通过好友申请。', { tone: 'warn' }); return; }
       createConversation('group', name, ids).then(function (conv) {
         $('groupNameInput').value = ''; $('newChatModal').classList.add('hidden'); setNav('chat'); selectConversation(conv.id);
       }).catch(function (err) { showAlert('操作失败', '创建失败：' + err.message, { tone: 'danger' }); });
@@ -3757,12 +3826,14 @@
       $('syncStatus').textContent = '本群成员邀请受限制，请联系群主或管理员';
       return;
     }
-    var candidates = state.members.filter(function (m) { return conv.memberIds.indexOf(m.id) < 0; });
+    var candidates = state.members.filter(function (m) {
+      return conv.memberIds.indexOf(m.id) < 0 && isFriend(m.id) && !isBlockedByMe(m.id) && !isBlockingMe(m.id);
+    });
     $('inviteChecklist').innerHTML = candidates.length
       ? candidates.map(function (m) {
           return '<label class="check-item"><input type="checkbox" value="' + escapeHtml(m.id) + '"/>' + avatarHtml(m, true) + '<span>' + escapeHtml(m.name) + '</span></label>';
         }).join('')
-      : '<div style="padding:10px;color:#8f959e;font-size:12px">所有成员已在会话中</div>';
+      : '<div style="padding:10px;color:#8f959e;font-size:12px">暂无可邀请的好友（仅能邀请已是好友的成员）</div>';
     $('inviteModal').classList.remove('hidden');
   }
   $('btnCloseInvite').addEventListener('click', function () { $('inviteModal').classList.add('hidden'); });
@@ -3771,6 +3842,7 @@
     var conv = currentConv(); if (!conv) return;
     var ids = Array.prototype.slice.call($('inviteChecklist').querySelectorAll('input:checked')).map(function (i) { return i.value; });
     if (!ids.length) return;
+    if (ids.some(function (id) { return !isFriend(id); })) { showAlert('无法邀请', '只能邀请已是好友的成员。', { tone: 'warn' }); return; }
     var done = function () {
       conv.memberIds = conv.memberIds.concat(ids);
       appendMessage({ id: uid(), sender: state.currentUser.id, text: ids.map(function (id) { return memberById(id).name; }).join('、') + ' 加入了群聊', kind: 'system', time: nowLabel() });
@@ -4700,7 +4772,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v46 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v47 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -4839,7 +4911,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v46] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v47] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -4858,33 +4930,75 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v46 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v47 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
   });
 
   /* ---------------- 商场、金币、红包、礼物与群庆祝 ---------------- */
+  // 发送时预生成整数份额：每份至少 1 币，所有份额之和严格等于总金币
+  function makePacketShares(total, count, mode) {
+    var shares = [], i;
+    if (mode === 'equal') {
+      var each = Math.max(1, Math.floor(total / count));
+      for (i = 0; i < count; i++) shares.push(each);
+      var diff = total - each * count;
+      for (i = 0; i < diff; i++) shares[i % count] += 1;
+    } else {
+      for (i = 0; i < count; i++) shares.push(1);
+      var rest = Math.max(0, total - count);
+      while (rest > 0) { shares[Math.floor(Math.random() * count)] += 1; rest -= 1; }
+    }
+    for (var n = shares.length - 1; n > 0; n--) {
+      var r = Math.floor(Math.random() * (n + 1));
+      var tmp = shares[n]; shares[n] = shares[r]; shares[r] = tmp;
+    }
+    return shares;
+  }
   function claimRedPacket(msg, conv, userId) {
     var p = msg.meta.packet;
     p.claims = p.claims || {};
-    if (p.claims[userId]) return;
-    var remainCount = Math.max(1, p.count - Object.keys(p.claims).length);
-    var claimedSum = Object.keys(p.claims).reduce(function (s, k) { return s + p.claims[k]; }, 0);
-    var remainCoins = Math.max(0, p.total - claimedSum);
-    var share;
-    if (remainCount === 1) share = remainCoins;
-    else if (p.mode === 'equal') share = Math.max(1, Math.floor(p.total / p.count));
-    else share = Math.max(1, Math.floor(remainCoins * (0.45 + Math.random() * 0.7) / remainCount));
-    share = Math.min(share, remainCoins - (remainCount - 1));
-    if (share <= 0) return;
+    if (p.claims[userId]) return p.claims[userId];
+    var claimedKeys = Object.keys(p.claims);
+    if (claimedKeys.length >= p.count) return 0;
+    if (!Array.isArray(p.shares) || p.shares.length !== p.count) {
+      p.shares = makePacketShares(p.total, p.count, p.mode);
+    }
+    var share = Math.max(1, Math.round(Number(p.shares[claimedKeys.length]) || 1));
     p.claims[userId] = share;
     if (userId === (state.currentUser && state.currentUser.id)) {
       adjustCoins(userId, share, '领取红包：' + memberById(msg.sender).name);
       pushNotice({ type: 'packet', title: '领取到红包', body: '获得 ' + share + ' 金币', convId: conv.id });
     }
     persistMessageUpdate(conv, msg);  renderChat();
+    return share;
   }
+  function openPacketOverlay(msg, conv, share) {
+    var p = msg.meta.packet;
+    var ov = $('packetOpenOverlay');
+    if (!ov) return;
+    var sender = memberById(msg.sender);
+    $('rpOpenSender').textContent = (sender ? sender.name : '成员') + ' 的红包';
+    $('rpOpenAmount').textContent = String(share);
+    $('rpOpenWish').textContent = p.wish || '恭喜发财，大吉大利';
+    $('rpOpenTip').textContent = state.currentUser && msg.sender === state.currentUser.id
+      ? '已领回自己的 ' + share + ' 金币，存入钱包余额' : '已存入你的金币余额';
+    var env = $('rpOpenEnvelope');
+    env.classList.remove('opening');
+    $('rpOpenCard').classList.remove('opened');
+    env.classList.remove('hidden');
+    $('rpOpenResult').classList.add('hidden');
+    ov.classList.remove('hidden');
+    setTimeout(function () { env.classList.add('opening'); }, 90);
+    setTimeout(function () {
+      env.classList.add('hidden');
+      $('rpOpenResult').classList.remove('hidden');
+      $('rpOpenCard').classList.add('opened');
+    }, 620);
+  }
+  $('btnClosePacketOpen').addEventListener('click', function () { $('packetOpenOverlay').classList.add('hidden'); });
+  $('packetOpenOverlay').addEventListener('click', function (e) { if (e.target === this) this.classList.add('hidden'); });
   function onCelebrationActivated(msg, conv, c, broadcast) {
     if (hasViewedCelebration(msg.id)) return;
     var item = celebrationById(c.type);
@@ -5263,29 +5377,98 @@
     $('giftModal').classList.add('hidden');  renderShop();
   });
 
+  var rpMode = 'equal';
+  function rpInt(value) {
+    var s = String(value == null ? '' : value).trim();
+    if (!/^[1-9]\d*$/.test(s)) return NaN;
+    var n = Number(s);
+    return (typeof Number.isSafeInteger === 'function' && !Number.isSafeInteger(n)) ? NaN : n;
+  }
+  function setRpMode(mode) {
+    rpMode = mode === 'lucky' ? 'lucky' : 'equal';
+    Array.prototype.forEach.call(document.querySelectorAll('#redPacketModal [data-rpmode]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-rpmode') === rpMode);
+    });
+    $('rpEqualFields').classList.toggle('hidden', rpMode !== 'equal');
+    $('rpLuckyFields').classList.toggle('hidden', rpMode !== 'lucky');
+    $('rpModeDesc').textContent = rpMode === 'equal'
+      ? '每个红包金额相同：填写红包个数与每个红包金币数，系统自动合计总额。'
+      : '金额随机分配：填写红包个数与总金币数，总金币必须大于红包个数，确保每份至少 1 币。';
+    syncRpPreview();
+  }
+  function syncRpPreview() {
+    var count = rpInt($('rpCount').value);
+    var per = rpMode === 'equal' ? rpInt($('rpPer').value) : NaN;
+    var total = rpMode === 'equal'
+      ? (isNaN(count) || isNaN(per) ? 0 : count * per)
+      : rpInt($('rpAmount').value);
+    var label = total > 0 ? (total + ' 币') : '0 币';
+    if (rpMode === 'equal' && total > 0) label += '（' + count + ' × ' + per + '）';
+    $('rpTotalPreview').querySelector('strong').textContent = label;
+    return { count: count, per: per, total: total };
+  }
+  function renderRpRecords() {
+    var list = [];
+    state.conversations.forEach(function (c) {
+      (state.messages[c.id] || []).forEach(function (m) {
+        if (m.kind === 'redpacket' && m.meta && m.meta.packet) list.push({ conv: c, m: m, p: m.meta.packet });
+      });
+    });
+    list.sort(function (a, b) { return String(b.m.createdAt || '').localeCompare(String(a.m.createdAt || '')); });
+    $('rpRecordsBox').innerHTML = '<div class="rp-records-title">最近红包</div>' + (list.length
+      ? list.slice(0, 8).map(function (x) {
+          var got = Object.keys(x.p.claims || {}).length;
+          return '<div class="rp-record-line"><span>' + escapeHtml(convDisplayName(x.conv)) + ' · ' + (x.p.mode === 'equal' ? '均分' : '拼手气') + ' ' + x.p.count + ' 份</span><strong>' + x.p.total + ' 币 · ' + got + '/' + x.p.count + '</strong></div>';
+        }).join('')
+      : '<div class="rp-record-line muted">还没有发过红包</div>');
+  }
   function openRedPacketModal() {
-    if (!currentConv()) return;
+    var conv = currentConv(); if (!conv) return;
     $('composerMoreMenu').classList.add('hidden');
     $('rpBalance').textContent = String(state.wallet.coins || 0);
-    $('rpAmount').value = ''; $('rpCount').value = currentConv().type === 'group' ? Math.max(2, currentConv().memberIds.length) : 1;
-    $('rpWish').value = '恭喜发财，大吉大利'; $('rpHint').textContent = '红包使用虚拟金币，不可提现；未领取的金币会退回。';
+    $('rpCount').value = conv.type === 'group' ? Math.min(100, Math.max(2, conv.memberIds.length)) : 1;
+    $('rpPer').value = ''; $('rpAmount').value = '';
+    $('rpWish').value = '恭喜发财，大吉大利';
+    $('rpRecordsBox').classList.add('hidden');
+    $('rpHint').textContent = '金币为 TeamFlow 虚拟金币，不可提现；每人限领一次，自己也可领取。';
+    setRpMode('equal');
     $('redPacketModal').classList.remove('hidden');
   }
+  Array.prototype.forEach.call(document.querySelectorAll('#redPacketModal [data-rpmode]'), function (b) {
+    b.addEventListener('click', function () { setRpMode(b.getAttribute('data-rpmode')); $('rpHint').textContent = '金币为 TeamFlow 虚拟金币，不可提现；每人限领一次，自己也可领取。'; });
+  });
+  ['rpCount', 'rpPer', 'rpAmount'].forEach(function (id) {
+    $(id).addEventListener('input', function () { syncRpPreview(); });
+  });
+  $('btnRpRecords').addEventListener('click', function () {
+    renderRpRecords();
+    $('rpRecordsBox').classList.toggle('hidden');
+  });
   $('btnRedPacket').addEventListener('click', openRedPacketModal);
   $('btnCancelRedPacket').addEventListener('click', function () { $('redPacketModal').classList.add('hidden'); });
   $('btnConfirmRedPacket').addEventListener('click', function () {
     var conv = currentConv(); if (!conv) return;
-    var total = parseInt($('rpAmount').value, 10);
-    var count = parseInt($('rpCount').value, 10);
-    var mode = ($('redPacketModal').querySelector('input[name="rpMode"]:checked') || {}).value || 'lucky';
-    var wish = $('rpWish').value.trim() || '恭喜发财';
-    if (!total || total < 1 || !count || count < 1) { $('rpHint').textContent = '请填写有效的金币总数与份数。'; return; }
-    if (count > conv.memberIds.length && conv.type === 'group') { $('rpHint').textContent = '份数不能超过群成员数。'; return; }
-    if (state.wallet.coins < total) { $('rpHint').textContent = '金币不足，当前余额 ' + state.wallet.coins + '。'; return; }
-    adjustCoins(state.currentUser.id, -total, '发红包：' + wish);
+    var v = syncRpPreview();
+    var wish = $('rpWish').value.trim() || '恭喜发财，大吉大利';
+    if (isNaN(v.count) || v.count < 1) { $('rpHint').textContent = '红包个数必须填写正整数。'; return; }
+    if (v.count > 100) { $('rpHint').textContent = '单个红包最多 100 份。'; return; }
+    if (conv.type === 'group' && v.count > conv.memberIds.length) { $('rpHint').textContent = '份数不能超过当前群成员数（' + conv.memberIds.length + ' 人）。'; return; }
+    if (rpMode === 'equal') {
+      if (isNaN(v.per) || v.per < 1) { $('rpHint').textContent = '每个红包金币数必须填写正整数（例如 200），不能填小数或 0。'; return; }
+    } else {
+      if (isNaN(v.total) || v.total < 1) { $('rpHint').textContent = '总金币数必须填写正整数。'; return; }
+      if (v.total <= v.count) {
+        $('rpHint').textContent = '总金币必须大于红包个数（' + v.count + ' 份至少需要 ' + (v.count + 1) + ' 金币），才能凑齐每份整数金币。';
+        return;
+      }
+    }
+    if (state.wallet.coins < v.total) { $('rpHint').textContent = '金币不足，当前余额 ' + state.wallet.coins + '，本红包需要 ' + v.total + '。'; return; }
+    var shares = makePacketShares(v.total, v.count, rpMode);
+    adjustCoins(state.currentUser.id, -v.total, '发红包：' + wish);
     appendMessage({ id: uid(), sender: state.currentUser.id, text: '[红包] ' + wish, kind: 'redpacket', time: nowLabel(),
-      meta: { packet: { total: total, count: count, mode: mode, wish: wish, claims: {}, detailOpen: false } } });
+      meta: { packet: { total: v.total, count: v.count, mode: rpMode, per: rpMode === 'equal' ? v.per : 0, wish: wish, shares: shares, claims: {}, detailOpen: false } } });
     $('redPacketModal').classList.add('hidden');
+    showToast('红包已发出', v.count + ' 份 · 共 ' + v.total + ' 金币，自己也可以领取');
   });
 
   function renderCelebrateModal() {
