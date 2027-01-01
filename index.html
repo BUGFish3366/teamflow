@@ -389,7 +389,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v43 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v45 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -679,7 +679,7 @@
                 <div class="settings-pane hidden" data-settings-pane="about">
                   <h3>更多</h3>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v43</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v45</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                   </div>
                   <div class="settings-block">
@@ -1388,6 +1388,39 @@
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelTeamDissolve">取消</button>
         <button type="button" class="primary-btn danger" id="btnConfirmTeamDissolve">验证并解散团队</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 账号封禁提示（登录后立即显示，不可绕过） -->
+  <div class="ban-screen hidden" id="banScreen">
+    <div class="ban-card">
+      <div class="ban-icon">
+        <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="24" cy="24" r="18"/><path d="M11.3 11.3 36.7 36.7"/></svg>
+      </div>
+      <h2>账号已被封禁</h2>
+      <p class="ban-lead">你的账号因以下原因被限制使用：</p>
+      <div class="ban-reason" id="banReasonText">—</div>
+      <p class="ban-tip">如认为处理有误，可填写理由提交申诉，管理员会在后台复核。</p>
+      <div class="ban-actions">
+        <button type="button" class="primary-btn" id="btnBanAppeal">进行申诉</button>
+        <button type="button" class="ghost-btn" id="btnBanLogout">退出登录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 封禁申诉（理由必填） -->
+  <div class="modal-backdrop hidden" id="banAppealModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>账号封禁申诉</h3><button type="button" class="icon-btn" data-close="banAppealModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <label class="field-label" for="banAppealReason">申诉理由（必填）</label>
+      <textarea id="banAppealReason" class="text-input" rows="5" maxlength="1000" placeholder="请说明申诉理由与具体情况…"></textarea>
+      <p class="hint" id="banAppealHint"></p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" data-close="banAppealModal">取消</button>
+        <button type="button" class="primary-btn" id="btnSubmitBanAppeal">提交申诉</button>
       </div>
     </div>
   </div>

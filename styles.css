@@ -250,8 +250,29 @@ html[data-theme="dark"] .rail-btn.active[data-nav="channels"], html[data-theme="
 .msg-row.mine.bubble-enter > .msg-body > .bubble { transform-origin: right center; }
 .msg-row { display: flex; gap: 12px; margin-bottom: 22px; align-items: flex-start; }
 .msg-row.mine { flex-direction: row-reverse; }
+.msg-avatar-spacer { width: 36px; height: 36px; flex: 0 0 36px; }
 .msg-body { max-width: 72%; }
+/* QQ 式连续消息：头像与名称只出现一次，相邻气泡贴合连接 */
+.msg-row.is-grouped { margin-bottom: 2px; }
+.msg-row.is-grouped.group-end { margin-bottom: 22px; }
+.msg-row.is-grouped .msg-body { position: relative; }
+.msg-row.is-grouped.group-start:not(.group-end) .msg-body > .bubble,
+.msg-row.is-grouped.group-start:not(.group-end) .msg-body > .card-msg { border-bottom-left-radius: 3px; }
+.msg-row.is-grouped.mine.group-start:not(.group-end) .msg-body > .bubble,
+.msg-row.is-grouped.mine.group-start:not(.group-end) .msg-body > .card-msg { border-bottom-left-radius: 9px; border-bottom-right-radius: 3px; }
+.msg-row.is-grouped.group-mid .msg-body > .bubble,
+.msg-row.is-grouped.group-mid .msg-body > .card-msg { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.msg-row.is-grouped.mine.group-mid .msg-body > .bubble,
+.msg-row.is-grouped.mine.group-mid .msg-body > .card-msg { border-top-left-radius: 9px; border-bottom-left-radius: 9px; border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
+.msg-row.is-grouped.group-end .msg-body > .bubble,
+.msg-row.is-grouped.group-end .msg-body > .card-msg { border-top-left-radius: 3px; }
+.msg-row.is-grouped.mine.group-end .msg-body > .bubble,
+.msg-row.is-grouped.mine.group-end .msg-body > .card-msg { border-top-left-radius: 9px; border-top-right-radius: 3px; }
+.msg-row.is-grouped .reaction-chips { margin-top: 3px; }
+.msg-row.is-grouped .msg-actions { position: absolute; top: 100%; left: 0; margin-top: 0; z-index: 5; padding: 1px 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 4px 14px rgba(20,32,56,.12); white-space: nowrap; }
+.msg-row.is-grouped.mine .msg-actions { left: auto; right: 0; }
 .msg-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 10.5px; color: var(--text-sub); flex-wrap: wrap; }
+.msg-meta.placeholder { visibility: hidden; }
 .msg-row.mine .msg-meta { flex-direction: row-reverse; justify-content: flex-start; }
 .msg-sender-group { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .msg-sender { font-size: 13px; font-weight: 600; color: var(--ink); letter-spacing: .01em; }
@@ -1359,13 +1380,23 @@ html[data-theme="dark"] .fireworks-caption { background: rgba(36, 41, 52, .88); 
 .desk-pane-head > div { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .desk-pane-head strong { font-size: 13px; color: var(--ink); }
 .desk-pane-head small { font-size: 11px; color: var(--text-faint); margin-top: 2px; }
-.desk-messages { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
-.desk-msg-row { display: flex; align-items: flex-start; gap: 9px; max-width: 82%; }
+.desk-messages { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 18px; display: flex; flex-direction: column; gap: 0; }
+.desk-msg-row { display: flex; align-items: flex-start; gap: 9px; max-width: 82%; margin-bottom: 14px; }
 .desk-msg-row.bot { align-self: flex-end; flex-direction: row-reverse; }
 .desk-msg-row .avatar-wrap { flex: 0 0 auto; }
+.desk-avatar-spacer { width: 36px; height: 36px; flex: 0 0 36px; }
+.desk-msg-row.is-grouped { margin-bottom: 2px; }
+.desk-msg-row.is-grouped.group-end { margin-bottom: 14px; }
+.desk-msg-row.is-grouped.group-start:not(.group-end) .desk-msg > .bubble { border-bottom-left-radius: 3px; }
+.desk-msg-row.is-grouped.bot.group-start:not(.group-end) .desk-msg > .bubble { border-bottom-left-radius: 9px; border-bottom-right-radius: 3px; }
+.desk-msg-row.is-grouped.group-mid .desk-msg > .bubble { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.desk-msg-row.is-grouped.bot.group-mid .desk-msg > .bubble { border-top-left-radius: 9px; border-bottom-left-radius: 9px; border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
+.desk-msg-row.is-grouped.group-end .desk-msg > .bubble { border-top-left-radius: 3px; }
+.desk-msg-row.is-grouped.bot.group-end .desk-msg > .bubble { border-top-left-radius: 9px; border-top-right-radius: 3px; }
 .desk-msg { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
 .desk-msg-row.bot .desk-msg { align-items: flex-end; }
 .desk-msg-meta { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--text-faint); }
+.desk-msg-meta.placeholder { visibility: hidden; }
 .desk-msg-meta strong { color: var(--text-sub); font-weight: 600; font-size: 11px; }
 .desk-pane > .quick-reply-bar { margin: 0 16px 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
 .desk-composer { margin: 0 16px 16px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); position: relative; }
@@ -1390,3 +1421,17 @@ html[data-theme="dark"] .fireworks-caption { background: rgba(36, 41, 52, .88); 
 .assistant-avatar svg { display: block; }
 html[data-theme="dark"] .assistant-avatar { background: linear-gradient(135deg, #5b5bf0, #5b8cff) !important; }
 .composer-toolbar .tool-btn.hidden { display: none; }
+
+/* ===== v44：账号封禁提示与封禁申诉 ===== */
+.ban-screen { position: fixed; inset: 0; z-index: 190; background: rgba(20, 26, 38, .56); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.ban-card { width: min(440px, 100%); padding: 32px 30px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 24px 64px rgba(15, 22, 38, .22); text-align: center; }
+.ban-icon { width: 70px; height: 70px; margin: 0 auto 16px; border-radius: 50%; background: #fdeeed; color: #d34843; display: flex; align-items: center; justify-content: center; }
+html[data-theme="dark"] .ban-icon { background: #422525; color: #f0807b; }
+.ban-card h2 { margin: 0 0 10px; font-size: 20px; font-weight: 650; color: var(--ink); }
+.ban-lead { margin: 0 0 10px; font-size: 12.5px; color: var(--text-sub); }
+.ban-reason { padding: 12px 14px; border-radius: 10px; background: var(--surface-soft); border: 1px solid var(--line); color: var(--ink); font-size: 13px; line-height: 1.6; text-align: left; word-break: break-word; }
+.ban-tip { margin: 14px 0 20px; font-size: 12px; line-height: 1.6; color: var(--text-faint); }
+.ban-actions { display: flex; justify-content: center; gap: 10px; }
+.ban-actions .primary-btn, .ban-actions .ghost-btn { min-width: 128px; }
+#banAppealModal { z-index: 250; }
+#banAppealModal .modal-card { width: min(440px, 100%); }

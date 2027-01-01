@@ -236,7 +236,8 @@
     assistantMessages: {},
     assistantOfficial: false,
     deskConvId: '',
-    deskReadCount: {},
+    convReadAt: {},
+    manualUnread: {},
     contactGroups: {},
     contactGroupTarget: '',
     quickReplies: [],
@@ -925,7 +926,8 @@
           api('/rest/v1/official_titles?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/contact_groups?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/assistant_quick_replies?select=*&order=sort_order.asc', { headers: cloudHeaders() }).catch(function () { return []; }),
-          api('/rest/v1/assistant_auto_replies?select=*&order=sort_order.asc', { headers: cloudHeaders() }).catch(function () { return []; })
+          api('/rest/v1/assistant_auto_replies?select=*&order=sort_order.asc', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/conversation_reads?select=conversation_id,last_read_at&user_id=eq.' + encodeURIComponent(profile.id), { headers: cloudHeaders() }).catch(function () { return []; })
         ]);
       })
       .then(function (res) {
@@ -1046,6 +1048,8 @@
         state.autoReplies = (res[31] || []).map(function (r) {
           return { id: r.id, keyword: r.keyword, reply: r.reply, enabled: r.enabled !== false, sortOrder: r.sort_order || 0 };
         });
+        state.convReadAt = {};
+        (res[32] || []).forEach(function (r) { state.convReadAt[r.conversation_id] = r.last_read_at; });
         updateCoinDisplays();
         state.projects = (res[2] || []).map(function (p) { return { id: p.id, name: p.name, desc: p.description, color: p.color || '#3370ff' }; });
         state.todos = (res[3] || []).map(todoFromRow);
@@ -1099,6 +1103,9 @@
             state.conversations = personal;
             state.messages = {};
             return Promise.all(personal.map(cloudLoadMessages)).then(function () {
+              personal.forEach(function (c) {
+                c.unread = unreadMessagesInConv(c, state.messages[c.id] || [], state.convReadAt[c.id]);
+              });
               return Promise.all(state.assistantConvs.map(function (c) {
                 return api('/rest/v1/messages?select=*&conversation_id=eq.' + encodeURIComponent(c.id) + '&order=created_at.asc&limit=200', { headers: cloudHeaders() })
                   .then(function (rows) {
@@ -1148,7 +1155,7 @@
     if (state.realtimeSocket && state.realtimeSocket.readyState === 1) state.realtimeSocket.send(JSON.stringify(payload));
   }
   function realtimeJoinTopics() {
-    var tables = ['messages', 'notifications', 'todos', 'conversations', 'profiles', 'wallets', 'coin_ledger', 'reports', 'shop_bag', 'announcements', 'announcement_comments', 'shop_prices', 'group_checkins', 'ccw_bindings', 'ccw_donation_verifications', 'sub_admin_grants', 'teams', 'team_members', 'team_application_codes', 'moments', 'moment_likes', 'moment_comments', 'feedbacks', 'admin_audit_logs', 'friendships', 'blocks', 'official_titles', 'contact_groups', 'assistant_quick_replies', 'assistant_auto_replies'];
+    var tables = ['messages', 'notifications', 'todos', 'conversations', 'profiles', 'wallets', 'coin_ledger', 'reports', 'shop_bag', 'announcements', 'announcement_comments', 'shop_prices', 'group_checkins', 'ccw_bindings', 'ccw_donation_verifications', 'sub_admin_grants', 'teams', 'team_members', 'team_application_codes', 'moments', 'moment_likes', 'moment_comments', 'feedbacks', 'admin_audit_logs', 'friendships', 'blocks', 'official_titles', 'contact_groups', 'assistant_quick_replies', 'assistant_auto_replies', 'conversation_reads'];
     var token = session && session.access_token;
     var list = tables.map(function (t) {
       return { topic: 'realtime:public:' + t, event: 'phx_join',
@@ -1222,6 +1229,7 @@
   }
   function refreshCloudData() {
     if (!isCloud || !state.currentUser || !session) return;
+    refreshMyBanStatus();
     if (!state.lastLifecycleCheck || Date.now() - state.lastLifecycleCheck > 60000) {
       state.lastLifecycleCheck = Date.now();
       api('/rest/v1/rpc/expire_team_lifecycle', { method: 'POST', headers: cloudHeaders(), body: JSON.stringify({}) }).catch(function () {});
@@ -1264,6 +1272,9 @@
         var last = (state.messages[c.id] || []).slice(-1)[0];
         if (last && isAtAllMessage(last) && state.activeConv !== c.id) state.atAllConvs[c.id] = true;
       });
+      if (state.activeConv) markConvRead(state.activeConv);
+      if (isManager() && can('assistant.reply') && state.adminTab === 'assistant' &&
+          !$('pageAdmin').classList.contains('hidden') && state.deskConvId) markConvRead(state.deskConvId);
       updateStatusIndicator();
       renderConversations(); renderDepartments(); renderMembers(state.activeDept);
       renderProjects(); renderTodos(); renderNotices(); renderAnnouncementFeed(); renderChat(); updateBadges(); checkNewAdminPending();
@@ -1333,6 +1344,8 @@
     setAuthTab('login');
     $('loginPassword').value = '';
     $('codeInput').value = '';
+    state.convReadAt = {};
+    state.manualUnread = {};
   }
   function setAuthTab(mode) {
     Array.prototype.forEach.call(document.querySelectorAll('.auth-tab'), function (btn) {
@@ -1358,6 +1371,26 @@
       return IMPORTANT_NOTICE_TYPES[n.type] && !/已收下礼物/.test(n.title || '');
     });
   }
+  function showBanScreenIfNeeded() {
+    var el = $('banScreen');
+    if (!el || !state.currentUser) return;
+    var banned = !!state.currentUser.banned;
+    el.classList.toggle('hidden', !banned);
+    if (banned) {
+      var myBans = state.bans.filter(function (b) { return b.userId === state.currentUser.id; });
+      var reason = state.currentUser.banReason || (myBans.length ? myBans[0].reason : '') || '违反社区规范';
+      $('banReasonText').textContent = reason;
+    }
+  }
+  function refreshMyBanStatus() {
+    if (!isCloud || !state.currentUser) return Promise.resolve();
+    return api('/rest/v1/profiles?select=is_banned,ban_reason&id=eq.' + encodeURIComponent(state.currentUser.id), { headers: cloudHeaders() })
+      .then(function (rows) {
+        state.currentUser.banned = !!(rows && rows[0] && rows[0].is_banned);
+        state.currentUser.banReason = (rows && rows[0] && rows[0].ban_reason) || '';
+        showBanScreenIfNeeded();
+      }).catch(function () {});
+  }
   function enterApp() {
     $('loginView').classList.add('hidden');
     $('mainView').classList.remove('hidden');
@@ -1375,6 +1408,8 @@
       var lobby = state.conversations.find(function (c) { return c.id === LOBBY_ID; }) || state.conversations[0];
       selectConversation(lobby.id);
     }
+    showBanScreenIfNeeded();
+    refreshMyBanStatus();
     checkVersionAnnouncementPopup();
     runDailyMessageCleanup();
   }
@@ -1423,6 +1458,34 @@
       method: 'POST', headers: cloudHeaders(), body: JSON.stringify({ p_days: 90 })
     }).catch(function () {});
   }
+  // 会话未读按「持久化已读时间」计算：打开过的会话在重新登录后也不会重新出现红点
+  function unreadMessagesInConv(conv, msgs, lastReadAt) {
+    if (!conv || !state.currentUser) return 0;
+    var me = state.currentUser.id;
+    var t = lastReadAt ? Date.parse(lastReadAt) : 0;
+    if (!isFinite(t)) t = 0;
+    var count = (msgs || []).filter(function (m) {
+      if (!m || m.kind === 'system' || !m.sender || m.sender === me) return false;
+      if (!t) return true;
+      var mt = m.createdAt ? Date.parse(m.createdAt) : 0;
+      return !isFinite(mt) || mt > t;
+    }).length;
+    if (state.manualUnread && state.manualUnread[conv.id]) return Math.max(1, count);
+    return count;
+  }
+  function markConvRead(convId, lastReadAt) {
+    if (!isCloud || !state.currentUser || !convId) return;
+    if (state.manualUnread) delete state.manualUnread[convId];
+    var msgs = state.messages[convId] || state.assistantMessages[convId] || [];
+    var last = msgs.length ? (msgs[msgs.length - 1].createdAt || '') : '';
+    var at = lastReadAt || last || new Date().toISOString();
+    if (state.convReadAt[convId] && Date.parse(state.convReadAt[convId]) >= Date.parse(at)) return;
+    state.convReadAt[convId] = at;
+    api('/rest/v1/rpc/mark_conversation_read', {
+      method: 'POST', headers: cloudHeaders(),
+      body: JSON.stringify({ p_conversation_id: convId, p_last_read_at: at })
+    }).catch(function () {});
+  }
   function updateBadges() {
     var unreadConv = state.conversations.filter(function (c) { return !c.muted && c.unread > 0; }).length;
     var unreadNotice = state.notifications.filter(function (n) { return !n.read; }).length;
@@ -1454,7 +1517,6 @@
   }
   function adminPendingCounts() {
     if (!isManager()) return {};
-    var meId = state.currentUser && state.currentUser.id;
     var counts = {
       reports: can('report.handle')
         ? state.reports.filter(function (r) { return r.status !== 'resolved'; }).length +
@@ -1463,11 +1525,7 @@
       teams: can('team.approve') ? state.teams.filter(function (t) { return t.status === 'pending' || t.status === 'on_hold'; }).length : 0,
       ccw: can('ccw.approve') ? state.ccwVerifications.filter(function (v) { return v.status === 'pending'; }).length : 0,
       assistant: can('assistant.reply') ? state.assistantConvs.reduce(function (sum, c) {
-        var msgs = state.assistantMessages[c.id] || [];
-        var readAt = state.deskReadCount[c.id] || 0;
-        return sum + msgs.slice(readAt).filter(function (m) {
-          return !(m.meta && m.meta.assistant) && m.sender !== meId;
-        }).length;
+        return sum + unreadMessagesInConv(c, state.assistantMessages[c.id] || [], state.convReadAt[c.id]);
       }, 0) : 0
     };
     return counts;
@@ -1773,9 +1831,37 @@
         return null;
       });
   }
+  function memberByKey(key) {
+    var k = String(key || '');
+    return state.members.find(function (m) {
+      return m.id === k || m.code === k || (m.email && m.email.toLowerCase() === k.toLowerCase());
+    });
+  }
+  // 好友达成后：本地同步把临时会话转正，移除临时说明并只显示「已添加好友」
+  function promoteTempConversationsFor(otherId) {
+    if (!otherId || !state.currentUser) return;
+    var me = state.currentUser.id;
+    state.conversations.forEach(function (c) {
+      if (!c.isTemp || c.type !== 'direct' || c.memberIds.indexOf(otherId) < 0 || c.memberIds.indexOf(me) < 0) return;
+      c.isTemp = false; c.desc = '';
+      var list = (state.messages[c.id] || []).filter(function (m) {
+        return !(m.kind === 'system' && m.meta && m.meta.system_event === 'conversation.temp_created');
+      });
+      if (!list.some(function (m) { return m.kind === 'system' && m.meta && m.meta.system_event === 'friend.accepted'; })) {
+        list.push({ id: uid(), sender: me, text: '已添加好友', kind: 'system',
+          meta: { system_event: 'friend.accepted' }, time: nowLabel(), createdAt: new Date().toISOString() });
+      }
+      state.messages[c.id] = list;
+    });
+    renderConversations(); renderChat(); updateBadges();
+  }
   function sendFriendRequestTo(key, note) {
     return callRpc('send_friend_request', { p_code: key, p_note: note || '' }, '', '', function (res) {
       var msg = { sent: '好友申请已发送，等待对方通过', accepted: '双方已互发申请，自动成为好友', already: '你们已经是好友了', pending: '已发送过申请，请等待对方通过' }[res] || '好友申请已处理';
+      if (res === 'accepted') {
+        var target = memberByKey(key);
+        if (target) promoteTempConversationsFor(target.id);
+      }
       showToast('好友申请', msg);
     });
   }
@@ -1813,7 +1899,15 @@
         if (act === 'profile') { openProfileView(id); return; }
         if (act === 'temp') { openTempChat(id); return; }
         if (act === 'add') { sendFriendRequestTo(m.code || m.email, ''); return; }
-        if (act === 'accept') { callRpc('respond_friend_request', { p_id: id, p_accept: true }, '已添加好友', m.name + ' 已加入「我的好友」'); return; }
+        if (act === 'accept') {
+          var fr = state.friendships.find(function (x) { return x.id === id; });
+          var fromId = fr ? fr.requesterId : '';
+          var fromName = fromId ? memberById(fromId).name : m.name;
+          callRpc('respond_friend_request', { p_id: id, p_accept: true }, '已添加好友', fromName + ' 已加入「我的好友」', function () {
+            promoteTempConversationsFor(fromId);
+          });
+          return;
+        }
         if (act === 'decline') { callRpc('respond_friend_request', { p_id: id, p_accept: false }, '已拒绝申请', '', function () { renderMembers(state.activeDept); }); return; }
         if (act === 'cancel') { callRpc('cancel_friend_request', { p_id: id }, '已撤销申请', '', function () { renderMembers(state.activeDept); }); return; }
         if (act === 'remove') {
@@ -1946,6 +2040,9 @@
     return prefix + body;
   }
   function renderConversations() {
+    state.conversations.forEach(function (c) {
+      c.unread = unreadMessagesInConv(c, state.messages[c.id] || [], state.convReadAt[c.id]);
+    });
     var q = ($('conversationSearch').value || '').trim().toLowerCase();
     var list = state.conversations.filter(function (c) {
       if (c.isAssistant && isAdmin()) return false;
@@ -2003,6 +2100,7 @@
     var conv = currentConv();
     if (!conv) return;
     conv.unread = 0;
+    markConvRead(conv.id);
     state.quote = null; $('quoteBar').classList.add('hidden');
     state.multiSelect = false; state.selectedMsgIds = []; $('multiBar').classList.add('hidden');
     $('msgSearchBar').classList.add('hidden'); $('msgSearchInput').value = '';
@@ -2072,6 +2170,33 @@
       });
     });
   }
+  // QQ 式连续消息合并：同一人 5 分钟内连续发送的消息只显示一次头像与昵称，气泡相连
+  function canMergeChatMessages(cur, prev) {
+    if (!cur || !prev || !cur.sender || cur.sender !== prev.sender) return false;
+    if (cur.kind === 'system' || prev.kind === 'system') return false;
+    if (isBlockedByMe(cur.sender) || isBlockingMe(cur.sender)) return false;
+    if (cur.createdAt && prev.createdAt) {
+      var tCur = Date.parse(cur.createdAt), tPrev = Date.parse(prev.createdAt);
+      if (isFinite(tCur) && isFinite(tPrev) && tCur - tPrev > 5 * 60 * 1000) return false;
+    }
+    return true;
+  }
+  function chatGroupFlags(list) {
+    var flags = list.map(function () { return { grouped: false, start: false, mid: false, end: false }; });
+    for (var i = 0; i < list.length; i++) {
+      var cur = list[i];
+      if (!cur || cur.kind === 'system' || !cur.sender || isBlockedByMe(cur.sender) || isBlockingMe(cur.sender)) continue;
+      var j = i + 1;
+      while (j < list.length && canMergeChatMessages(list[j], list[j - 1])) j++;
+      if (j - i > 1) {
+        flags[i].grouped = true; flags[i].start = true;
+        for (var k = i + 1; k < j; k++) { flags[k].grouped = true; flags[k].mid = true; }
+        flags[j - 1].mid = false; flags[j - 1].end = true;
+      }
+      i = j - 1;
+    }
+    return flags;
+  }
   function renderChat() {
     var conv = currentConv();
     if (!conv) {
@@ -2102,7 +2227,7 @@
       ? ''
       : (conv.type === 'group'
       ? conv.memberIds.length + ' 位成员' + (conv.muteAll ? ' · 全员禁言' : '') + (conv.slowMode ? ' · 慢速模式' : '') + (conv.muted ? ' · 免打扰' : '')
-      : (conv.isTemp ? '临时对话 · 不自动成为好友' + (other && isFriend(other.id) ? ' · 已互加好友' : '')
+      : (conv.isTemp ? '临时对话' + (other && isFriend(other.id) ? ' · 已添加好友' : '')
       : (other ? ((STATUS_LABELS[statusOf(other)] || '在线') + ' · ' + (isFriend(other.id) ? '好友' : '非好友') + (other.bio ? ' · ' + other.bio : '')) : '')));
     // 表情与附件在所有会话保留；@、红包、礼物、投票、接龙、更多（群待办/强提醒/庆祝）仅群聊可用
     var isGroupConv = conv.type === 'group';
@@ -2135,7 +2260,8 @@
     if (!list.length) {
       html += '<div class="empty-state"><div class="empty-illustration">' + ico('message') + '</div><h4>还没有消息</h4><p>发送第一条消息，或用工具栏发起投票、群待办、强提醒。</p></div>';
     } else {
-      html += list.map(function (m) {
+      var groupFlags = chatGroupFlags(list);
+      html += list.map(function (m, idx) {
         var mine = state.currentUser && m.sender === state.currentUser.id;
         if (!mine && (isBlockedByMe(m.sender) || isBlockingMe(m.sender))) {
           return '<div class="system-msg"><span>已屏蔽 ' + escapeHtml(memberById(m.sender).name) + ' 的消息</span></div>';
@@ -2178,13 +2304,19 @@
         var selected = state.multiSelect && state.selectedMsgIds.indexOf(m.id) >= 0;
         var selectBox = state.multiSelect
           ? '<input type="checkbox" class="msg-select-box" data-msg-select="' + escapeHtml(m.id) + '"' + (selected ? ' checked' : '') + '/>' : '';
-        var avHtml = isAssistantMessageFromBot(conv, m) ? assistantAvatar(false) : avatarWithStatus(displayMemberForConv(conv, sender), false);
-        return '<div class="msg-row' + (mine ? ' mine' : '') + (selected ? ' is-selected' : '') + (state.animateMsgId === m.id ? ' bubble-enter' : '') + '" data-row-msg="' + escapeHtml(m.id) + '">' +
+        var g = groupFlags[idx] || {};
+        var showMeta = !(g.grouped && !g.start);
+        var avHtml = !showMeta ? '<span class="msg-avatar-spacer" aria-hidden="true"></span>'
+          : (isAssistantMessageFromBot(conv, m) ? assistantAvatar(false) : avatarWithStatus(displayMemberForConv(conv, sender), false));
+        var grpCls = g.grouped ? ' is-grouped' + (g.start ? ' group-start' : '') + (g.mid ? ' group-mid' : '') + (g.end ? ' group-end' : '') : '';
+        var metaHtml = showMeta
+          ? '<div class="msg-meta"><span class="msg-sender-group">' +
+            medalsHtml(conv, sender, 'msg-medal') + '<span class="msg-sender">' + escapeHtml(senderName) + '</span></span>' +
+            '<span>' + escapeHtml(m.time) + '</span></div>'
+          : '<div class="msg-meta placeholder" aria-hidden="true">&nbsp;</div>';
+        return '<div class="msg-row' + (mine ? ' mine' : '') + (selected ? ' is-selected' : '') + grpCls + (state.animateMsgId === m.id ? ' bubble-enter' : '') + '" data-row-msg="' + escapeHtml(m.id) + '">' +
           selectBox + avHtml +
-          '<div class="msg-body"><div class="msg-meta"><span class="msg-sender-group">' +
-          medalsHtml(conv, sender, 'msg-medal') + '<span class="msg-sender">' + escapeHtml(senderName) + '</span></span>' +
-          '<span>' + escapeHtml(m.time) + '</span></div>' +
-          bubble + reactionHtml + actions + '</div></div>';
+          '<div class="msg-body">' + metaHtml + bubble + reactionHtml + actions + '</div></div>';
       }).join('');
     }
     var listEl = $('messageList');
@@ -2574,7 +2706,7 @@
     var items = [
       { id: 'pin', label: conv.pinned ? '取消置顶' : '置顶会话', icon: 'pin', run: function () { conv.pinned = !conv.pinned; saveConv(); } },
       { id: 'mute', label: conv.muted ? '取消免打扰' : '消息免打扰', icon: 'mute', run: function () { conv.muted = !conv.muted; saveConv(); } },
-      { id: 'unread', label: '标记为未读', icon: 'message', run: function () { conv.unread = Math.max(1, conv.unread + 1); renderConversations(); updateBadges(); } },
+      { id: 'unread', label: '标记为未读', icon: 'message', run: function () { state.manualUnread[conv.id] = true; renderConversations(); updateBadges(); } },
       { id: 'shake', label: '发送震动提醒', icon: 'target', run: function () { selectConversation(conv.id); triggerShake(conv, false); } },
       { id: 'detail', label: '会话详情', icon: 'eye', run: function () { selectConversation(conv.id); $('detailPanel').classList.remove('hidden'); } }
     ];
@@ -2661,7 +2793,8 @@
       }).catch(function (err) { $('syncStatus').textContent = '同步失败：' + err.message; });
     }
     var conv = state.conversations.find(function (c) { return c.id === convId; });
-    if (conv && state.activeConv !== convId) conv.unread += 1;
+    markConvRead(convId, msg.createdAt || new Date().toISOString());
+    if (conv) conv.unread = unreadMessagesInConv(conv, state.messages[convId] || [], state.convReadAt[convId]);
     if (conv && convIsFavorite(conv) && state.activeConv !== convId) flashWindow();
     renderChat(); renderConversations();   }
   $('btnMultiSelect').addEventListener('click', function () {
@@ -3635,6 +3768,7 @@
     setTimeout(function () { if (state.animateMsgId === id) state.animateMsgId = null; }, 420);
   }
   function appendMessage(msg) {
+    if (state.currentUser && state.currentUser.banned) { showBanScreenIfNeeded(); return; }
     var conv = currentConv();
     if (!conv) return;
     if (!state.messages[conv.id]) state.messages[conv.id] = [];
@@ -3662,7 +3796,8 @@
         }
       });
     }
-    if (state.activeConv !== conv.id) conv.unread += 1;
+    markConvRead(conv.id, msg.createdAt || new Date().toISOString());
+    conv.unread = unreadMessagesInConv(conv, state.messages[conv.id] || [], state.convReadAt[conv.id]);
     markBubbleEnter(msg.id);
     renderChat(); renderConversations();
   }
@@ -4084,6 +4219,7 @@
         if (isManager() && can('assistant.reply') && (notice && notice.type === 'assistant' ||
             state.assistantConvs.some(function (c) { return c.id === id; }))) {
           state.deskConvId = id; state.adminTab = 'assistant';
+          markConvRead(id);
           setNav('admin'); renderAdmin(); return;
         }
         setNav('chat'); selectConversation(id);
@@ -4501,6 +4637,17 @@
     ]);
   });
   $('btnSubmitAppeal').addEventListener('click', function () { submitFeedbackForm('appeal', $('appealSubject').value, $('appealContent').value); });
+  $('btnBanAppeal').addEventListener('click', function () {
+    $('banAppealReason').value = ''; $('banAppealHint').textContent = '';
+    $('banAppealModal').classList.remove('hidden');
+    $('banAppealReason').focus();
+  });
+  $('btnSubmitBanAppeal').addEventListener('click', function () {
+    var reason = ($('banAppealReason').value || '').trim();
+    if (reason.length < 5) { $('banAppealHint').textContent = '请填写至少 5 个字的申诉理由。'; return; }
+    submitFeedbackForm('appeal', '账号封禁申诉', reason, function () { $('banAppealModal').classList.add('hidden'); });
+  });
+  $('btnBanLogout').addEventListener('click', function () { $('btnLogout').click(); });
   $('btnOpenFeedback').addEventListener('click', function () { openFeedbackModal('feedback'); });
 
   /* ---------------- 意见反馈 / 申诉接口 ---------------- */
@@ -4530,7 +4677,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v43 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v45 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -4540,10 +4687,15 @@
       return '<a href="' + escapeHtml(u) + '" target="_blank" rel="noopener" title="查看大图"><img src="' + escapeHtml(u) + '" alt="反馈附件" onerror="this.parentNode.remove()" /></a>';
     }).join('') + '</div>';
   }
-  function submitFeedbackForm(type, subject, content) {
+  function submitFeedbackForm(type, subject, content, onSuccess) {
     subject = (subject || '').trim() || (type === 'appeal' ? '账号申诉' : '用户反馈');
     content = (content || '').trim();
-    if (!content) { $('feedbackHint').textContent = '请填写具体内容。'; return; }
+    if (!content) {
+      var emptyMsg = type === 'appeal' ? '请填写申诉理由。' : '请填写具体内容。';
+      $('feedbackHint').textContent = emptyMsg;
+      if ($('banAppealHint')) $('banAppealHint').textContent = emptyMsg;
+      return;
+    }
     var payload = { p_type: type, p_subject: subject, p_content: content,
       p_feedback_type: type === 'appeal' ? '账号申诉' : '设置内反馈', p_client_info: clientInfoString() };
     var p = isCloud
@@ -4554,10 +4706,14 @@
       state.feedbacks.unshift({ id: row.id, userId: state.currentUser.id, type: type, subject: subject, content: content, status: 'open', reply: '', time: nowLabel() });
       $('feedbackModal').classList.add('hidden');
       $('appealSubject').value = ''; $('appealContent').value = '';
+      $('feedbackHint').textContent = '';
+      if ($('banAppealHint')) $('banAppealHint').textContent = '';
       showToast('已提交', type === 'appeal' ? '管理员将在后台「举报审批 → 举报申诉」中受理' : '管理员将在后台「意见反馈」中受理');
       if (isManager()) renderAdmin();
+      if (onSuccess) onSuccess();
     }).catch(function (err) {
       $('feedbackHint').textContent = '提交失败：' + err.message;
+      if ($('banAppealHint')) $('banAppealHint').textContent = '提交失败：' + err.message;
     });
   }
   $('btnCancelFeedback').addEventListener('click', function () { $('feedbackModal').classList.add('hidden'); });
@@ -4660,7 +4816,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v43] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v45] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -4679,7 +4835,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v43 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v45 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -5417,6 +5573,16 @@
     });
     bindAdminTable(body);
   }
+  // 兼容历史举报：target_id 存消息 ID 时按 target_user_id 或昵称兜底定位被举报成员
+  function resolveReportTargetId(rep) {
+    if (!rep) return '';
+    if (rep.targetId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rep.targetId) && memberById(rep.targetId)) return rep.targetId;
+    if (rep.targetName) {
+      var m = state.members.find(function (x) { return x.name === rep.targetName; });
+      if (m) return m.id;
+    }
+    return '';
+  }
   function finishReportCase(rep, act, note) {
     rep.status = 'resolved';
     rep.resolution = REPORT_RESOLUTIONS[act] || '已处理';
@@ -5483,7 +5649,7 @@
       if (r) { msg.id = r.id; msg.createdAt = r.created_at; msg.time = formatCloudTime(r.created_at); }
       if (!state.assistantMessages[cid]) state.assistantMessages[cid] = [];
       state.assistantMessages[cid].push(msg);
-      state.deskReadCount[cid] = state.assistantMessages[cid].length;
+      markConvRead(cid, msg.createdAt || new Date().toISOString());
       adminLog('小助手客服回复', content.slice(0, 60));
       renderAdmin(); updateBadges();
       showToast('已以「' + ASSISTANT_NAME + '」身份发送', '仅对方可见，不进入你的个人聊天');
@@ -5502,7 +5668,7 @@
   function bindDeskResizer() {
     var shell = document.querySelector('.desk-shell'), handle = $('deskResizerY');
     if (!shell || !handle) return;
-    var KEY = 'tf_desk_height_v43', MIN = 420, DEFAULT = 640;
+    var KEY = 'tf_desk_height_v44', MIN = 420, DEFAULT = 640;
     var saved = Number(readJson(KEY, DEFAULT));
     function maxH() { return Math.max(MIN, window.innerHeight - 180); }
     function apply(h, save) {
@@ -5546,30 +5712,35 @@
       var uid0 = c.memberIds.find(function (x) { return !isAssistantIdentityMember(c, { id: x }); }) || c.memberIds[0];
       return state.members.find(function (x) { return x.id === uid0; }) || { id: uid0 || '', name: '成员', email: '', code: '' };
     };
+    var activeDesk = deskConvs.find(function (c) { return c.id === state.deskConvId; });
+    if (activeDesk) markConvRead(activeDesk.id);
     var convRowsHtml = deskConvs.map(function (c) {
       var m = memberOfDeskConv(c);
       var msgs = state.assistantMessages[c.id] || [];
       var last = msgs.slice(-1)[0];
-      var readAt = state.deskReadCount[c.id] || 0;
-      var unread = Math.max(0, msgs.length - readAt);
+      var unread = unreadMessagesInConv(c, msgs, state.convReadAt[c.id]);
       return '<button type="button" class="desk-conv-item' + (c.id === state.deskConvId ? ' active' : '') + '" data-desk="' + escapeHtml(c.id) + '">' +
         '<span class="desk-conv-name">' + avatarHtml(m, true) + '<span class="desk-conv-text"><strong>' + escapeHtml(m.name) + '</strong>' +
         (m.code ? '<small>' + escapeHtml(m.code) + '</small>' : '') + '</span>' +
         (unread ? '<em class="unread-dot">' + unread + '</em>' : '') + '</span>' +
         '<span class="desk-conv-preview">' + escapeHtml(last ? ((last.text || '[' + last.kind + ']').slice(0, 42)) : '暂无消息') + '</span></button>';
     }).join('');
-    var activeDesk = deskConvs.find(function (c) { return c.id === state.deskConvId; });
     var deskMsgs = activeDesk ? (state.assistantMessages[activeDesk.id] || []) : [];
-    if (activeDesk) state.deskReadCount[activeDesk.id] = deskMsgs.length;
     var activeMember = activeDesk ? memberOfDeskConv(activeDesk) : null;
-    var deskMsgHtml = deskMsgs.map(function (m) {
+    var deskGroupFlags = chatGroupFlags(deskMsgs);
+    var deskMsgHtml = deskMsgs.map(function (m, idx) {
       var fromBot = isAssistantMessageFromBot(activeDesk, m);
       var who = fromBot ? ASSISTANT_NAME : (memberById(m.sender) || { name: '成员' }).name;
       var badge = (fromBot && state.assistantOfficial) ? '<span class="medal-badge official">官方</span>' : '';
-      var av = fromBot ? assistantAvatar(false) : avatarWithStatus(displayMemberForConv(activeDesk, memberById(m.sender) || { id: m.sender, name: '成员' }), false);
-      return '<div class="desk-msg-row' + (fromBot ? ' bot' : '') + '">' + av +
-        '<div class="desk-msg"><div class="desk-msg-meta">' + badge +
-        '<strong>' + escapeHtml(who) + '</strong><span>' + escapeHtml(m.time || '') + '</span></div>' +
+      var dg = deskGroupFlags[idx] || {};
+      var showMeta = !(dg.grouped && !dg.start);
+      var av = !showMeta ? '<span class="desk-avatar-spacer" aria-hidden="true"></span>'
+        : (fromBot ? assistantAvatar(false) : avatarWithStatus(displayMemberForConv(activeDesk, memberById(m.sender) || { id: m.sender, name: '成员' }), false));
+      var grpCls = dg.grouped ? ' is-grouped' + (dg.start ? ' group-start' : '') + (dg.mid ? ' group-mid' : '') + (dg.end ? ' group-end' : '') : '';
+      return '<div class="desk-msg-row' + (fromBot ? ' bot' : '') + grpCls + '">' + av +
+        '<div class="desk-msg">' + (showMeta ? '<div class="desk-msg-meta">' + badge +
+          '<strong>' + escapeHtml(who) + '</strong><span>' + escapeHtml(m.time || '') + '</span></div>'
+          : '<div class="desk-msg-meta placeholder" aria-hidden="true">&nbsp;</div>') +
         '<div class="bubble">' + renderTextWithMentions(m.text || '') + msgAttachmentsHtml(m.meta) + '</div></div></div>';
     }).join('');
     var adminQuick = state.quickReplies.filter(function (r) { return r.scope === 'admin' && r.enabled; });
@@ -5621,7 +5792,11 @@
       });
     });
     Array.prototype.forEach.call(body.querySelectorAll('[data-desk]'), function (b) {
-      b.addEventListener('click', function () { state.deskConvId = b.getAttribute('data-desk'); renderAdmin(); });
+      b.addEventListener('click', function () {
+        state.deskConvId = b.getAttribute('data-desk');
+        markConvRead(state.deskConvId);
+        renderAdmin(); updateBadges();
+      });
     });
     Array.prototype.forEach.call(body.querySelectorAll('[data-desk-qi]'), function (b) {
       b.addEventListener('click', function () {
@@ -6239,11 +6414,17 @@
             renderAdmin();
           }
         } else if (act === 'ban' && m) {
-          m.banned = !m.banned;
-          if (m.banned) state.bans.unshift({ id: uid(), name: m.name, email: m.email, reason: '管理员手动封禁', time: nowLabel() });
-          cloudUpsert('profiles', { id: m.id, is_banned: !!m.banned }).catch(function () {});
-          adminLog(m.banned ? '封禁账号' : '解封账号', m.email || m.name);
-          renderAdmin();
+          var nextBanned = !m.banned;
+          var banNote = nextBanned ? '管理员手动封禁' : '管理员手动解封';
+          api('/rest/v1/rpc/admin_ban_member', { method: 'POST', headers: cloudHeaders(),
+            body: JSON.stringify({ p_user_id: m.id, p_banned: nextBanned, p_reason: banNote }) })
+            .then(function () {
+              m.banned = nextBanned;
+              if (nextBanned) state.bans.unshift({ id: uid(), userId: m.id, name: m.name, email: m.email, reason: banNote, time: nowLabel() });
+              adminLog(nextBanned ? '封禁账号' : '解封账号', m.email || m.name);
+              showToast(nextBanned ? '已封禁账号' : '已解封账号', m.name + (nextBanned ? ' · 对方登录后即显示封禁说明与申诉入口' : ''));
+              renderAdmin(); scheduleRefresh();
+            }).catch(function (err) { showAlert('操作失败', err.message, { tone: 'danger' }); });
         } else if (act === 'role' && m) {
           m.role = m.role === 'admin' ? 'member' : 'admin';
           cloudUpsert('profiles', { id: m.id, role: m.role }).catch(function () {});
@@ -6276,7 +6457,7 @@
           if (!rep) return;
           var noteEl = root.querySelector('#reportReviewNote');
           var reviewNote = noteEl ? noteEl.value.trim() : '';
-          var target = state.members.find(function (x) { return x.id === rep.targetId; });
+          var target = memberById(resolveReportTargetId(rep));
           if (act === 'r-delete') {
             var list = state.messages[rep.convId] || [];
             var msg = list.find(function (x) { return x.id === rep.msgId; });
@@ -6289,14 +6470,26 @@
             }
             adminLog('删除违规消息', rep.reason + ' · ' + rep.targetName + (reviewNote ? ' · 说明：' + reviewNote : ''));
           } else if (act === 'r-warn') {
-            pushNotice({ type: 'warning', title: '管理员警告', body: '你发送的消息被举报（' + rep.reason + '），请注意发言规范。', urgent: true }, rep.targetId);
-            adminLog('警告用户', rep.targetName + ' · ' + rep.reason + (reviewNote ? ' · 说明：' + reviewNote : ''));
-          } else if (act === 'r-ban' && target) {
-            target.banned = true;
-            state.bans.unshift({ id: uid(), name: target.name, email: target.email, reason: '举报成立：' + rep.reason, time: nowLabel() });
-            cloudUpsert('profiles', { id: target.id, is_banned: true, ban_reason: rep.reason }).catch(function () {});
-            api('/rest/v1/bans', { method: 'POST', headers: cloudHeaders(), body: JSON.stringify({ user_id: target.id, reason: '举报成立：' + rep.reason }) }).catch(function () {});
-            adminLog('封禁账号', (target.email || target.name) + ' · 举报成立：' + rep.reason + (reviewNote ? ' · 说明：' + reviewNote : ''));
+            if (!target) { showAlert('无法警告', '未找到被举报成员，请刷新后再试', { tone: 'warn' }); return; }
+            api('/rest/v1/rpc/admin_warn_member', { method: 'POST', headers: cloudHeaders(),
+              body: JSON.stringify({ p_user_id: target.id, p_reason: rep.reason || '违规内容', p_note: reviewNote || '' }) })
+              .then(function () {
+                adminLog('警告用户', rep.targetName + ' · ' + rep.reason + (reviewNote ? ' · 说明：' + reviewNote : ''));
+                showToast('警告已发送', target.name + ' 已收到管理员警告');
+                scheduleRefresh();
+              }).catch(function (err) { showAlert('操作失败', err.message, { tone: 'danger' }); });
+          } else if (act === 'r-ban') {
+            if (!target) { showAlert('无法封禁', '未找到被举报成员，请刷新后再试', { tone: 'warn' }); return; }
+            var banReason = '举报成立：' + (rep.reason || '违规内容') + (reviewNote ? ' · ' + reviewNote : '');
+            api('/rest/v1/rpc/admin_ban_member', { method: 'POST', headers: cloudHeaders(),
+              body: JSON.stringify({ p_user_id: target.id, p_banned: true, p_reason: banReason }) })
+              .then(function () {
+                target.banned = true;
+                state.bans.unshift({ id: uid(), userId: target.id, name: target.name, email: target.email, reason: banReason, time: nowLabel() });
+                adminLog('封禁账号', (target.email || target.name) + ' · ' + banReason);
+                showToast('账号已封禁', target.name + ' 登录后即显示封禁说明与申诉入口');
+                scheduleRefresh();
+              }).catch(function (err) { showAlert('操作失败', err.message, { tone: 'danger' }); });
           }
           finishReportCase(rep, act, reviewNote);
           showToast('举报已处置', rep.resolution + ' · 结果已通知举报人');
@@ -7225,7 +7418,7 @@
   function initChatResizer() {
     var page = $('pageChat'), chat = $('chatPanel'), rx = $('chatResizerX'), ry = $('chatResizerY'), win = $('appWindow');
     if (!page || !chat || !rx || !ry) return;
-    var WKEY = 'tf_chat_width_v43', HKEY = 'tf_chat_height_v43', MIN_W = 360, MIN_H = 280;
+    var WKEY = 'tf_chat_width_v44', HKEY = 'tf_chat_height_v44', MIN_W = 360, MIN_H = 280;
     var savedW = Number(readJson(WKEY, 0)), savedH = Number(readJson(HKEY, 0));
     function maxW() {
       var conv = page.querySelector('.conversation-panel');
