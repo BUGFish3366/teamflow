@@ -399,7 +399,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v2.1.0 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v2.1.2 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -697,7 +697,7 @@
                 <div class="settings-pane hidden" data-settings-pane="about">
                   <h3>更多</h3>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.1.0</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.1.2</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                   </div>
                   <div class="settings-block">
@@ -1598,6 +1598,7 @@
       <div class="modal-header"><h3>作品操作</h3><button type="button" class="icon-btn" data-close="ccwMenuModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
+      <div class="ccw-menu-caption" id="ccwMenuCaption"></div>
       <div class="ccw-menu-list" id="ccwMenuList"></div>
     </div>
   </div>
@@ -1609,6 +1610,56 @@
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
       <div class="ccw-forward-body"><p class="hint" id="ccwForwardHint"></p><div class="ccw-forward-list" id="ccwForwardList"></div></div>
+    </div>
+  </div>
+
+  <!-- 卡片消息配置帮助 -->
+  <div class="modal-backdrop hidden" id="cardHelpModal">
+    <div class="modal-card card-help-modal">
+      <div class="modal-header"><h3>如何创建卡片消息</h3><button type="button" class="icon-btn" data-close="cardHelpModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="card-help-body" id="cardHelpBody">
+        <p class="card-help-intro">一张卡片由「标题 + 正文 + 可选操作按钮」组成，发送后会以官方卡片形式投递到对方的小助手会话。下面按字段逐项说明。</p>
+
+        <div class="card-help-sec" id="cardHelp-fields">
+          <h4>1. 每个字段是什么意思</h4>
+          <div class="card-help-kv"><span>模板名称</span><p>仅管理员在后台看到，用来区分不同卡片（如「金币发放通知」），不会显示给成员。</p></div>
+          <div class="card-help-kv"><span>卡片类型</span><p>决定卡片左上角显示的徽标文字：<b>官方通知</b>（普通公告）、<b>金币发放</b>（奖励入账）、<b>账号提醒</b>（安全/异常提示）、<b>作品卡片</b>（共创作品推荐）。只影响分类标识，不影响跳转。</p></div>
+          <div class="card-help-kv"><span>强调色</span><p>卡片的配色风格：科技蓝 / 暖金 / 提醒红 / 成功绿。可配合类型选择，例如金币用暖金、账号提醒用提醒红。</p></div>
+          <div class="card-help-kv"><span>卡片标题</span><p>成员看到的主标题，最多 120 字，支持变量。</p></div>
+          <div class="card-help-kv"><span>卡片正文</span><p>补充说明文字，最多 1000 字，支持变量，可留空。</p></div>
+          <div class="card-help-kv"><span>按钮文案 / 跳转</span><p>两者都填才会显示操作按钮；任一留空则不显示按钮。跳转格式见第 3 节。</p></div>
+          <div class="card-help-kv"><span>启用该模板</span><p>取消勾选即停用，停用后不能选来发送；已发出的卡片不受影响。</p></div>
+        </div>
+
+        <div class="card-help-sec" id="cardHelp-vars">
+          <h4>2. {{coins}} 和 {{name}} 是什么</h4>
+          <p>它们是发送时自动替换成真实内容的「占位符变量」，标题和正文都支持，必须原样输入英文双花括号：</p>
+          <div class="card-help-kv"><span><code>{{coins}}</code></span><p>替换为发送时下方「金币数（可选）」填写的数字；不填则显示 0。例：标题写「恭喜你收获官方发放的 <code>{{coins}}</code> 个金币」，金币数填 50，成员看到的就是「恭喜你收获官方发放的 50 个金币」。</p></div>
+          <div class="card-help-kv"><span><code>{{name}}</code></span><p>替换为所选收件成员的昵称。例：正文写「<code>{{name}}</code>，请及时确认账号安全」。</p></div>
+        </div>
+
+        <div class="card-help-sec" id="cardHelp-link">
+          <h4>3. 按钮点击后跳转到哪里</h4>
+          <p>在「按钮跳转」里填下面三种格式之一即可：</p>
+          <div class="card-help-kv"><span><code>nav:页面</code></span><p>跳到应用内某个页面：<code>nav:settings</code>（设置）、<code>nav:announcements</code>（公告）、<code>nav:showcase</code>（共创广场）、<code>nav:feedback</code>（版本反馈）、<code>nav:shop</code>（商场）、<code>nav:notices</code>（通知）、<code>nav:moments</code>（圈子）、<code>nav:teams</code>（团队）、<code>nav:tasks</code>（待办与项目）、<code>nav:chat</code>（消息）、<code>nav:contacts</code>（通讯录）、<code>nav:admin</code>（后台）。</p></div>
+          <div class="card-help-kv"><span><code>nav:settings#password</code></span><p>跳到应用内页面的指定功能：<b>设置 → 账号与安全 → 修改密码</b>，并自动定位到密码输入框。做「账号安全提醒」卡片时，按钮文案填「前往修改密码」、跳转填 <code>nav:settings#password</code> 即可。也支持 <code>nav:settings#security</code>、<code>nav:settings#appearance</code> 等设置子页。</p></div>
+          <div class="card-help-kv"><span><code>conv:会话ID</code></span><p>跳到某个具体聊天会话（填写会话 UUID）。</p></div>
+          <div class="card-help-kv"><span><code>https://…</code></span><p>用浏览器打开外部网页，例如共创世界作品链接。</p></div>
+        </div>
+
+        <div class="card-help-sec" id="cardHelp-send">
+          <h4>4. 怎么把卡片发给成员</h4>
+          <p>① 在左侧模板列表点该模板的「发送」选中它 → ② 在下方选择收件成员，金币类卡片可填金币数 → ③ 点「发送所选模板」，卡片会进入对方的小助手会话。成员点击卡片按钮就会按上面的配置跳转。</p>
+        </div>
+
+        <div class="card-help-sec" id="cardHelp-presets">
+          <h4>5. 一键套用示例</h4>
+          <p class="hint">点一下自动把字段填进右侧表单，可再按需修改名称与文案，然后点「添加模板」保存。</p>
+          <div class="card-help-presets" id="cardHelpPresets"></div>
+        </div>
+      </div>
     </div>
   </div>
 

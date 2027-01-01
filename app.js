@@ -2372,7 +2372,23 @@
   }
   function handleCardAction(url) {
     if (!url) return;
-    if (url.indexOf('nav:') === 0) { setNav(url.slice(4)); return; }
+    if (url.indexOf('nav:') === 0) {
+      var dest = url.slice(4);
+      var hashPos = dest.indexOf('#');
+      var anchor = hashPos >= 0 ? dest.slice(hashPos + 1).toLowerCase() : '';
+      var page = (hashPos >= 0 ? dest.slice(0, hashPos) : dest).split('?')[0];
+      var settingsPanes = ['profile', 'security', 'appearance', 'general', 'background', 'reports', 'appeals', 'about'];
+      if (page === 'settings') state.settingsTab = anchor === 'password' || anchor === 'changepassword'
+        ? 'security' : (settingsPanes.indexOf(anchor) >= 0 ? anchor : (state.settingsTab || 'security'));
+      setNav(page);
+      if (page === 'settings' && (anchor === 'password' || anchor === 'changepassword')) {
+        setTimeout(function () {
+          var input = $('settingsOldPassword');
+          if (input) { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); input.focus({ preventScroll: true }); }
+        }, 80);
+      }
+      return;
+    }
     if (url.indexOf('conv:') === 0) {
       var cid = url.slice(5);
       if (state.conversations.some(function (c) { return c.id === cid; })) { setNav('chat'); selectConversation(cid); }
@@ -2564,7 +2580,7 @@
           return '<div class="system-msg' + urgentCls + '"><span>' + escapeHtml(m.text) + '</span></div>';
         }
         if (m.kind === 'announcement') return renderChatAnnouncementCard(m, conv);
-        if (m.kind === 'card') return renderChatCardMessage(m);
+        if (m.kind === 'card' || (m.meta && m.meta.card)) return renderChatCardMessage(m);
         var sender = memberById(m.sender);
         var senderName = displayNameInConv(conv, sender);
         var matchCls = searchQ && (m.text || '').toLowerCase().indexOf(searchQ) >= 0 ? ' match' : '';
@@ -5171,7 +5187,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.0 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.2 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5326,7 +5342,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.1.0] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.1.2] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5347,7 +5363,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.0 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.2 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -6547,7 +6563,8 @@
   }
   function renderDeskSubPage(sub) {
     var meta = DESK_SUBTABS.find(function (t) { return t.id === sub; }) || DESK_SUBTABS[0];
-    var head = '<div class="desk-subpage-head"><h4>' + escapeHtml(meta.label) + '</h4><p>' + escapeHtml(meta.desc) + '</p></div>';
+    var headHelp = sub === 'cards' ? ' <button type="button" class="help-dot-btn" id="btnCardHelp" title="如何创建卡片消息？点击查看帮助" aria-label="卡片配置帮助">?</button>' : '';
+    var head = '<div class="desk-subpage-head"><h4>' + escapeHtml(meta.label) + headHelp + '</h4><p>' + escapeHtml(meta.desc) + '</p></div>';
     var bodyHtml = '';
     if (sub === 'adminQuick' || sub === 'userQuick') {
       var scope = sub === 'adminQuick' ? 'admin' : 'user';
@@ -6604,12 +6621,12 @@
         '<option value="notice">官方通知</option><option value="coins">金币发放</option><option value="warning">账号提醒</option><option value="showcase">作品卡片</option></select></div>' +
         '<div><label class="field-label">强调色</label><select id="cardAccent" class="text-input">' +
         '<option value="blue">科技蓝</option><option value="amber">暖金</option><option value="red">提醒红</option><option value="green">成功绿</option></select></div></div>' +
-        '<label class="field-label">卡片标题（支持 {{coins}}、{{name}} 变量）</label>' +
+        '<label class="field-label">卡片标题（支持 {{coins}}、{{name}} 变量）<button type="button" class="help-dot-btn inline" data-card-help="vars" title="变量怎么用？">?</button></label>' +
         '<input type="text" id="cardTitle" class="text-input" maxlength="120" placeholder="恭喜你收获官方发放的 {{coins}} 个金币" />' +
         '<label class="field-label">卡片正文</label>' +
         '<textarea id="cardBody" class="text-input" rows="3" maxlength="1000" placeholder="补充说明…"></textarea>' +
         '<div class="desk-cfg-row"><div><label class="field-label">按钮文案（可留空）</label><input type="text" id="cardActionLabel" class="text-input" maxlength="40" placeholder="查看我的金币" /></div>' +
-        '<div><label class="field-label">按钮跳转（nav: / conv: / https://）</label><input type="text" id="cardActionUrl" class="text-input" maxlength="600" placeholder="nav:settings" /></div></div>' +
+        '<div><label class="field-label">按钮跳转（nav: / conv: / https://）<button type="button" class="help-dot-btn inline" data-card-help="link" title="按钮能跳到哪里？">?</button></label><input type="text" id="cardActionUrl" class="text-input" maxlength="600" placeholder="nav:settings#password" /></div></div>' +
         '<label class="setting-row"><span><strong>启用该模板</strong></span><input type="checkbox" id="cardEnabled" checked /></label>' +
         '<button type="button" class="primary-btn" id="btnDeskSaveCard">' + (state.deskEditCardId ? '保存修改' : '添加模板') + '</button>' +
         (state.deskEditCardId ? '<button type="button" class="ghost-btn" id="btnDeskCancelCardEdit">取消编辑</button>' : '') +
@@ -6622,6 +6639,63 @@
         '<p class="hint">先点击上方某个模板的「发送」，再选择成员与金币数确认发送；变量 {{coins}} 会自动替换为金币数。</p></div>';
     }
     return '<div class="desk-subpage">' + head + bodyHtml + '</div>';
+  }
+  var CARD_PRESETS = [
+    { name: '金币发放通知', cardType: 'coins', accent: 'amber',
+      title: '恭喜你收获官方发放的 {{coins}} 个金币',
+      body: '金币已由管理员核准入账，可在个人资料中查看余额与流水。',
+      actionLabel: '查看我的金币', actionUrl: 'nav:settings' },
+    { name: '账号安全提醒', cardType: 'warning', accent: 'red',
+      title: '账号安全提醒：建议尽快更新登录密码',
+      body: '{{name}}，为保障账号安全，请前往「设置 → 账号与安全」修改密码，并核对注册邮箱。',
+      actionLabel: '前往修改密码', actionUrl: 'nav:settings#password' },
+    { name: '新版本公告提醒', cardType: 'notice', accent: 'blue',
+      title: 'TeamFlow 新版本已上线',
+      body: '点击查看最新公告与功能说明，有想法也欢迎在「版本反馈」里告诉我们。',
+      actionLabel: '查看公告', actionUrl: 'nav:announcements' },
+    { name: '共创作品推荐', cardType: 'showcase', accent: 'green',
+      title: '发现一个值得试玩的共创作品',
+      body: '前往共创广场看看大家推荐的编程作品，每天还可以为喜欢的作品投出 1 个 Star。',
+      actionLabel: '打开共创广场', actionUrl: 'nav:showcase' }
+  ];
+  function renderCardHelpPresets() {
+    var root = $('cardHelpPresets'); if (!root) return;
+    root.innerHTML = CARD_PRESETS.map(function (p, i) {
+      return '<button type="button" class="card-help-preset" data-card-preset="' + i + '">' +
+        '<strong>' + escapeHtml(p.name) + '</strong><small>' + escapeHtml(p.actionLabel) + ' → ' + escapeHtml(p.actionUrl) + '</small></button>';
+    }).join('');
+    Array.prototype.forEach.call(root.querySelectorAll('[data-card-preset]'), function (b) {
+      b.addEventListener('click', function () { applyCardPreset(Number(b.getAttribute('data-card-preset'))); });
+    });
+  }
+  function openCardHelpModal(section) {
+    renderCardHelpPresets();
+    $('cardHelpModal').classList.remove('hidden');
+    var body = $('cardHelpBody');
+    if (section && body) {
+      var el = $('cardHelp-' + section);
+      if (el) body.scrollTop = Math.max(0, el.offsetTop - body.offsetTop - 8);
+    } else if (body) body.scrollTop = 0;
+  }
+  function applyCardPreset(idx) {
+    var p = CARD_PRESETS[idx]; if (!p) return;
+    state.deskEditCardId = '';
+    $('cardHelpModal').classList.add('hidden');
+    renderAdmin();
+    if ($('cardName')) {
+      $('cardName').value = p.name;
+      $('cardType').value = p.cardType;
+      $('cardAccent').value = p.accent;
+      $('cardTitle').value = p.title;
+      $('cardBody').value = p.body;
+      $('cardActionLabel').value = p.actionLabel;
+      $('cardActionUrl').value = p.actionUrl;
+      $('cardEnabled').checked = true;
+      $('cardName').focus();
+      var form = $('cardName').closest('.desk-cfg-form-wrap');
+      if (form) form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    showToast('已套用示例', '「' + p.name + '」已填入表单，可修改后点「添加模板」');
   }
   function bindDeskSubPage(body) {
     Array.prototype.forEach.call(body.querySelectorAll('[data-desk-sub]'), function (b) {
@@ -6700,6 +6774,11 @@
         });
       });
     } else if (sub === 'cards') {
+      var helpBtn = $('btnCardHelp');
+      if (helpBtn) helpBtn.addEventListener('click', function () { openCardHelpModal(); });
+      Array.prototype.forEach.call(body.querySelectorAll('[data-card-help]'), function (b) {
+        b.addEventListener('click', function () { openCardHelpModal(b.getAttribute('data-card-help')); });
+      });
       var saveCard = $('btnDeskSaveCard');
       if (saveCard) saveCard.addEventListener('click', function () {
         var name = ($('cardName').value || '').trim();
@@ -8487,43 +8566,77 @@
       renderCcwWorkModal();
     });
   }
+  function deleteCcwCommentRemote(commentId) {
+    return api('/rest/v1/rpc/delete_ccw_showcase_comment', {
+      method: 'POST', headers: cloudHeaders(), body: JSON.stringify({ p_comment_id: commentId })
+    }).catch(function (err) {
+      var msg = String((err && err.message) || err);
+      if (!/Could not find the function|does not exist/i.test(msg)) throw err;
+      return api('/rest/v1/ccw_showcase_comments?id=eq.' + encodeURIComponent(commentId), {
+        method: 'DELETE', headers: cloudHeaders()
+      });
+    });
+  }
+  function deleteCcwWorkRemote(workId) {
+    return api('/rest/v1/rpc/delete_ccw_showcase', {
+      method: 'POST', headers: cloudHeaders(), body: JSON.stringify({ p_work_id: workId })
+    }).catch(function (err) {
+      var msg = String((err && err.message) || err);
+      if (!/Could not find the function|does not exist/i.test(msg)) throw err;
+      return api('/rest/v1/ccw_showcase?id=eq.' + encodeURIComponent(workId), {
+        method: 'DELETE', headers: cloudHeaders()
+      });
+    });
+  }
   function doDeleteCcwComment(workId, commentId) {
     askConfirm('删除评论', '确定删除这条评论？回复它的评论将保留并显示原有文字。', { tone: 'danger' }).then(function (ok) {
       if (!ok || !isCloud) return;
-      callRpc('delete_ccw_showcase_comment', { p_comment_id: commentId }, '评论已删除', '', function () {
+      deleteCcwCommentRemote(commentId).then(function () {
+        showToast('评论已删除', '');
         state.ccwWorkComments[workId] = (state.ccwWorkComments[workId] || []).filter(function (x) { return x.id !== commentId; });
         if (state.ccwCommentReplyTo === commentId) state.ccwCommentReplyTo = '';
         renderShowcase(); renderCcwWorkModal();
-      });
+        scheduleRefresh();
+      }).catch(function (err) { showAlert('操作失败', String((err && err.message) || err), { tone: 'danger' }); });
     });
   }
   function doDeleteCcwWork(workId) {
     var w = ccwWorkById(workId); if (!w) return;
     askConfirm('删除作品', '确定从共创广场移除「' + w.title + '」？该作品的点赞、Star 与评论会一并删除。', { tone: 'danger' }).then(function (ok) {
       if (!ok || !isCloud) return;
-      callRpc('delete_ccw_showcase', { p_work_id: workId }, '作品已删除', '', function () {
+      deleteCcwWorkRemote(workId).then(function () {
+        showToast('作品已删除', '');
         state.ccwWorks = state.ccwWorks.filter(function (x) { return x.id !== workId; });
         delete state.ccwWorkComments[workId]; delete state.ccwWorkLikes[workId];
         if (state.ccwDetailId === workId) { state.ccwDetailId = null; $('ccwWorkModal').classList.add('hidden'); }
         $('ccwMenuModal').classList.add('hidden');
         renderShowcase();
-      });
+        scheduleRefresh();
+      }).catch(function (err) { showAlert('操作失败', String((err && err.message) || err), { tone: 'danger' }); });
     });
   }
+  var CCW_MENU_ICONS = {
+    detail: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+    forward: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.5a2.5 2.5 0 0 1-2.5 2.5H8l-4.5 3.5V5.5A2.5 2.5 0 0 1 6 3h12a2.5 2.5 0 0 1 2.5 2.5z"/><path d="M8.5 11h7M12.5 8.5 15 11l-2.5 2.5"/></svg>',
+    open: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18.5 14v4.5a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 18.5V7A1.5 1.5 0 0 1 5.5 5.5H10"/></svg>',
+    delete: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V5.2h5V7M6.5 7l.9 12.2a1.4 1.4 0 0 0 1.4 1.3h6.4a1.4 1.4 0 0 0 1.4-1.3L17.5 7M10 11v6M14 11v6"/></svg>'
+  };
   function openCcwMenuModal(workId) {
     var w = ccwWorkById(workId); if (!w) return;
     state.ccwMenuWorkId = workId;
     var myId = state.currentUser && state.currentUser.id;
-    var canDelete = isAdmin() || w.creatorId === myId;
+    var canDelete = w.creatorId === myId;
     var items = [
-      { act: 'detail', icon: '▤', label: '查看作品详情' },
-      { act: 'forward', icon: '➦', label: '转发到聊天' },
-      { act: 'open', icon: '↗', label: '前往共创世界试玩' }
+      { act: 'detail', label: '查看作品详情' },
+      { act: 'forward', label: '转发到聊天' },
+      { act: 'open', label: '前往共创世界试玩' }
     ];
-    if (canDelete) items.push({ act: 'delete', icon: '✕', label: '删除作品', danger: true });
+    if (canDelete) items.push({ act: 'delete', label: '删除作品', danger: true });
+    var cap = $('ccwMenuCaption');
+    if (cap) cap.textContent = w.title;
     $('ccwMenuList').innerHTML = items.map(function (it) {
       return '<button type="button" class="ccw-menu-item' + (it.danger ? ' danger' : '') + '" data-mact="' + it.act + '">' +
-        '<span class="ccw-menu-ico">' + it.icon + '</span><span>' + it.label + '</span></button>';
+        '<span class="ccw-menu-ico">' + (CCW_MENU_ICONS[it.act] || '') + '</span><span>' + it.label + '</span></button>';
     }).join('');
     $('ccwMenuModal').classList.remove('hidden');
   }
@@ -8551,7 +8664,7 @@
     var w = ccwWorkById(state.ccwForwardWorkId); if (!w || !isCloud) return;
     var card = { type: 'showcase', title: w.title, body: (w.recommendNote || w.description || '来自共创世界编程作品推荐广场').slice(0, 300),
       accent: 'amber', actionLabel: '前往共创世界试玩', actionUrl: w.url, cover: w.coverCropped || w.coverUrl || '' };
-    cloudSendMessage(convId, w.title, 'card', { card: card }).then(function (msg) {
+    cloudSendMessage(convId, w.title, 'forward', { card: card }).then(function (msg) {
       if (!state.messages[convId]) state.messages[convId] = [];
       state.messages[convId].push(msg);
       $('ccwForwardModal').classList.add('hidden');
