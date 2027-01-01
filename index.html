@@ -235,6 +235,12 @@
                   <button type="button" class="tool-btn" id="btnGift" title="送礼物">
                     <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="14" height="9" rx="1.3"/><path d="M2.5 8h15v2.6h-15zM10 8v9M10 8c-2.6 0-4.2-1-4.2-2.5A1.8 1.8 0 0 1 7.6 3.7C9.1 3.7 10 6 10 8zm0 0c2.6 0 4.2-1 4.2-2.5a1.8 1.8 0 0 0-1.8-1.8C11 3.7 10 6 10 8z"/></svg>
                   </button>
+                  <button type="button" class="tool-btn" id="btnPoll" title="发起群投票">
+                    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3.2" y="4" width="13.6" height="12" rx="1.6"/><path d="M6.4 8h7.2M6.4 11h4.8"/></svg>
+                  </button>
+                  <button type="button" class="tool-btn" id="btnChain" title="发起群接龙">
+                    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 13.5 4 11a3.5 3.5 0 0 1 5-5l2 2M13.5 6.5 16 9a3.5 3.5 0 0 1-5 5l-2-2M8.2 11.8l3.6-3.6"/></svg>
+                  </button>
                   <button type="button" class="tool-btn" id="btnComposerMore" title="更多功能">
                     <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="4.5" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="15.5" cy="10" r="1"/></svg>
                   </button>
@@ -242,7 +248,6 @@
                   <span class="composer-tip" id="composerTip">Enter 发送 · Shift + Enter 换行</span>
                 </div>
                 <div class="composer-more hidden" id="composerMoreMenu">
-                  <button type="button" id="btnPoll"><span class="more-ico"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3.2" y="4" width="13.6" height="12" rx="1.6"/><path d="M6.4 8h7.2M6.4 11h4.8"/></svg></span>发起投票</button>
                   <button type="button" id="btnGroupTodo"><span class="more-ico"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="2"/><path d="m6.8 10.1 2.1 2.1 4.3-4.4"/></svg></span>发起群待办</button>
                   <button type="button" id="btnUrge"><span class="more-ico"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="6.8"/><circle cx="10" cy="10" r="3.4"/><circle cx="10" cy="10" r="1" fill="currentColor" stroke="none"/></svg></span>强提醒</button>
                   <button type="button" id="btnMultiSelect"><span class="more-ico"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="4" width="3.2" height="3.2" rx=".6"/><rect x="3.2" y="12.8" width="3.2" height="3.2" rx=".6"/><path d="M9 5.6h7.8M9 14.4h7.8"/></svg></span>多选转发</button>
@@ -290,6 +295,7 @@
                   <input type="search" class="search-input" id="contactSearch" placeholder="搜索联系人" />
                 </div>
               </div>
+              <p class="dept-hint">分组仅你本人可见，其他人看不到你的分组名称。</p>
               <div class="department-list" id="departmentList"></div>
             </aside>
             <main class="contacts-main">
@@ -346,11 +352,11 @@
                 <button type="button" class="filter-chip active" data-nfilter="all">全部</button>
                 <button type="button" class="filter-chip" data-nfilter="unread">未读</button>
                 <button type="button" class="filter-chip" data-nfilter="urgent">强提醒</button>
-                <button type="button" class="filter-chip" data-nfilter="social">互动</button>
-                <button type="button" class="filter-chip" data-nfilter="announcement">公告与身份</button>
-                <button type="button" class="filter-chip" data-nfilter="work">协作</button>
-                <button type="button" class="filter-chip" data-nfilter="reward">礼物与庆祝</button>
+                <button type="button" class="filter-chip" data-nfilter="mention">@我</button>
                 <button type="button" class="filter-chip" data-nfilter="safety">受理与安全</button>
+                <button type="button" class="filter-chip" data-nfilter="reward">礼物与金币</button>
+                <button type="button" class="filter-chip" data-nfilter="work">待办与团队</button>
+                <button type="button" class="filter-chip" data-nfilter="announcement">公告</button>
               </div>
               <div class="notices-list" id="noticesList"></div>
             </main>
@@ -379,7 +385,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v35 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v38 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -388,14 +394,34 @@
                 <div class="notices-filters" id="feedbackTypes">
                   <button type="button" class="filter-chip active" data-ftype="版本建议">版本建议</button>
                   <button type="button" class="filter-chip" data-ftype="功能想法">功能想法</button>
-                  <button type="button" class="filter-chip" data-ftype="问题反馈">问题反馈</button>
+                  <button type="button" class="filter-chip" data-ftype="问题反馈">问题反馈（Bug）</button>
                 </div>
-                <label class="field-label" for="fbSubject">主题（选填）</label>
-                <input id="fbSubject" class="text-input" maxlength="60" placeholder="一句话概括你的想法" />
-                <label class="field-label" for="fbContent">详细内容</label>
-                <textarea id="fbContent" class="text-input" rows="4" maxlength="1000" placeholder="描述你希望改进的地方、使用场景或遇到的具体问题…"></textarea>
+                <div id="bugLevelRow" class="hidden">
+                  <label class="field-label bug-level-label">Bug 等级（问题反馈必选）
+                    <span class="bug-level-help" tabindex="0" aria-label="Bug 等级说明">?<span class="bug-level-tooltip">
+                      <b>一级 Bug（最严重）</b>：程序崩溃、无法登录、数据丢失或核心功能完全不可用，影响全部或多数用户。<br>
+                      <b>二级 Bug（中等）</b>：某项功能异常但可绕开使用，影响部分场景或少数用户。<br>
+                      <b>三级 Bug（轻微）</b>：文案、排版、显示细节或小体验问题，不影响主流程。
+                    </span></span>
+                  </label>
+                  <div class="notices-filters" id="feedbackBugLevels">
+                    <button type="button" class="filter-chip" data-fbug="level1">一级 Bug</button>
+                    <button type="button" class="filter-chip active" data-fbug="level2">二级 Bug</button>
+                    <button type="button" class="filter-chip" data-fbug="level3">三级 Bug</button>
+                  </div>
+                </div>
+                <label class="field-label" for="fbSubject">主题 <em class="req">*</em></label>
+                <input id="fbSubject" class="text-input" maxlength="80" placeholder="一句话概括你的想法或问题" />
+                <label class="field-label" for="fbContent">详细内容 <em class="req">*</em></label>
+                <textarea id="fbContent" class="text-input" rows="5" maxlength="1500" placeholder="描述你希望改进的地方、复现步骤、使用场景或遇到的具体问题…"></textarea>
+                <label class="field-label">图片附件（选填，最多 4 张）</label>
+                <div class="fb-attach-row"><button type="button" class="ghost-btn" id="btnFbPickImage">选择图片</button>
+                  <input type="file" id="fbAttachInput" accept="image/*" multiple class="hidden" />
+                  <span class="hint" id="fbAttachHint">支持 PNG / JPG / WebP，单张不超过 5 MB</span></div>
+                <div class="fb-attach-preview" id="fbAttachPreview"></div>
+                <div class="fb-env-box"><span>电脑版本信息（自动获取）</span><strong id="fbClientInfo">—</strong></div>
                 <div class="settings-actions" style="margin-top:12px"><button type="button" class="primary-btn" id="btnSubmitVersionFeedback">提交反馈</button></div>
-                <p class="hint" id="fbHint">提交后可在下方查看处理状态与管理员回复。</p>
+                <p class="hint" id="fbHint">主题、详细内容为必填；提交后可在下方随时查看处理状态与管理员回复。</p>
               </div>
               <div class="settings-block"><div class="settings-block-head"><span>我的反馈</span></div><div id="myFeedbackList"></div></div>
             </main>
@@ -492,7 +518,7 @@
                   <button type="button" class="admin-nav-btn" data-atab="teams">团队审批<i class="tab-badge hidden" data-atabbadge="teams"></i></button>
                   <button type="button" class="admin-nav-btn" data-atab="reports">举报审批<i class="tab-badge hidden" id="adminReportBadge" data-atabbadge="reports"></i></button>
                   <button type="button" class="admin-nav-btn" data-atab="bans">封禁记录</button>
-                  <button type="button" class="admin-nav-btn" data-atab="feedbacks">反馈与申诉<i class="tab-badge hidden" data-atabbadge="feedbacks"></i></button>
+                  <button type="button" class="admin-nav-btn" data-atab="feedbacks">意见反馈<i class="tab-badge hidden" data-atabbadge="feedbacks"></i></button>
                   <button type="button" class="admin-nav-btn" data-atab="logs">审计日志</button>
                 </aside>
                 <div class="admin-content" id="adminBody"></div>
@@ -531,9 +557,8 @@
                   <div class="settings-identity-user">
                     <span class="avatar round" id="settingsSideAvatar">T</span>
                     <div class="settings-identity-meta">
-                      <div class="settings-identity-name"><strong id="settingsSideName">我的资料</strong><span class="settings-identity-dot"></span></div>
+                      <div class="settings-identity-name"><strong id="settingsSideName">我的资料</strong><span class="settings-identity-dot"></span><span id="settingsHeroTitle" class="pv-title-badge hidden"></span></div>
                       <small id="settingsSideCode">—</small>
-                      <div id="settingsHeroTitle" class="pv-title-badge hidden"></div>
                     </div>
                   </div>
                   <div class="settings-identity-actions">
@@ -548,19 +573,32 @@
                     <div class="settings-block-head"><span>基本资料</span></div>
                     <div class="setting-row"><span><strong>头像与昵称</strong><small>上传个人头像，设置昵称、分组、签名与在线状态</small></span><button type="button" class="ghost-btn" id="btnEditProfile">编辑资料</button></div>
                     <div class="setting-row"><span><strong>成员 ID</strong><small id="settingsMemberCode">—</small></span></div>
-                    <div class="setting-row"><span><strong>官方头衔</strong><small id="settingsMemberTitle">暂无官方头衔（由主管理员发放）</small></span></div>
+                    <div class="setting-row"><span><strong>官方头衔</strong><small id="settingsMemberTitle">暂无</small></span></div>
                     <div class="setting-row"><span><strong>个人主页</strong><small>查看自己的资料卡与公开动态</small></span><button type="button" class="ghost-btn" id="btnViewMyProfile">查看主页</button></div>
                   </div>
                 </div>
                 <div class="settings-pane hidden" data-settings-pane="security">
                   <h3>账号与安全</h3>
-                  <p class="settings-lead">登录信息与密码由认证服务托管，此处不展示密码。</p>
                   <div class="settings-block">
                     <div class="settings-block-head"><span>登录方式</span></div>
                     <div class="setting-row"><span><strong>注册邮箱</strong><small id="settingsEmail">未登录</small></span></div>
                     <div class="setting-row"><span><strong>成员 ID 登录</strong><small>使用唯一编号 + 密码登录，也可使用邮箱验证码</small></span></div>
-                    <div class="setting-row column"><span><strong>修改密码</strong><small>设置至少 6 位新密码，登录后生效</small></span>
-                      <div class="inline-input"><input type="password" id="settingsNewPassword" class="text-input" placeholder="输入新密码" /><button type="button" class="primary-btn" id="btnChangePassword">更新密码</button></div>
+                    <div class="setting-row column"><span><strong>修改密码</strong></span>
+                      <div class="notices-filters pwd-mode-tabs" id="pwdModeTabs">
+                        <button type="button" class="filter-chip active" data-pwdmode="old">旧密码验证</button>
+                        <button type="button" class="filter-chip" data-pwdmode="email">邮箱验证码验证</button>
+                      </div>
+                      <div class="pwd-form" id="pwdByOld">
+                        <input type="password" id="settingsOldPassword" class="text-input" placeholder="输入当前密码" autocomplete="current-password" />
+                        <input type="password" id="settingsNewPassword" class="text-input" placeholder="输入新密码（至少 6 位）" autocomplete="new-password" />
+                        <button type="button" class="primary-btn" id="btnChangePassword">验证并更新密码</button>
+                      </div>
+                      <div class="pwd-form hidden" id="pwdByEmail">
+                        <div class="inline-input"><input type="email" id="settingsPwdEmail" class="text-input" placeholder="注册邮箱" autocomplete="email" /><button type="button" class="ghost-btn" id="btnSendPwdCode">发送验证码</button></div>
+                        <input type="text" id="settingsPwdCode" class="text-input code-input" inputmode="numeric" maxlength="10" placeholder="输入邮件验证码" autocomplete="one-time-code" />
+                        <input type="password" id="settingsPwdNewPassword" class="text-input" placeholder="输入新密码（至少 6 位）" autocomplete="new-password" />
+                        <button type="button" class="primary-btn" id="btnChangePasswordByEmail">验证并更新密码</button>
+                      </div>
                     </div>
                     <div class="setting-row"><span><strong>退出登录</strong><small>退出当前账号，回到登录页</small></span><button type="button" class="ghost-btn danger-text" id="btnLogout">退出登录</button></div>
                   </div>
@@ -636,18 +674,13 @@
                 </div>
                 <div class="settings-pane hidden" data-settings-pane="about">
                   <h3>更多</h3>
-                  <p class="settings-lead">TeamFlow · 免费、不限人数的网页即时通讯</p>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v35 · 小助手消息独立栏 / 独立客服头像 / 群功能仅群内可用</small></span></div>
-                    <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong><small>注册与登录前需阅读并同意</small></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
-                    <div class="setting-row"><span><strong>数据存储与保留</strong><small>GitHub Pages 仅托管静态页面，消息与账号存于云端免费数据库；聊天记录默认保留 90 天后自动清理</small></span></div>
-                    <div class="setting-row"><span><strong>金币规则</strong><small>金币仅来自共创世界指定作品投币 1:1 核验或管理员调整，签到不发放金币</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v38</small></span></div>
+                    <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                   </div>
                   <div class="settings-block">
                     <div class="settings-block-head"><span>桌面应用</span></div>
-                    <p class="settings-lead">安装后以独立窗口运行，保留可拖动、最小化、最大化、关闭与迷你小窗能力。</p>
                     <div class="settings-actions"><button type="button" class="ghost-btn" id="btnInstallPwa">安装为桌面应用</button></div>
-                    <p class="hint" id="installHint">若未弹出安装提示，请点击地址栏右侧的安装图标。</p>
                   </div>
                 </div>
               </main>
@@ -757,6 +790,43 @@
     </div>
   </div>
 
+  <!-- 通讯录个人分组 -->
+  <div class="modal-backdrop hidden" id="contactGroupModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>设置我的分组</h3><button type="button" class="icon-btn" data-close="contactGroupModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" id="contactGroupTarget"></p>
+      <label class="field-label" for="contactGroupNameInput">分组名称</label>
+      <input id="contactGroupNameInput" class="text-input" maxlength="20" placeholder="例如：同事、同学、家人" />
+      <p class="hint">这个分组只属于你的通讯录，其他成员看不到，也不会改变对方的资料。</p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelContactGroup">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmContactGroup">保存分组</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 群接龙 -->
+  <div class="modal-backdrop hidden" id="chainModal">
+    <div class="modal-card">
+      <div class="modal-header"><h3>发起群接龙</h3><button type="button" class="icon-btn" data-close="chainModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <label class="field-label" for="chainTitleInput">接龙标题</label>
+      <input id="chainTitleInput" class="text-input" maxlength="80" placeholder="例如：周末活动报名 / 团建午餐接龙" />
+      <label class="field-label" for="chainTemplateInput">接龙格式（选填）</label>
+      <input id="chainTemplateInput" class="text-input" maxlength="120" placeholder="例如：姓名 + 人数 + 备注" />
+      <label class="field-label" for="chainLimitInput">参与人数上限（选填）</label>
+      <input id="chainLimitInput" class="text-input" type="number" min="1" max="999" placeholder="留空表示不限人数" />
+      <p class="hint" id="chainHint">发布后群成员可在卡片内点击「参与接龙」，内容实时同步给全群。</p>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" id="btnCancelChain">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmChain">发布接龙</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 新建待办 / 群待办 -->
   <div class="modal-backdrop hidden" id="todoModal">
     <div class="modal-card">
@@ -851,8 +921,8 @@
       </div>
       <label class="field-label" for="profileNameInput">昵称</label>
       <input id="profileNameInput" class="text-input" />
-      <label class="field-label" for="profileGroupInput">分组</label>
-      <input id="profileGroupInput" class="text-input" placeholder="例如：好友" />
+      <label class="field-label" for="profileGroupInput">我的分组（仅自己可见）</label>
+      <input id="profileGroupInput" class="text-input" placeholder="例如：同事 / 朋友（仅用于你自己的通讯录）" />
       <label class="field-label" for="profileBioInput">个性签名</label>
       <input id="profileBioInput" class="text-input" placeholder="一句话介绍" />
       <label class="field-label" for="profileStatusSelect">在线状态</label>
@@ -1100,7 +1170,7 @@
       <input id="feedbackSubject" class="text-input" maxlength="60" placeholder="简要概括你的建议或问题" />
       <label class="field-label" for="feedbackContent">详细内容</label>
       <textarea id="feedbackContent" class="text-input" rows="4" maxlength="1000" placeholder="描述具体情况，便于管理员受理…"></textarea>
-      <p class="hint" id="feedbackHint">反馈将送达管理员后台「反馈与申诉」，处理结果可在设置中查看。</p>
+      <p class="hint" id="feedbackHint">反馈将送达管理员后台「意见反馈」，处理结果可在设置中查看；处罚申诉请走「进行申诉」。</p>
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelFeedback">取消</button>
         <button type="button" class="primary-btn" id="btnConfirmFeedback">提交</button>
@@ -1298,7 +1368,7 @@
       <div class="modal-header"><h3>解散团队 · 身份验证</h3><button type="button" class="icon-btn" data-close="teamDissolveModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
-      <p class="hint" style="margin-top:0">团队创建者可随时解散团队。为防止误操作或冒用，需核验身份信息并完成注册邮箱验证码验证，解散后官方头衔将同步移除。</p>
+      <p class="hint" style="margin-top:0">团队创建者可随时删除团队。为防止误操作或冒用，需核验身份信息并完成注册邮箱验证码验证；删除后团队、成员及所有团队申请编号记录会一并彻底清除，不留申请痕迹。</p>
       <div class="dissolve-identity-box" id="teamDissolveInfo"></div>
       <label class="field-label" for="dissolveCode">你的成员编号</label>
       <input id="dissolveCode" class="text-input" maxlength="5" placeholder="例如 A0001" />
