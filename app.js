@@ -254,6 +254,9 @@
     autoReplies: [],
     deskConfigOpen: false,
     deskAttachments: [],
+    deskDrafts: {},
+    deskSearchDraft: '',
+    deskScrollTop: null,
     deskEmojiOpen: false,
     deskEditQuickId: '',
     deskEditAutoId: '',
@@ -5148,7 +5151,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.0.4 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.0.5 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5303,7 +5306,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.0.4] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.0.5] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5324,7 +5327,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.0.4 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.0.5 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -6322,7 +6325,24 @@
     handle.addEventListener('pointercancel', endDrag);
     handle.addEventListener('dblclick', function () { apply(DEFAULT, true); });
   }
+  function captureDeskDraft() {
+    var inp = $('deskReplyInput');
+    if (inp) {
+      if (state.deskConvId) state.deskDrafts[state.deskConvId] = inp.value;
+      state.deskInputFocused = document.activeElement === inp;
+      state.deskInputSelStart = inp.selectionStart;
+      state.deskInputSelEnd = inp.selectionEnd;
+    }
+    var key = $('assistantSearchKey');
+    if (key) state.deskSearchDraft = key.value;
+    var ml = document.querySelector('#adminBody .desk-messages');
+    if (ml) {
+      state.deskScrollTop = ml.scrollTop;
+      state.deskScrollAtBottom = (ml.scrollHeight - ml.scrollTop - ml.clientHeight) < 60;
+    }
+  }
   function renderAssistantDesk(body) {
+    captureDeskDraft();
     var deskConvs = state.assistantConvs.slice().sort(function (a, b) {
       var la = (state.assistantMessages[a.id] || []).slice(-1)[0];
       var lb = (state.assistantMessages[b.id] || []).slice(-1)[0];
@@ -6374,10 +6394,11 @@
     var attachPreview = state.deskAttachments.map(function (a, i) {
       return '<div class="fb-attach-thumb"><img src="' + escapeHtml(a.preview || cloudImageUrl(a.url)) + '" alt="附件" /><button type="button" data-desk-rm="' + i + '">×</button></div>';
     }).join('');
+    var deskDraft = state.deskDrafts[state.deskConvId] || '';
     body.innerHTML = '<p class="settings-lead">' + escapeHtml(ASSISTANT_NAME) + ' 是独立客服身份，≠ 你的个人账号。' +
       '此处发送的消息仅出现在对方的「' + escapeHtml(ASSISTANT_NAME) + '」会话中，不会进入你的个人聊天列表，也不会给你自己发通知。</p>' +
       '<div class="desk-shell"><div class="desk-list"><div class="settings-block-head"><span>客服会话（' + deskConvs.length + '）</span></div>' +
-      '<div class="inline-input"><input type="text" id="assistantSearchKey" class="text-input" maxlength="80" placeholder="输入成员 ID 或邮箱" />' +
+      '<div class="inline-input"><input type="text" id="assistantSearchKey" class="text-input" maxlength="80" value="' + escapeHtml(state.deskSearchDraft) + '" placeholder="输入成员 ID 或邮箱" />' +
       '<button type="button" class="primary-btn" id="btnAssistantFind">建立会话</button></div>' +
       '<p class="hint" id="assistantSearchHint">不添加好友、不建立私信关系。</p>' +
       '<div class="desk-conv-list">' + (convRowsHtml || '<p class="hint">暂无客服会话，可输入成员 ID 建立</p>') + '</div></div>' +
@@ -6394,7 +6415,7 @@
           '<span class="hint">表情与图片附件由客服发送，对方可在助手会话中查看</span></div>' +
           '<div class="emoji-picker hidden" id="deskEmojiPicker"></div>' +
           (attachPreview ? '<div class="fb-attach-preview" style="margin:0 12px 8px">' + attachPreview + '</div>' : '') +
-          '<textarea id="deskReplyInput" class="text-input desk-reply-input" rows="3" maxlength="2000" placeholder="以 ' + escapeHtml(ASSISTANT_NAME) + ' 身份输入回复…"></textarea>' +
+          '<textarea id="deskReplyInput" class="text-input desk-reply-input" rows="3" maxlength="2000" placeholder="以 ' + escapeHtml(ASSISTANT_NAME) + ' 身份输入回复…">' + escapeHtml(deskDraft) + '</textarea>' +
           '<div class="desk-composer-foot"><span class="hint">Enter 发送 · Shift + Enter 换行</span>' +
           '<button type="button" class="primary-btn" id="btnDeskSend">发送</button></div></div>'
         : '<div class="admin-empty">选择左侧会话，或按成员 ID 建立客服会话</div>') + '</div>' +
@@ -6402,6 +6423,10 @@
       renderAssistantDeskConfig();
     bindAdminTable(body);
     bindDeskResizer();
+    var deskMl = body.querySelector('.desk-messages');
+    if (deskMl) deskMl.scrollTop = state.deskScrollAtBottom === false ? (state.deskScrollTop || 0) : deskMl.scrollHeight;
+    var searchInp = $('assistantSearchKey');
+    if (searchInp) searchInp.addEventListener('input', function () { state.deskSearchDraft = searchInp.value; });
     var findBtn = $('btnAssistantFind');
     if (findBtn) findBtn.addEventListener('click', function () {
       var key = ($('assistantSearchKey').value || '').trim();
@@ -6416,7 +6441,9 @@
     });
     Array.prototype.forEach.call(body.querySelectorAll('[data-desk]'), function (b) {
       b.addEventListener('click', function () {
+        captureDeskDraft();
         state.deskConvId = b.getAttribute('data-desk');
+        state.deskScrollTop = null; state.deskScrollAtBottom = null;
         markConvRead(state.deskConvId);
         renderAdmin(); updateBadges();
       });
@@ -6425,7 +6452,7 @@
       b.addEventListener('click', function () {
         var it = adminQuick[Number(b.getAttribute('data-desk-qi'))];
         var inp = $('deskReplyInput');
-        if (it && inp) { inp.value = it.text; inp.focus(); }
+        if (it && inp) { inp.value = it.text; if (state.deskConvId) state.deskDrafts[state.deskConvId] = it.text; inp.focus(); }
       });
     });
     var emojiBtn = $('btnDeskEmoji'), emojiBox = $('deskEmojiPicker');
@@ -6433,7 +6460,8 @@
       emojiBox.innerHTML = emojis.map(function (e) { return '<button type="button">' + e + '</button>'; }).join('');
       Array.prototype.forEach.call(emojiBox.children, function (btn) {
         btn.addEventListener('click', function () {
-          var inp = $('deskReplyInput'); if (inp) { inp.value += btn.textContent; inp.focus(); }
+          var inp = $('deskReplyInput');
+          if (inp) { inp.value += btn.textContent; if (state.deskConvId) state.deskDrafts[state.deskConvId] = inp.value; inp.focus(); }
         });
       });
       emojiBtn.addEventListener('click', function () { emojiBox.classList.toggle('hidden'); });
@@ -6463,12 +6491,24 @@
       if ((!text && !state.deskAttachments.length) || !state.deskConvId) return;
       var atts = state.deskAttachments.slice();
       state.deskAttachments = [];
+      delete state.deskDrafts[state.deskConvId];
+      if (inp) inp.value = '';
       sendAssistantDeskMessage(state.deskConvId, text, atts);
     });
     var deskInput = $('deskReplyInput');
-    if (deskInput) deskInput.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); var sb = $('btnDeskSend'); if (sb) sb.click(); }
-    });
+    if (deskInput) {
+      if (state.deskInputFocused && !$('pageAdmin').classList.contains('hidden')) {
+        deskInput.focus();
+        try { deskInput.setSelectionRange(state.deskInputSelStart, state.deskInputSelEnd); } catch (err) {}
+      }
+      state.deskInputFocused = false;
+      deskInput.addEventListener('input', function () {
+        if (state.deskConvId) state.deskDrafts[state.deskConvId] = deskInput.value;
+      });
+      deskInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); var sb = $('btnDeskSend'); if (sb) sb.click(); }
+      });
+    }
     bindAssistantDeskConfig(body);
   }
   function renderAssistantDeskConfig() {
