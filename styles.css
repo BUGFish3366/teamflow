@@ -1602,3 +1602,12 @@ html[data-theme="dark"] .ban-icon { background: #422525; color: #f0807b; }
 .qq-announce-box .ann-ack-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .qq-announce-box .ann-ack-btn { min-height: 26px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; }
 .qq-announce-box .ann-ack-done { font-size: 11px; color: #c96a00; font-weight: 600; }
+
+/* ===== v2.0.2：群头衔实时预览与字数计数 ===== */
+.gs-title-counter { text-align: right; font-size: 10.5px; color: var(--text-faint); margin-top: 4px; }
+.gs-title-preview-label { font-size: 11px; color: var(--text-faint); margin: 10px 0 6px; }
+.gs-title-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 9px 10px; border: 1px dashed var(--line); border-radius: 8px; background: var(--surface-soft); font-size: 12px; }
+.gs-title-preview .avatar, .gs-title-preview .avatar-wrap { width: 28px; height: 28px; flex-basis: 28px; font-size: 11px; }
+.gs-title-preview .detail-member-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
+.gs-title-clear-btn { flex: 0 0 auto; color: var(--text-sub); }
+.gs-title-clear-btn:hover { color: #d1483c; }

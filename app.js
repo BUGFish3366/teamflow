@@ -3405,28 +3405,36 @@
       });
     } else if (tab === 'nickname') {
       var titles = conv.memberTitles || {};
-      var myTitle = titles[myId] || '';
+      var titleTarget = conv.memberIds.indexOf(state.groupTitleTarget) >= 0 ? state.groupTitleTarget : conv.memberIds[0];
+      state.groupTitleTarget = titleTarget;
       var memberOpts = conv.memberIds.map(function (id) {
-        return '<option value="' + escapeHtml(id) + '">' + escapeHtml(displayNameInConv(conv, memberById(id))) + '</option>';
+        return '<option value="' + escapeHtml(id) + '"' + (id === titleTarget ? ' selected' : '') + '>' +
+          escapeHtml(displayNameInConv(conv, memberById(id))) + '</option>';
       }).join('');
+      var titleVal = titles[titleTarget] || '';
       root.innerHTML = '<div class="gs-inline-block"><div class="settings-block-head"><span>我在本群的群名片</span></div>' +
         '<div class="inline-input"><input id="gsMyNickTab" class="text-input" maxlength="16" value="' + escapeHtml(myNick) + '" placeholder="留空则显示昵称" />' +
         '<button type="button" class="ghost-btn" id="btnSaveMyNickTab">保存</button></div>' +
         '<p class="hint" style="margin-bottom:0">群名片只在本群展示，不影响账号昵称。</p></div>' +
-        '<div class="gs-inline-block"><div class="settings-block-head"><span>我的群头衔</span></div>' +
-        '<div class="inline-input"><input id="gsMyTitle" class="text-input" maxlength="12" value="' + escapeHtml(myTitle) + '" placeholder="例如：活跃之星 / 庆祝达人" />' +
-        '<button type="button" class="ghost-btn" id="btnSaveMyTitle">保存头衔</button></div>' +
-        '<p class="hint" style="margin-bottom:0">头衔会显示在右侧群成员与群成员列表中。</p></div>' +
-        (canManage ? '<div class="gs-inline-block"><div class="settings-block-head"><span>管理员设置成员头衔</span></div>' +
+        (canManage ? '<div class="gs-inline-block"><div class="settings-block-head"><span>设置群成员头衔</span></div>' +
+          '<p class="hint" style="margin:0 0 8px">仅群主与群管理员可编辑，最多 12 个字；留空保存即清除该成员头衔。</p>' +
           '<div class="gs-field"><select id="gsTitleMember" class="text-input">' + memberOpts + '</select></div>' +
-          '<div class="inline-input gs-field"><input id="gsTitleValue" class="text-input" maxlength="12" placeholder="头衔名称，留空则清除" />' +
-          '<button type="button" class="primary-btn" id="btnSaveMemberTitle">设置</button></div></div>' : '') +
+          '<div class="gs-field"><div class="inline-input"><input id="gsTitleValue" class="text-input" maxlength="12" value="' + escapeHtml(titleVal) + '" placeholder="例如：活跃之星 / 庆祝达人" />' +
+          '<button type="button" class="primary-btn" id="btnSaveMemberTitle">保存头衔</button></div>' +
+          '<div class="gs-title-counter" id="gsTitleCounter">' + Array.from(titleVal).length + '/12</div></div>' +
+          '<div class="gs-title-preview-label">实时预览</div>' +
+          '<div class="gs-title-preview" id="gsTitlePreview"></div></div>' :
+          '<div class="gs-inline-block"><div class="settings-block-head"><span>群头衔</span></div>' +
+          '<p class="hint" style="margin-bottom:0">群头衔仅群主与群管理员可设置或清除，你可在下方查看本群头衔一览。</p></div>') +
         '<div class="gs-inline-block"><div class="settings-block-head"><span>群内头衔一览</span></div>' +
         conv.memberIds.map(function (id) {
           var m = memberById(id);
+          var t = titles[id] || '';
           return '<div class="detail-member">' + avatarWithStatus(m, true) +
             '<div class="detail-member-main"><div class="detail-member-name">' + escapeHtml(displayNameInConv(conv, m)) + '</div>' +
-            '<div class="detail-member-meta">' + escapeHtml(titles[id] || groupRoleLabel(conv, id) || '普通成员') + '</div></div></div>';
+            '<div class="detail-member-meta">' + (t ? '<span class="medal-badge granted">' + escapeHtml(t) + '</span>' : escapeHtml(groupRoleLabel(conv, id) || '普通成员')) + '</div></div>' +
+            (canManage && t ? '<button type="button" class="link-btn gs-title-clear-btn" data-clear-title="' + escapeHtml(id) + '">清除</button>' : '') +
+            '</div>';
         }).join('') + '</div>';
       $('btnSaveMyNickTab').addEventListener('click', function () {
         var val = $('gsMyNickTab').value.trim();
@@ -3435,15 +3443,35 @@
         upsertGroupMember(conv, myId, { group_nickname: val || null });
         renderChat(); renderGroupSettings();
       });
-      $('btnSaveMyTitle').addEventListener('click', function () {
-        var val = $('gsMyTitle').value.trim();
-        setMemberTitle(conv, myId, val);
-        renderGroupSettings();
-      });
-      var titleBtn = $('btnSaveMemberTitle');
-      if (titleBtn) titleBtn.addEventListener('click', function () {
-        setMemberTitle(conv, $('gsTitleMember').value, $('gsTitleValue').value.trim());
-        renderGroupSettings();
+      var titleSel = $('gsTitleMember'), titleInput = $('gsTitleValue');
+      if (titleSel && titleInput) {
+        var syncTitlePreview = function () {
+          var tid = titleSel.value;
+          var m = memberById(tid);
+          var v = titleInput.value.trim();
+          var counter = $('gsTitleCounter');
+          if (counter) counter.textContent = Array.from(v).length + '/12';
+          var role = groupRoleLabel(conv, tid);
+          var badges = (role ? '<span class="medal-badge ' + (role === '群主' ? 'owner' : 'manager') + '">' + escapeHtml(role) + '</span>' : '') +
+            (m && m.title ? '<span class="medal-badge official">' + escapeHtml(m.title) + '</span>' : '') +
+            (v ? '<span class="medal-badge granted">' + escapeHtml(v) + '</span>' : '');
+          $('gsTitlePreview').innerHTML = (m ? avatarWithStatus(m, true) : '') +
+            '<div class="detail-member-main"><div class="detail-member-name">' + escapeHtml(m ? displayNameInConv(conv, m) : '成员') + '</div>' +
+            '<div class="detail-member-meta">' + (badges || '<span class="muted">清除后不显示群头衔</span>') + '</div></div>';
+        };
+        titleSel.addEventListener('change', function () {
+          state.groupTitleTarget = titleSel.value;
+          titleInput.value = (conv.memberTitles || {})[titleSel.value] || '';
+          syncTitlePreview();
+        });
+        titleInput.addEventListener('input', syncTitlePreview);
+        syncTitlePreview();
+        $('btnSaveMemberTitle').addEventListener('click', function () {
+          setMemberTitle(conv, titleSel.value, titleInput.value.trim());
+        });
+      }
+      Array.prototype.forEach.call(root.querySelectorAll('[data-clear-title]'), function (btn) {
+        btn.addEventListener('click', function () { setMemberTitle(conv, btn.getAttribute('data-clear-title'), ''); });
       });
     } else if (tab === 'signin') {
       var todayKey = conv.id + ':' + todayDateKey();
@@ -3728,10 +3756,30 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
   function setMemberTitle(conv, userId, title) {
-    conv.memberTitles = conv.memberTitles || {};
-    if (title) conv.memberTitles[userId] = title; else delete conv.memberTitles[userId];
-    upsertGroupMember(conv, userId, { group_title: title || null });
-     renderChat();
+    if (!conv || conv.type !== 'group' || !userId) return false;
+    if (!canManageGroupSettings(conv)) {
+      showToast('无权限', '仅群主与群管理员可设置群头衔');
+      return false;
+    }
+    var val = String(title || '').trim();
+    if (Array.from(val).length > 12) {
+      showAlert('头衔字数超限', '群头衔最多 12 个字，请精简后再保存。', { tone: 'danger' });
+      return false;
+    }
+    var apply = function () {
+      conv.memberTitles = conv.memberTitles || {};
+      if (val) conv.memberTitles[userId] = val; else delete conv.memberTitles[userId];
+      renderChat();
+      if (state.detailMode === 'manage' && state.groupSettingsTab === 'nickname') renderGroupSettings();
+    };
+    if (isCloud) {
+      return callRpc('set_group_member_title', { p_conversation_id: conv.id, p_user_id: userId, p_title: val },
+        val ? '已保存群头衔' : '已清除群头衔',
+        val ? '头衔「' + val + '」已同步至全员' : '该成员的群头衔已清除',
+        function (res) { if (res) apply(); }).then(function (res) { return !!res; });
+    }
+    apply();
+    return true;
   }
   $('btnGroupSettings').addEventListener('click', openGroupSettings);
   $('btnDetailBack').addEventListener('click', closeGroupSettings);
@@ -5066,7 +5114,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.0.1 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.0.2 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5221,7 +5269,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.0.1] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.0.2] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5242,7 +5290,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.0.1 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.0.2 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
