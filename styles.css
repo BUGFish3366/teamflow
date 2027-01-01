@@ -157,7 +157,7 @@ html[data-theme="dark"] .rail-btn.active[data-nav="shop"] { background: #3b3120;
 html[data-theme="dark"] .rail-btn.active[data-nav="admin"] { background: #2d2742; color: #a996ff; }
 html[data-theme="dark"] .rail-btn.active[data-nav="channels"], html[data-theme="dark"] .rail-btn.active[data-nav="tasks"] { background: #203737; color: #5fd3c7; }
 .user-avatar { position: relative; overflow: hidden; width: 32px; height: 32px; border-radius: 50%; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 500; margin-top: 3px; cursor: pointer; }
-.page { flex: 1; min-width: 0; display: flex; }
+.page { flex: 1; min-width: 0; min-height: 0; display: flex; }
 
 /* 列表侧栏（宽度可在临界范围内拖动） */
 #pageChat { --conv-width: 320px; }
@@ -481,12 +481,12 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .dept-item { width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text); }
 .dept-item:hover { background: var(--surface-hover); }
 .dept-item.active { background: var(--brand-soft); color: var(--brand); font-weight: 500; }
-.contacts-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.contacts-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .contacts-header, .tasks-header, .list-header { height: 58px; flex: 0 0 58px; padding: 0 22px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }
 .contacts-header h3, .tasks-header h3, .list-header h3 { font-size: 15px; font-weight: 600; }
 .list-header p, .tasks-header p { font-size: 11px; color: var(--text-sub); margin-top: 3px; }
 .contacts-header span { color: var(--text-sub); font-size: 12px; }
-.member-grid { flex: 1; overflow-y: auto; padding: 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 11px; align-content: start; }
+.member-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 11px; align-content: start; }
 .member-card { border: 1px solid var(--line); border-radius: 9px; padding: 12px; display: flex; gap: 10px; align-items: center; cursor: pointer; background: var(--surface); }
 .member-card:hover { border-color: #c2d4ff; }
 .member-card .avatar { border-radius: 50%; }
@@ -494,7 +494,7 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .member-meta { font-size: 11px; color: var(--text-sub); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 看板 */
-.tasks-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tasks-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .kanban { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 18px 20px; background: var(--surface-soft); overflow: hidden; }
 .kanban-col { display: flex; flex-direction: column; background: var(--surface-hover); border-radius: 10px; padding: 10px; min-height: 0; }
 .kanban-col-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--ink); padding: 2px 4px 10px; }
@@ -512,14 +512,14 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .todo-actions { display: flex; gap: 8px; margin-top: 8px; }
 
 /* 通知 / 公告 */
-.list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.list-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 /* 鸿蒙分段胶囊：各子页面切换栏 */
-.notices-filters { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 5px; padding: 5px; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+.notices-filters { flex: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 5px; padding: 5px; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
 .list-main > .notices-filters { margin: 14px 22px 14px; }
 .notices-filters .filter-chip { flex: 0 0 auto; min-height: 36px; padding: 8px 18px; border-radius: 10px; font-size: 12.5px; border: 1px solid transparent; }
 .notices-filters .filter-chip:hover { background: var(--surface-hover); color: var(--ink); }
 .notices-filters .filter-chip.active { background: var(--surface); color: var(--brand); border-color: rgba(51,112,255,.16); font-weight: 600; box-shadow: 0 2px 8px rgba(20,32,56,.08); }
-.notices-list { flex: 1; overflow-y: auto; padding: 12px 24px 24px; }
+.notices-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 12px 24px 24px; }
 .notice-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 9px; margin-bottom: 8px; background: var(--surface); }
 .notice-item.unread { background: var(--brand-soft); border-color: #d2e2ff; }
 .notice-item.urgent { border-left: none; box-shadow: 0 0 0 1px #f4dcc5 inset; }
@@ -534,8 +534,8 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .notice-actions { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
 
 /* 卡片式全站公告 */
-.announcement-cards { flex: 1; overflow-y: auto; padding: 14px 24px 28px; display: flex; flex-direction: column; gap: 14px; }
-.ann-card { background: var(--surface); border: 1px solid var(--line); border-radius: 13px; overflow: hidden; box-shadow: 0 2px 10px rgba(20, 32, 56, .03); }
+.announcement-cards { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 14px 24px 28px; display: flex; flex-direction: column; gap: 14px; align-content: flex-start; }
+.ann-card { flex: 0 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 13px; overflow: hidden; box-shadow: 0 2px 10px rgba(20, 32, 56, .03); }
 .ann-card-head { display: flex; align-items: flex-start; gap: 12px; padding: 15px 18px 12px; }
 .ann-card-icon { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px; background: #fdf3e5; color: #d18b2a; display: flex; align-items: center; justify-content: center; }
 .ann-card-title-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
@@ -1681,3 +1681,9 @@ html[data-theme="dark"] .showcase-topbar { background: linear-gradient(120deg, #
 .ccw-comment-item { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; background: var(--surface-soft); font-size: 12px; }
 .ccw-comment-item .ccw-comment-meta { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--text-faint); }
 .ccw-comment-item .ccw-comment-text { color: var(--ink); line-height: 1.55; word-break: break-word; }
+
+/* ===== v2.0.4：公告页 / 通知页 / 通讯录长内容滚动修复 ===== */
+/* 保证 .page → .list-main → 滚动容器 一整条高度链受窗口高度约束 */
+#pageAnnouncements, #pageNotices, #pageContacts { overflow: hidden; }
+#pageAnnouncements .announcement-cards, #pageNotices .notices-list { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#pageAnnouncements .announcement-cards > .ann-card { flex: 0 0 auto; }
