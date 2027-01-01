@@ -215,6 +215,14 @@
     momentComments: {},
     momentDraftImages: [],
     momentFilter: 'all',
+    ccwWorks: [],
+    ccwWorkLikes: {},
+    ccwWorkStars: {},
+    ccwWorkComments: {},
+    ccwSort: 'hot',
+    ccwPublishMeta: null,
+    ccwCropPos: 'center',
+    ccwDetailId: null,
     feedbacks: [],
     lastErrorText: '',
     profileCardTarget: null,
@@ -1077,7 +1085,11 @@
           api('/rest/v1/contact_groups?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/assistant_quick_replies?select=*&order=sort_order.asc', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/assistant_auto_replies?select=*&order=sort_order.asc', { headers: cloudHeaders() }).catch(function () { return []; }),
-          api('/rest/v1/conversation_reads?select=conversation_id,last_read_at&user_id=eq.' + encodeURIComponent(profile.id), { headers: cloudHeaders() }).catch(function () { return []; })
+          api('/rest/v1/conversation_reads?select=conversation_id,last_read_at&user_id=eq.' + encodeURIComponent(profile.id), { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/ccw_showcase?select=*&order=created_at.desc&limit=200', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/ccw_showcase_likes?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/ccw_showcase_stars?select=*&order=created_at.desc&limit=500', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/ccw_showcase_comments?select=*&order=created_at.asc&limit=1000', { headers: cloudHeaders() }).catch(function () { return []; })
         ]);
       })
       .then(function (res) {
@@ -1200,6 +1212,27 @@
         });
         state.convReadAt = {};
         (res[32] || []).forEach(function (r) { state.convReadAt[r.conversation_id] = r.last_read_at; });
+        state.ccwWorks = (res[33] || []).map(function (w) {
+          return { id: w.id, oid: w.oid, url: w.url || ('https://www.ccw.site/detail/' + w.oid), title: w.title,
+            authorName: w.author_name || '', authorAvatar: w.author_avatar || '', description: w.description || '',
+            coverUrl: w.cover_url || '', coverCropped: w.cover_cropped || '', cropPos: w.crop_pos || 'center',
+            recommendNote: w.recommend_note || '', creatorId: w.creator_id, likeCount: w.like_count || 0,
+            starCount: w.star_count || 0, createdAt: w.created_at };
+        });
+        state.ccwWorkLikes = {};
+        (res[34] || []).forEach(function (l) {
+          if (!state.ccwWorkLikes[l.work_id]) state.ccwWorkLikes[l.work_id] = [];
+          state.ccwWorkLikes[l.work_id].push(l.user_id);
+        });
+        state.ccwWorkStars = {};
+        (res[35] || []).forEach(function (s) {
+          if (!state.ccwWorkStars[s.user_id]) state.ccwWorkStars[s.user_id] = { workId: s.work_id, date: String(s.star_date || '').slice(0, 10) };
+        });
+        state.ccwWorkComments = {};
+        (res[36] || []).forEach(function (c) {
+          if (!state.ccwWorkComments[c.work_id]) state.ccwWorkComments[c.work_id] = [];
+          state.ccwWorkComments[c.work_id].push({ id: c.id, authorId: c.user_id, authorName: nameOf(c.user_id), content: c.content, time: formatCloudTime(c.created_at) });
+        });
         updateCoinDisplays();
         state.projects = (res[2] || []).map(function (p) { return { id: p.id, name: p.name, desc: p.description, color: p.color || '#3370ff' }; });
         state.todos = (res[3] || []).map(todoFromRow);
@@ -1304,7 +1337,7 @@
     if (state.realtimeSocket && state.realtimeSocket.readyState === 1) state.realtimeSocket.send(JSON.stringify(payload));
   }
   function realtimeJoinTopics() {
-    var tables = ['messages', 'notifications', 'todos', 'conversations', 'profiles', 'wallets', 'coin_ledger', 'reports', 'shop_bag', 'announcements', 'announcement_comments', 'shop_prices', 'group_checkins', 'ccw_bindings', 'ccw_donation_verifications', 'sub_admin_grants', 'teams', 'team_members', 'team_application_codes', 'moments', 'moment_likes', 'moment_comments', 'feedbacks', 'admin_audit_logs', 'friendships', 'blocks', 'official_titles', 'contact_groups', 'assistant_quick_replies', 'assistant_auto_replies', 'conversation_reads'];
+    var tables = ['messages', 'notifications', 'todos', 'conversations', 'profiles', 'wallets', 'coin_ledger', 'reports', 'shop_bag', 'announcements', 'announcement_comments', 'shop_prices', 'group_checkins', 'ccw_bindings', 'ccw_donation_verifications', 'sub_admin_grants', 'teams', 'team_members', 'team_application_codes', 'moments', 'moment_likes', 'moment_comments', 'feedbacks', 'admin_audit_logs', 'friendships', 'blocks', 'official_titles', 'contact_groups', 'assistant_quick_replies', 'assistant_auto_replies', 'conversation_reads', 'ccw_showcase', 'ccw_showcase_likes', 'ccw_showcase_stars', 'ccw_showcase_comments'];
     var token = session && session.access_token;
     var list = tables.map(function (t) {
       return { topic: 'realtime:public:' + t, event: 'phx_join',
@@ -1431,6 +1464,7 @@
       if (!$('pageShop').classList.contains('hidden')) renderShop();
       if (isManager() && !$('pageAdmin').classList.contains('hidden')) renderAdmin();
       if (!$('pageMoments').classList.contains('hidden')) renderMoments();
+      if (!$('pageShowcase').classList.contains('hidden')) renderShowcase();
       if (!$('pageTeams').classList.contains('hidden')) renderTeams();
       if (!$('pageFeedback').classList.contains('hidden')) renderFeedbackPage();
       if (!$('pageSettings').classList.contains('hidden')) renderSettingsPane();
@@ -5114,7 +5148,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.0.2 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.0.3 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5269,7 +5303,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.0.2] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.0.3] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5290,7 +5324,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.0.2 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.0.3 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -7948,6 +7982,310 @@
     return day === today ? ('今天 ' + hm) : (day + ' ' + hm);
   }
 
+  /* ---------------- 共创世界编程作品推荐广场 ---------------- */
+  function todayChinaDate() {
+    return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  function parseCcwOid(raw) {
+    var s = String(raw || '').trim();
+    var m = s.match(/(?:www\.|m\.)?(?:ccw\.site|ccwapp\.com|cocrea\.world)\/(?:detail|gandi\/project)\/([a-f0-9]{24})\b/i)
+      || s.match(/\b([a-f0-9]{24})\b/i);
+    return m ? m[1].toLowerCase() : '';
+  }
+  function fetchCcwCreationMeta(oid) {
+    return fetch('https://community-web.ccw.site/creation/detail', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ oid: oid, accessKey: '', mode: '' })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('读取共创世界作品失败（HTTP ' + r.status + '）');
+      return r.json();
+    }).then(function (j) {
+      if (!j || !j.body) throw new Error((j && (j.msg || j.message)) || '未找到该共创世界作品，请检查链接');
+      var b = j.body;
+      var rel = b.creationRelease || {};
+      var rel0 = (b.creationReleaseList && b.creationReleaseList[0]) || {};
+      var cover = b.latestCoverLink || rel.coverLink || b.featuredCoverLink || rel0.coverLink || '';
+      if (cover && cover.slice(0, 2) === '//') cover = 'https:' + cover;
+      return {
+        oid: b.oid || oid,
+        title: b.title || '未命名作品',
+        authorName: (b.student && b.student.name) || '',
+        authorAvatar: (b.student && b.student.avatar) || '',
+        description: b.description || '',
+        coverUrl: cover,
+        url: 'https://www.ccw.site/detail/' + (b.oid || oid)
+      };
+    });
+  }
+  function cropCcwCover(url, pos) {
+    return new Promise(function (resolve) {
+      if (!url) { resolve(''); return; }
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        try {
+          var W = 800, H = 450, target = W / H;
+          var sw = img.naturalWidth, sh = img.naturalHeight;
+          if (!sw || !sh) { resolve(''); return; }
+          var sx = 0, sy = 0, cw, ch;
+          if (sw / sh > target) { ch = sh; cw = sh * target; sx = (sw - cw) / 2; }
+          else { cw = sw; ch = sw / target; sy = pos === 'top' ? 0 : (pos === 'bottom' ? sh - ch : (sh - ch) / 2); }
+          var canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+          canvas.getContext('2d').drawImage(img, sx, sy, cw, ch, 0, 0, W, H);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        } catch (e) { resolve(''); }
+      };
+      img.onerror = function () { resolve(''); };
+      img.src = url;
+    });
+  }
+  function ccwCoverHtml(work, extraCls) {
+    var src = work.coverCropped || (work.coverUrl && work.coverUrl.slice(0, 2) === '//' ? 'https:' + work.coverUrl : work.coverUrl);
+    return src ? '<img src="' + escapeHtml(src) + '" alt="' + escapeHtml(work.title) + '" loading="lazy" />'
+      : '<div class="showcase-cover-placeholder">✦</div>';
+  }
+  function myTodayCcwStar() {
+    var rec = state.ccwWorkStars[state.currentUser && state.currentUser.id];
+    return rec && rec.date === todayChinaDate() ? rec.workId : '';
+  }
+  function ccwWorkById(id) { return state.ccwWorks.find(function (w) { return w.id === id; }); }
+  function renderShowcase() {
+    var grid = $('showcaseGrid');
+    if (!grid) return;
+    var myId = state.currentUser && state.currentUser.id;
+    var starWorkId = myTodayCcwStar();
+    var starHint = $('showcaseStarHint');
+    if (starHint) {
+      if (starWorkId) {
+        var sw = ccwWorkById(starWorkId);
+        starHint.innerHTML = '今日 Star 已投给 <strong>' + escapeHtml(sw ? sw.title : '一个作品') + '</strong>，明天可再投';
+      } else starHint.innerHTML = '今日 <strong>Star 尚未使用</strong>，每人每天只能 Star 一个作品';
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('#showcaseFilters [data-ssort]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-ssort') === state.ccwSort);
+    });
+    var list = state.ccwWorks.slice();
+    if (state.ccwSort === 'new') list.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+    else if (state.ccwSort === 'liked') list.sort(function (a, b) { return (b.likeCount - a.likeCount) || (b.starCount - a.starCount); });
+    else list.sort(function (a, b) {
+      var score = function (w) { return w.starCount * 3 + w.likeCount * 2 + (state.ccwWorkComments[w.id] || []).length; };
+      return (score(b) - score(a)) || String(b.createdAt).localeCompare(String(a.createdAt));
+    });
+    if (!list.length) {
+      grid.innerHTML = '<div class="showcase-empty"><strong>还没有推荐的共创世界作品</strong>点击右上角「推荐作品」，粘贴作品链接即可自动读取封面并上架。</div>';
+      return;
+    }
+    grid.innerHTML = list.map(function (w) {
+      var liked = ((state.ccwWorkLikes[w.id] || []).indexOf(myId) >= 0);
+      var starred = starWorkId === w.id;
+      var comments = state.ccwWorkComments[w.id] || [];
+      return '<article class="showcase-card" data-work="' + escapeHtml(w.id) + '">' +
+        '<div class="showcase-cover" data-wact="detail">' + ccwCoverHtml(w) + '<span class="showcase-open-badge">查看作品</span></div>' +
+        '<div class="showcard-body">' +
+        '<div class="showcard-title" data-wact="detail">' + escapeHtml(w.title) + '</div>' +
+        '<div class="showcard-author">' + (w.authorAvatar ? '<img src="' + escapeHtml(w.authorAvatar) + '" alt="" />' : '') +
+        '<span>' + escapeHtml(w.authorName || '共创世界创作者') + '</span></div>' +
+        (w.recommendNote ? '<div class="showcard-note">' + escapeHtml(w.recommendNote) + '</div>' : '') +
+        '</div><div class="showcard-foot">' +
+        '<button type="button" class="showcard-btn' + (liked ? ' active' : '') + '" data-wact="like">' + (liked ? '♥ 已赞' : '♡ 点赞') + ' ' + w.likeCount + '</button>' +
+        '<button type="button" class="showcard-btn' + (starred ? ' starred' : '') + '" data-wact="star"' + (starWorkId && !starred ? ' title="今天已 Star 过其他作品"' : '') + '>' + (starred ? '★ 今日 Star' : '☆ Star') + ' ' + w.starCount + '</button>' +
+        '<button type="button" class="showcard-btn" data-wact="detail">💬 ' + comments.length + '</button>' +
+        '<a class="showcard-btn go-ccw" href="' + escapeHtml(w.url) + '" target="_blank" rel="noopener">共创世界 ↗</a>' +
+        '</div></article>';
+    }).join('');
+  }
+  function openCcwWorkModal(workId) {
+    var w = ccwWorkById(workId);
+    if (!w) return;
+    state.ccwDetailId = workId;
+    $('ccwWorkModalTitle').textContent = w.title;
+    renderCcwWorkModal();
+    $('ccwWorkModal').classList.remove('hidden');
+  }
+  function renderCcwWorkModal() {
+    var w = ccwWorkById(state.ccwDetailId);
+    var box = $('ccwWorkBody');
+    if (!w || !box) return;
+    var myId = state.currentUser && state.currentUser.id;
+    var starWorkId = myTodayCcwStar();
+    var liked = ((state.ccwWorkLikes[w.id] || []).indexOf(myId) >= 0);
+    var starred = starWorkId === w.id;
+    var comments = state.ccwWorkComments[w.id] || [];
+    $('ccwWorkModalTitle').textContent = w.title;
+    box.innerHTML = '<div class="ccw-detail-cover">' + ccwCoverHtml(w) + '</div>' +
+      '<div class="ccw-detail-head"><h4>' + escapeHtml(w.title) + '</h4>' +
+      '<span class="muted">' + (w.authorAvatar ? '<img src="' + escapeHtml(w.authorAvatar) + '" style="width:18px;height:18px;border-radius:50%;vertical-align:middle;margin-right:4px" />' : '') +
+      escapeHtml(w.authorName || '共创世界创作者') + '</span></div>' +
+      (w.recommendNote ? '<div class="showcard-note" style="margin-bottom:8px">推荐语：' + escapeHtml(w.recommendNote) + '</div>' : '') +
+      (w.description ? '<p class="ccw-detail-desc">' + escapeHtml(w.description) + '</p>' : '') +
+      '<div class="ccw-detail-actions">' +
+      '<button type="button" class="showcard-btn' + (liked ? ' active' : '') + '" data-dact="like">' + (liked ? '♥ 已点赞' : '♡ 点赞') + ' ' + w.likeCount + '</button>' +
+      '<button type="button" class="showcard-btn' + (starred ? ' starred' : '') + '" data-dact="star">' + (starred ? '★ 今日已 Star' : '☆ Star（每日限 1 个）') + ' ' + w.starCount + '</button>' +
+      '<a class="showcard-btn go-ccw" href="' + escapeHtml(w.url) + '" target="_blank" rel="noopener">前往共创世界试玩 ↗</a>' +
+      '</div><div class="ccw-detail-comments"><h5>评论与建议（' + comments.length + '）</h5>' +
+      '<div class="ccw-comment-input-row"><input id="ccwCommentInput" class="text-input" maxlength="300" placeholder="写下你的建议或想法（1–300 字）" />' +
+      '<button type="button" class="primary-btn" id="btnSendCcwComment">发送</button></div>' +
+      '<div class="ccw-comment-list">' + (comments.length ? comments.map(function (c) {
+        return '<div class="ccw-comment-item"><div class="ccw-comment-meta"><span>' + escapeHtml(c.authorName) + '</span><span>' + escapeHtml(c.time) + '</span></div>' +
+          '<div class="ccw-comment-text">' + escapeHtml(c.content) + '</div></div>';
+      }).join('') : '<p class="hint" style="margin:0">还没有评论，来提第一条建议吧。</p>') + '</div></div>';
+  }
+  function openCcwPublishModal() {
+    state.ccwPublishMeta = null; state.ccwCropPos = 'center';
+    $('ccwWorkUrl').value = '';
+    $('ccwRecommendNote').value = '';
+    $('ccwFetchStatus').textContent = '';
+    $('ccwFetchStatus').className = 'ccw-fetch-status';
+    $('ccwPreviewWrap').classList.add('hidden');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ccrop]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-ccrop') === 'center');
+    });
+    $('ccwPublishModal').classList.remove('hidden');
+    $('ccwWorkUrl').focus();
+  }
+  function syncCcwPublishPreview() {
+    var meta = state.ccwPublishMeta;
+    if (!meta) return;
+    $('ccwPreviewTitle').textContent = meta.title;
+    $('ccwPreviewAuthor').textContent = (meta.authorName ? '作者：' + meta.authorName + ' · ' : '') + meta.oid;
+    $('ccwPreviewCover').innerHTML = meta.coverCropped
+      ? '<img src="' + escapeHtml(meta.coverCropped) + '" alt="封面预览" />'
+      : '<div class="showcase-cover-placeholder">✦</div>';
+    $('ccwPreviewWrap').classList.remove('hidden');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ccrop]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-ccrop') === state.ccwCropPos);
+    });
+    var st = $('ccwFetchStatus');
+    st.className = 'ccw-fetch-status ok';
+    st.textContent = meta.coverCropped ? '已自动读取并裁切封面（16:9）' : '已读取作品信息；封面自动裁切不可用，发布后将显示原图';
+  }
+  function doFetchCcwMeta() {
+    var raw = $('ccwWorkUrl').value;
+    var oid = parseCcwOid(raw);
+    var st = $('ccwFetchStatus');
+    if (!oid) { st.className = 'ccw-fetch-status error'; st.textContent = '请粘贴共创世界作品链接（含 24 位作品 ID）'; return; }
+    st.className = 'ccw-fetch-status'; st.textContent = '正在读取作品封面与信息…';
+    $('btnFetchCcwMeta').disabled = true;
+    fetchCcwCreationMeta(oid).then(function (meta) {
+      return cropCcwCover(meta.coverUrl, state.ccwCropPos).then(function (cropped) {
+        meta.coverCropped = cropped;
+        state.ccwPublishMeta = meta;
+        syncCcwPublishPreview();
+      });
+    }).catch(function (err) {
+      st.className = 'ccw-fetch-status error';
+      st.textContent = '读取失败：' + (err && err.message ? err.message : String(err));
+    }).then(function () { $('btnFetchCcwMeta').disabled = false; });
+  }
+  function doPublishCcwWork() {
+    var meta = state.ccwPublishMeta;
+    if (!meta) { showToast('请先读取作品', '粘贴共创世界链接并点击「读取封面」'); return; }
+    if (state.ccwWorks.some(function (w) { return w.oid === meta.oid; })) {
+      showAlert('重复作品', '该作品已在推荐广场中，无需重复发布。', { tone: 'danger' }); return;
+    }
+    var note = $('ccwRecommendNote').value.trim();
+    if (isCloud) {
+      callRpc('publish_ccw_showcase', {
+        p_oid: meta.oid, p_url: meta.url, p_title: meta.title, p_author_name: meta.authorName,
+        p_author_avatar: meta.authorAvatar, p_description: meta.description,
+        p_cover_url: meta.coverUrl, p_cover_cropped: meta.coverCropped,
+        p_crop_pos: state.ccwCropPos, p_recommend_note: note
+      }, '已发布到共创广场', '作品「' + meta.title + '」已上架', function (res) {
+        if (!res) return;
+        $('ccwPublishModal').classList.add('hidden');
+        setNav('showcase');
+      });
+    } else showToast('未连接云端', '正式云端未配置');
+  }
+  function doToggleCcwLike(workId) {
+    var w = ccwWorkById(workId); if (!w) return;
+    var myId = state.currentUser && state.currentUser.id;
+    var liked = ((state.ccwWorkLikes[workId] || []).indexOf(myId) >= 0);
+    if (!isCloud) return;
+    callRpc('toggle_ccw_showcase_like', { p_work_id: workId, p_like: !liked },
+      liked ? '已取消点赞' : '已点赞', '作品「' + w.title + '」', function (res) {
+        if (!res) return;
+        if (res.liked) { state.ccwWorkLikes[workId] = (state.ccwWorkLikes[workId] || []).concat([myId]); }
+        else { state.ccwWorkLikes[workId] = (state.ccwWorkLikes[workId] || []).filter(function (x) { return x !== myId; }); }
+        w.likeCount = res.like_count;
+        renderShowcase();
+        if (state.ccwDetailId === workId && !$('ccwWorkModal').classList.contains('hidden')) renderCcwWorkModal();
+      });
+  }
+  function doStarCcwWork(workId) {
+    var w = ccwWorkById(workId); if (!w) return;
+    if (myTodayCcwStar()) {
+      showToast('今日已 Star', '每人每天只能 Star 一个作品，明天再来吧'); return;
+    }
+    if (!isCloud) return;
+    callRpc('star_ccw_showcase', { p_work_id: workId }, 'Star 成功', '今日已为「' + w.title + '」投出 Star', function (res) {
+      if (!res) return;
+      state.ccwWorkStars[state.currentUser.id] = { workId: workId, date: res.star_date || todayChinaDate() };
+      w.starCount = res.star_count;
+      renderShowcase();
+      if (state.ccwDetailId === workId && !$('ccwWorkModal').classList.contains('hidden')) renderCcwWorkModal();
+    });
+  }
+  function doAddCcwComment(workId) {
+    var input = $('ccwCommentInput');
+    var text = input ? input.value.trim() : '';
+    if (!text) { showToast('请输入评论', '写下你的建议或想法后再发送'); return; }
+    if (Array.from(text).length > 300) { showAlert('评论过长', '评论最多 300 字', { tone: 'danger' }); return; }
+    if (!isCloud) return;
+    callRpc('add_ccw_showcase_comment', { p_work_id: workId, p_content: text }, null, null, function (res) {
+      if (!res) return;
+      if (!state.ccwWorkComments[workId]) state.ccwWorkComments[workId] = [];
+      state.ccwWorkComments[workId].push({ id: res.id, authorId: state.currentUser.id,
+        authorName: state.currentUser.name, content: res.content, time: formatCloudTime(res.created_at) });
+      renderShowcase(); renderCcwWorkModal();
+    });
+  }
+  $('btnOpenCcwPublish').addEventListener('click', openCcwPublishModal);
+  $('btnFetchCcwMeta').addEventListener('click', doFetchCcwMeta);
+  $('ccwWorkUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doFetchCcwMeta(); } });
+  $('btnConfirmCcwPublish').addEventListener('click', doPublishCcwWork);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-ccrop]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var pos = btn.getAttribute('data-ccrop');
+      if (state.ccwCropPos === pos) return;
+      state.ccwCropPos = pos;
+      var meta = state.ccwPublishMeta;
+      if (!meta || !meta.coverUrl) { syncCcwPublishPreview(); return; }
+      cropCcwCover(meta.coverUrl, pos).then(function (cropped) {
+        state.ccwPublishMeta.coverCropped = cropped;
+        syncCcwPublishPreview();
+      });
+    });
+  });
+  $('showcaseFilters').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-ssort]'); if (!btn) return;
+    state.ccwSort = btn.getAttribute('data-ssort'); renderShowcase();
+  });
+  $('showcaseGrid').addEventListener('click', function (e) {
+    var card = e.target.closest('[data-work]'); if (!card) return;
+    var workId = card.getAttribute('data-work');
+    var actEl = e.target.closest('[data-wact]');
+    var act = actEl ? actEl.getAttribute('data-wact') : (e.target.closest('a') ? '' : 'detail');
+    if (act === 'like') doToggleCcwLike(workId);
+    else if (act === 'star') doStarCcwWork(workId);
+    else if (act === 'detail') openCcwWorkModal(workId);
+  });
+  $('ccwWorkBody').addEventListener('click', function (e) {
+    var actEl = e.target.closest('[data-dact]');
+    if (actEl && state.ccwDetailId) {
+      var act = actEl.getAttribute('data-dact');
+      if (act === 'like') doToggleCcwLike(state.ccwDetailId);
+      else if (act === 'star') doStarCcwWork(state.ccwDetailId);
+      return;
+    }
+    if (e.target.id === 'btnSendCcwComment' && state.ccwDetailId) doAddCcwComment(state.ccwDetailId);
+  });
+  $('ccwWorkBody').addEventListener('keydown', function (e) {
+    if (e.target.id === 'ccwCommentInput' && e.key === 'Enter' && state.ccwDetailId) {
+      e.preventDefault(); doAddCcwComment(state.ccwDetailId);
+    }
+  });
+
   /* ---------------- 导航与 PWA ---------------- */
   function setNav(name) {
     if (name === 'admin' && !isManager()) name = 'chat';
@@ -7955,7 +8293,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.rail-btn'), function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-nav') === name);
     });
-    ['chat', 'contacts', 'announcements', 'tasks', 'notices', 'channels', 'feedback', 'shop', 'moments', 'teams', 'admin', 'settings'].forEach(function (n) {
+    ['chat', 'contacts', 'announcements', 'tasks', 'notices', 'channels', 'feedback', 'shop', 'moments', 'showcase', 'teams', 'admin', 'settings'].forEach(function (n) {
       var el = $('page' + n.charAt(0).toUpperCase() + n.slice(1));
       if (el) el.classList.toggle('hidden', n !== name);
     });
@@ -7967,6 +8305,7 @@
     if (name === 'moments') renderMoments();
     if (name === 'teams') renderTeams();
     if (name === 'admin') renderAdmin();
+    if (name === 'showcase') renderShowcase();
     if (name === 'settings') renderSettingsPane();
     if (name === 'tasks') { renderProjects(); renderTodos(); }
     if (name === 'chat') renderConversations();

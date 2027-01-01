@@ -131,6 +131,12 @@
               <button type="button" class="rail-btn" data-nav="moments" title="圈子">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9" r="1.4"/><path d="m4.5 16.5 4.5-4.2 3 2.7 3-3 4.5 4.5"/></svg>
               </button>
+              <button type="button" class="rail-btn" data-nav="showcase" title="共创广场">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                  <defs><linearGradient id="tfShowcaseGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a3d"/><stop offset="1" stop-color="#e2476b"/></linearGradient></defs>
+                  <path d="m12 2.8 2.5 5.4 5.9.7-4.4 4 1.2 5.8L12 16l-5.2 2.7 1.2-5.8-4.4-4 5.9-.7z" fill="url(#tfShowcaseGrad)" stroke="none"/>
+                </svg>
+              </button>
               <button type="button" class="rail-btn" data-nav="teams" title="团队">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3" width="11.5" height="18" rx="1.6"/><path d="M15 8h4.5a1 1 0 0 1 1 1v12H15M7 7h1M11 7h1M7 10.5h1M11 10.5h1M7 14h1M11 14h1M9.5 21v-2.5"/></svg>
               </button>
@@ -393,7 +399,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v2.0.2 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v2.0.3 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -540,6 +546,31 @@
                 <div class="admin-content" id="adminBody"></div>
               </div>
             </main>
+          </div>
+
+          <!-- 共创世界编程作品推荐广场 -->
+          <div class="page hidden" id="pageShowcase">
+            <div class="showcase-shell">
+              <div class="showcase-topbar">
+                <div class="showcase-title-wrap">
+                  <span class="showcase-kicker">TEAMFLOW · 共创广场</span>
+                  <h3>共创世界编程作品推荐广场</h3>
+                  <p>粘贴共创世界作品链接，自动读取标题与封面并裁切展示；点赞、评论提建议，每人每天只能 Star 一个作品。</p>
+                </div>
+                <button type="button" class="primary-btn showcase-publish-btn" id="btnOpenCcwPublish">
+                  <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>推荐作品
+                </button>
+              </div>
+              <div class="showcase-toolbar">
+                <div class="showcase-filters" id="showcaseFilters">
+                  <button type="button" class="filter-chip active" data-ssort="hot">热门推荐</button>
+                  <button type="button" class="filter-chip" data-ssort="new">最新发布</button>
+                  <button type="button" class="filter-chip" data-ssort="liked">最多点赞</button>
+                </div>
+                <span class="showcase-star-hint" id="showcaseStarHint"></span>
+              </div>
+              <div class="showcase-grid" id="showcaseGrid"></div>
+            </div>
           </div>
 
           <!-- 设置（身份名片 + 图标导航 + 卡片内容，TeamFlow 自有风格） -->
@@ -691,7 +722,7 @@
                 <div class="settings-pane hidden" data-settings-pane="about">
                   <h3>更多</h3>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.0.2</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.0.3</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                   </div>
                   <div class="settings-block">
@@ -1537,6 +1568,52 @@
         <button type="button" class="ghost-btn" data-close="banAppealModal">取消</button>
         <button type="button" class="primary-btn" id="btnSubmitBanAppeal">提交申诉</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 推荐共创世界作品 -->
+  <div class="modal-backdrop hidden" id="ccwPublishModal">
+    <div class="modal-card ccw-publish-modal">
+      <div class="modal-header"><h3>推荐共创世界作品</h3><button type="button" class="icon-btn" data-close="ccwPublishModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="ccw-publish-body">
+        <label class="field-label" for="ccwWorkUrl">共创世界作品链接</label>
+        <div class="inline-input"><input id="ccwWorkUrl" class="text-input" placeholder="粘贴 https://www.ccw.site/detail/... 或作品 OID" />
+          <button type="button" class="ghost-btn" id="btnFetchCcwMeta">读取封面</button></div>
+        <p class="hint">自动读取作品标题、作者和封面，并将封面居中裁切为 16:9 展示图。</p>
+        <div class="ccw-fetch-status" id="ccwFetchStatus"></div>
+        <div id="ccwPreviewWrap" class="hidden">
+          <div class="ccw-publish-preview">
+            <div class="ccw-cover-frame" id="ccwPreviewCover"></div>
+            <div class="ccw-publish-meta">
+              <strong id="ccwPreviewTitle"></strong>
+              <span id="ccwPreviewAuthor"></span>
+              <div class="ccw-crop-row">裁切位置
+                <button type="button" class="filter-chip active" data-ccrop="center">居中</button>
+                <button type="button" class="filter-chip" data-ccrop="top">偏上</button>
+                <button type="button" class="filter-chip" data-ccrop="bottom">偏下</button>
+              </div>
+            </div>
+          </div>
+          <label class="field-label" for="ccwRecommendNote">推荐语（选填，最多 200 字）</label>
+          <textarea id="ccwRecommendNote" class="text-input" rows="2" maxlength="200" placeholder="一句话推荐这个作品…"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" data-close="ccwPublishModal">取消</button>
+        <button type="button" class="primary-btn" id="btnConfirmCcwPublish">发布到广场</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 共创世界作品详情与评论 -->
+  <div class="modal-backdrop hidden" id="ccwWorkModal">
+    <div class="modal-card ccw-work-modal">
+      <div class="modal-header"><h3 id="ccwWorkModalTitle">作品详情</h3><button type="button" class="icon-btn" data-close="ccwWorkModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="ccw-work-body" id="ccwWorkBody"></div>
     </div>
   </div>
 
