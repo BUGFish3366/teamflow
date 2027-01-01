@@ -1231,6 +1231,7 @@
                       avatarUrl: r.avatar_url || '', avatarColor: r.avatar_color || '#3370ff',
                       pinned: !!r.pinned || r.id === LOBBY_ID, muted: !!r.muted, slowMode: !!r.slow_mode,
                       announcement: r.announcement || '', announcementUrgent: !!r.announcement_urgent,
+                      announcementPinned: !!r.announcement_pinned,
                       announcementAck: r.announcement_acks || [], unread: 0,
                       desc: r.description || '', allowInvite: r.allow_invite !== false,
                       muteAll: !!r.mute_all, inviteConfirm: !!r.invite_confirm,
@@ -2022,7 +2023,7 @@
     callRpc('create_temp_conversation', { p_code: m.code || m.email }, '临时对话已创建', '临时对话不会自动成为好友', function (cid) {
       if (!cid) return;
       var conv = { id: cid, name: m.name, type: 'direct', memberIds: [state.currentUser.id, id], ownerId: state.currentUser.id,
-        isTemp: true, pinned: false, muted: false, slowMode: false, announcement: '', announcementUrgent: false,
+        isTemp: true, pinned: false, muted: false, slowMode: false, announcement: '', announcementUrgent: false, announcementPinned: false,
         announcementAck: [], unread: 0, desc: '临时对话 · 不自动成为好友', allowInvite: true, muteAll: false,
         inviteConfirm: false, memberRoles: {}, memberMute: {}, memberTitles: {} };
       state.conversations.unshift(conv); state.messages[cid] = [];
@@ -2268,7 +2269,7 @@
     bar.innerHTML = '<span class="announcement-text"><strong>群公告</strong>：' + renderAnnouncementRich(conv.announcement, '', true) + '</span>' +
       '<span class="announcement-actions">' +
       (conv.announcementUrgent && !acked ? '<button type="button" class="link-btn" id="btnAckAnnouncement">我已读</button>' : (acked ? '<span style="font-size:11px;color:#c96a00">已确认</span>' : '')) +
-      '<button type="button" class="link-btn" id="btnEditAnnouncement">编辑</button></span>';
+      (canManageGroupSettings(conv) ? '<button type="button" class="link-btn" id="btnEditAnnouncement">编辑</button>' : '') + '</span>';
     var ack = $('btnAckAnnouncement');
     if (ack) ack.addEventListener('click', function () {
       conv.announcementAck = (conv.announcementAck || []).concat([state.currentUser.id]);
@@ -2278,7 +2279,8 @@
       if (isCloud) cloudUpsert('conversations', convRow(conv)).catch(function () {});
        renderAnnouncementBar(conv); renderNotices(); updateBadges();
     });
-    $('btnEditAnnouncement').addEventListener('click', openAnnouncement);
+    var editBtn = $('btnEditAnnouncement');
+    if (editBtn) editBtn.addEventListener('click', openAnnouncement);
   }
   var ASSISTANT_ADMIN_QUICK = [
     { label: '欢迎与指引', text: '你好，这里是 TeamFlow 官方客服。请问有什么可以帮你？' },
@@ -3071,6 +3073,7 @@
       id: conv.id, name: conv.name, type: conv.type, created_by: conv.ownerId || (state.currentUser && state.currentUser.id),
       pinned: !!conv.pinned, muted: !!conv.muted, slow_mode: !!conv.slowMode,
       announcement: conv.announcement || '', announcement_urgent: !!conv.announcementUrgent,
+      announcement_pinned: !!conv.announcementPinned,
       announcement_acks: conv.announcementAck || [],
       description: conv.desc || '', allow_invite: conv.allowInvite !== false,
       mute_all: !!conv.muteAll, invite_confirm: !!conv.inviteConfirm,
@@ -3103,6 +3106,10 @@
     var r = (conv.memberRoles || {})[uid0];
     return r === 'admin' ? '管理员' : '';
   }
+  function groupRoleRank(conv, uid0) {
+    var label = groupRoleLabel(conv, uid0);
+    return label === '群主' ? 0 : (label === '管理员' ? 1 : 2);
+  }
   function isMemberMuted(conv, id) {
     var until = (conv.memberMute || {})[id];
     if (!until) return false;
@@ -3113,7 +3120,9 @@
   }
   function renderDetail(conv) {
     if (!conv) { $('detailBody').innerHTML = ''; return; }
-    var members = conv.memberIds.map(memberById);
+    var members = conv.memberIds.map(memberById).sort(function (a, b) {
+      return groupRoleRank(conv, a.id) - groupRoleRank(conv, b.id);
+    });
     var isGroup = conv.type === 'group';
     var html = '';
     if (isGroup) {
@@ -3124,7 +3133,7 @@
       html = '<div class="qq-side-card">' +
         '<div class="qq-card-section"><div class="qq-card-head"><strong>群公告</strong>' +
         (canManageGroupSettings(conv) ? '<button type="button" class="hm-mini-btn" data-dact="announcement">编辑</button>' : '') + '</div>' +
-        (conv.announcement ? '<div class="qq-announce-box">' + renderAnnouncementRich(conv.announcement, '', true) + '</div>'
+        (conv.announcement ? '<div class="qq-announce-box">' + (conv.announcementPinned ? '<span class="ann-pin-tag">置顶</span>' : '') + renderAnnouncementRich(conv.announcement, '', true) + '</div>'
           : '<div class="qq-announce-empty">群主暂未发布群公告</div>') +
         (latestGlobal ? '<div class="qq-global-ann"><b>全站公告</b> · ' + escapeHtml(latestGlobal.title || '公告') + '</div>' : '') +
         '</div>' +
@@ -3468,7 +3477,8 @@
     } else if (tab === 'members') {
       var q = (state.groupMemberQuery || '').toLowerCase();
       var list = conv.memberIds.map(function (id) { return { m: memberById(id), role: groupRoleLabel(conv, id), muted: isMemberMuted(conv, id) }; })
-        .filter(function (x) { return !q || (x.m.name || '').toLowerCase().indexOf(q) >= 0 || (x.m.code || '').toLowerCase().indexOf(q) >= 0 || (x.m.email || '').toLowerCase().indexOf(q) >= 0; });
+        .filter(function (x) { return !q || (x.m.name || '').toLowerCase().indexOf(q) >= 0 || (x.m.code || '').toLowerCase().indexOf(q) >= 0 || (x.m.email || '').toLowerCase().indexOf(q) >= 0; })
+        .sort(function (a, b) { return groupRoleRank(conv, a.m.id) - groupRoleRank(conv, b.m.id); });
       root.innerHTML = '<div class="inline-input member-search-row" style="margin-bottom:8px"><input id="gsMemberSearch" class="text-input" placeholder="搜索群成员" value="' + escapeHtml(state.groupMemberQuery || '') + '"/>' +
         '<button type="button" class="primary-btn" id="btnGSInvite">+ 邀请成员</button></div>' +
         '<div class="gs-member-list">' + (list.length ? list.map(function (x) {
@@ -3944,7 +3954,7 @@
     if (ids.indexOf(state.currentUser.id) < 0) ids.push(state.currentUser.id);
     var conv = {
       id: uid(), name: name, type: type, memberIds: ids, ownerId: state.currentUser.id,
-      pinned: false, muted: false, slowMode: false, announcement: '', announcementUrgent: false, announcementAck: [], unread: 0,
+      pinned: false, muted: false, slowMode: false, announcement: '', announcementUrgent: false, announcementPinned: false, announcementAck: [], unread: 0,
       desc: '', allowInvite: true, muteAll: false, inviteConfirm: false, memberRoles: {}, memberMute: {}, memberTitles: {}
     };
     var createP = isCloud
@@ -4310,21 +4320,23 @@
 
   /* ---------------- 群公告 ---------------- */
   function openAnnouncement() {
-    var conv = currentConv(); if (!conv) return;
+    var conv = currentConv(); if (!conv || !canManageGroupSettings(conv)) return;
     $('announcementInput').value = announcementBodyOf(conv.announcement || '');
     groupAnnComposer.setFormat(announcementFormatOf(conv.announcement || ''));
     $('announcementUrgent').checked = !!conv.announcementUrgent;
+    $('announcementPinned').checked = !!conv.announcementPinned;
     $('announcementModal').classList.remove('hidden'); $('announcementInput').focus();
   }
   $('btnCloseAnnouncement').addEventListener('click', function () { $('announcementModal').classList.add('hidden'); });
   $('btnCancelAnnouncement').addEventListener('click', function () { $('announcementModal').classList.add('hidden'); });
   $('btnConfirmAnnouncement').addEventListener('click', function () {
-    var conv = currentConv(); if (!conv) return;
+    var conv = currentConv(); if (!conv || !canManageGroupSettings(conv)) return;
     var text = $('announcementInput').value.trim();
     conv.announcement = text ? groupAnnComposer.encode() : '';
     conv.announcementUrgent = $('announcementUrgent').checked;
+    conv.announcementPinned = $('announcementPinned').checked;
     conv.announcementAck = [];
-    appendMessage({ id: uid(), sender: state.currentUser.id, text: '发布了群公告：' + announcementPlainOf(conv.announcement).slice(0, 60), kind: 'system', meta: { urgent: conv.announcementUrgent }, time: nowLabel() });
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: '发布了群公告：' + announcementPlainOf(conv.announcement).slice(0, 60), kind: 'system', meta: { urgent: conv.announcementUrgent, pinned: conv.announcementPinned }, time: nowLabel() });
     if (conv.announcementUrgent) {
       conv.memberIds.forEach(function (id) {
         pushNotice({ type: 'announcement', title: '群公告强提醒', body: '「' + convDisplayName(conv) + '」发布了需确认已读的群公告', convId: conv.id, urgent: true }, id);
@@ -4977,7 +4989,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v49 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v50 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5132,7 +5144,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v49] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v50] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5153,7 +5165,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v49 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v50 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });

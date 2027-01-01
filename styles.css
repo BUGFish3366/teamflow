@@ -1539,7 +1539,8 @@ html[data-theme="dark"] .ban-icon { background: #422525; color: #f0807b; }
 @keyframes rp-result-in { from { opacity: 0; transform: scale(.78) translateY(20px); } to { opacity: 1; transform: none; } }
 
 /* 公告发布器：大尺寸编辑区 + Markdown/HTML 实时预览 */
-.ann-compose-modal { width: min(620px, 96vw) !important; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
+.ann-pin-tag { display: inline-block; margin: 0 6px 6px 0; padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 650; color: #9a6512; background: var(--warning-soft); vertical-align: middle; }
+.ann-compose-modal { width: min(680px, 96vw) !important; max-height: 88vh; height: min(680px, 88vh); display: flex; flex-direction: column; overflow: hidden; }
 .ann-compose-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 16px 22px 18px; background: var(--surface); }
 .ann-compose-modal .modal-footer { flex: 0 0 auto; margin-top: 0; padding: 12px 0 0; }
 .ann-format-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 10px; }
