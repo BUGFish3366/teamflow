@@ -32,6 +32,7 @@ alter table public.profiles add constraint profiles_online_status_check check (o
 alter table public.profiles drop constraint if exists profiles_role_check;
 alter table public.profiles add constraint profiles_role_check check (role in ('admin', 'member'));
 alter table public.profiles add column if not exists chat_background text not null default '';
+alter table public.profiles add column if not exists avatar_url text not null default '';
 
 -- 主管理员判定须早于所有引用它的 RLS 策略
 create or replace function public.is_admin()
@@ -143,6 +144,9 @@ alter table public.conversations add column if not exists mute_all boolean not n
 alter table public.conversations add column if not exists invite_confirm boolean not null default false;
 alter table public.conversations add column if not exists is_lobby boolean not null default false;
 alter table public.conversations add column if not exists is_assistant boolean not null default false;
+alter table public.conversations add column if not exists is_temp boolean not null default false;
+alter table public.conversations add column if not exists avatar_url text not null default '';
+alter table public.conversations add column if not exists avatar_color text not null default '#3370ff';
 create unique index if not exists idx_conversations_single_lobby on public.conversations ((is_lobby)) where is_lobby;
 
 create table if not exists public.conversation_members (
@@ -261,6 +265,14 @@ alter table public.reports add column if not exists target_name text not null de
 alter table public.reports add column if not exists snippet text not null default '';
 alter table public.reports add column if not exists detail text not null default '';
 alter table public.reports add column if not exists target_user_id uuid;
+-- 举报审批上下文与处置闭环（v26）
+alter table public.reports add column if not exists msg_time text not null default '';
+alter table public.reports add column if not exists context_before text not null default '[]';
+alter table public.reports add column if not exists context_after text not null default '[]';
+alter table public.reports add column if not exists resolution text not null default '';
+alter table public.reports add column if not exists review_note text not null default '';
+alter table public.reports add column if not exists reviewed_by uuid references public.profiles(id) on delete set null;
+alter table public.reports add column if not exists reviewed_at timestamptz;
 
 create table if not exists public.admin_audit_logs (
   id uuid primary key default gen_random_uuid(),
@@ -499,7 +511,7 @@ begin
     where c.is_assistant and m.user_id = new.id
   ) then return new; end if;
   insert into public.conversations (name, type, created_by, is_assistant, description)
-  values ('TeamFlow 小助手', 'direct', v_admin, true, '由管理员或 AI 接管回复的官方助手会话')
+  values ('TeamFlow 小助手', 'direct', v_admin, true, '由主管理员在管理后台以 TeamFlow 小助手身份代发回复的官方客服会话')
   returning id into v_cid;
   insert into public.conversation_members (conversation_id, user_id, role)
   values (v_cid, new.id, 'member'), (v_cid, v_admin, 'admin');
@@ -525,7 +537,7 @@ begin
       where c.is_assistant and m.user_id = v_user.id
     ) then
       insert into public.conversations (name, type, created_by, is_assistant, description)
-      values ('TeamFlow 小助手', 'direct', v_admin, true, '由管理员或 AI 接管回复的官方助手会话')
+      values ('TeamFlow 小助手', 'direct', v_admin, true, '由主管理员在管理后台以 TeamFlow 小助手身份代发回复的官方客服会话')
       returning id into v_cid;
       insert into public.conversation_members (conversation_id, user_id, role)
       values (v_cid, v_user.id, 'member'), (v_cid, v_admin, 'admin');
@@ -547,6 +559,8 @@ begin
     return new;
   end if;
   new.member_code := old.member_code;
+  -- 官方头衔仅允许主管理员通过 admin_set_official_title() 发放/撤销
+  new.member_title := old.member_title;
   if not public.is_admin() then
     new.role := old.role;
     new.coins := old.coins;
@@ -712,6 +726,8 @@ begin
     new.allow_invite := old.allow_invite;
     new.invite_confirm := old.invite_confirm;
     new.created_by := old.created_by;
+    new.avatar_url := old.avatar_url;
+    new.avatar_color := old.avatar_color;
   end if;
   return new;
 end;
@@ -1070,6 +1086,10 @@ create table if not exists public.teams (
 );
 create index if not exists idx_teams_owner on public.teams(owner_id, status);
 
+-- 允许成员直接向管理员提交团队创建申请（无申请编号），并支持自定义企业头像与背景
+alter table public.teams alter column application_code drop not null;
+alter table public.teams add column if not exists banner_url text not null default '';
+
 create table if not exists public.team_members (
   team_id uuid not null references public.teams(id) on delete cascade,
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -1217,23 +1237,77 @@ begin
 end;
 $$;
 
--- 团队申请编号发放 → 用户凭编号申请 → 管理员审批认证 → 官方头衔同步到资料与消息
-create or replace function public.issue_team_application_code(p_code text, p_note text default '')
+-- 团队申请编号发放（可指定接收成员 ID，发放后在消息与公告提醒中通知本人）
+drop function if exists public.issue_team_application_code(text, text);
+create or replace function public.issue_team_application_code(p_code text, p_note text default '', p_target_code text default '')
 returns text language plpgsql security definer set search_path = public as $$
-declare v_code text := upper(btrim(coalesce(p_code, '')));
+declare
+  v_code text := upper(btrim(coalesce(p_code, '')));
+  v_target text := upper(btrim(coalesce(p_target_code, '')));
+  v_uid uuid;
+  v_admin uuid := auth.uid();
+  v_conv uuid;
 begin
   if not public.has_permission('team.approve') then raise exception '无团队审批权限'; end if;
   if v_code !~ '^[A-Z0-9_-]{4,24}$' then raise exception '申请编号需为 4–24 位字母、数字、下划线或连字符'; end if;
   insert into public.team_application_codes (code, created_by, note)
-  values (v_code, auth.uid(), coalesce(p_note, ''))
+  values (v_code, v_admin, coalesce(p_note, ''))
   on conflict (code) do nothing;
   if not found then raise exception '该申请编号已存在'; end if;
-  perform public.admin_write_log('发放团队申请编号', v_code || case when coalesce(p_note, '') <> '' then ' · ' || p_note else '' end);
+  if v_target <> '' then
+    if v_target !~ '^[A-Z][0-9]{4}$' then raise exception '接收成员 ID 格式应为 A0001'; end if;
+    select id into v_uid from public.profiles where member_code = v_target;
+    if v_uid is null then raise exception '接收成员 ID 不存在'; end if;
+    insert into public.notifications (user_id, type, title, body, urgent)
+    values (v_uid, 'team', '团队申请编号已下发',
+      '管理员向你发放了申请编号「' || v_code || '」，请前往「团队」页填写团队信息并提交认证。' ||
+      case when coalesce(p_note, '') <> '' then ' 备注：' || p_note else '' end, true);
+    select c.id into v_conv from public.conversations c
+      join public.conversation_members m on m.conversation_id = c.id
+      where c.is_assistant and m.user_id = v_uid limit 1;
+    if v_conv is not null then
+      insert into public.messages (conversation_id, sender_id, content, kind, meta)
+      values (v_conv, v_admin, '【团队申请编号通知】管理员已为你下发编号 ' || v_code ||
+        '，请在左侧「团队」页点击「填写申请编号」，填好团队名称、简介与头像配色后提交认证。', 'text', jsonb_build_object('assistant', true, 'team_notice', v_code));
+    end if;
+  end if;
+  perform public.admin_write_log('发放团队申请编号',
+    v_code || case when v_target <> '' then ' → ' || v_target else '' end ||
+    case when coalesce(p_note, '') <> '' then ' · ' || p_note else '' end);
   return v_code;
 end;
 $$;
 
-create or replace function public.apply_for_team(p_code text, p_name text, p_description text default '', p_avatar_color text default '#3370ff', p_avatar_url text default '')
+-- 成员直接向管理员提交团队创建申请（无需编号，管理员可见名称/简介/头像与背景）
+create or replace function public.submit_team_request(p_name text, p_description text default '', p_avatar_color text default '#3370ff', p_avatar_url text default '', p_banner_url text default '')
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_name text := btrim(coalesce(p_name, ''));
+  v_color text := coalesce(nullif(btrim(coalesce(p_avatar_color, '')), ''), '#3370ff');
+  v_team public.teams%rowtype;
+  v_code text;
+begin
+  if v_uid is null then raise exception 'Not authenticated'; end if;
+  if v_name = '' then raise exception '请填写团队名称'; end if;
+  insert into public.teams (name, description, avatar_color, avatar_url, banner_url, owner_id, application_code, status, created_by)
+  values (v_name, coalesce(p_description, ''), v_color, coalesce(p_avatar_url, ''), coalesce(p_banner_url, ''), v_uid, null, 'pending', v_uid)
+  returning * into v_team;
+  insert into public.team_members (team_id, user_id, role) values (v_team.id, v_uid, 'owner');
+  select coalesce(member_code, '') into v_code from public.profiles where id = v_uid;
+  insert into public.notifications (user_id, type, title, body, urgent)
+  select p.id, 'team', '新的团队创建申请',
+    '成员 ' || coalesce(v_code, '未知编号') || ' 申请创建团队「' || v_name || '」：' ||
+    left(coalesce(v_team.description, ''), 80) || '（头像配色 ' || v_color ||
+    case when coalesce(v_team.avatar_url, '') <> '' then ' · 已上传企业头像' else '' end ||
+    case when coalesce(v_team.banner_url, '') <> '' then ' · 已上传企业背景' else '' end || '）', true
+  from public.profiles p where p.role = 'admin' and not p.is_banned;
+  perform public.admin_write_log('收到团队创建申请', v_code || ' · ' || v_name || ' · ' || v_color);
+  return to_jsonb(v_team);
+end;
+$$;
+
+create or replace function public.apply_for_team(p_code text, p_name text, p_description text default '', p_avatar_color text default '#3370ff', p_avatar_url text default '', p_banner_url text default '')
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v_code text := upper(btrim(coalesce(p_code, ''))); v_uid uuid := auth.uid(); v_team public.teams%rowtype;
 begin
@@ -1242,8 +1316,8 @@ begin
   update public.team_application_codes set used_by = v_uid, used_at = now()
     where code = v_code and used_by is null;
   if not found then raise exception '申请编号不存在或已被使用'; end if;
-  insert into public.teams (name, description, avatar_color, avatar_url, owner_id, application_code, status, created_by)
-  values (btrim(p_name), coalesce(p_description, ''), coalesce(p_avatar_color, '#3370ff'), coalesce(p_avatar_url, ''), v_uid, v_code, 'pending', v_uid)
+  insert into public.teams (name, description, avatar_color, avatar_url, banner_url, owner_id, application_code, status, created_by)
+  values (btrim(p_name), coalesce(p_description, ''), coalesce(p_avatar_color, '#3370ff'), coalesce(p_avatar_url, ''), coalesce(p_banner_url, ''), v_uid, v_code, 'pending', v_uid)
   returning * into v_team;
   insert into public.team_members (team_id, user_id, role) values (v_team.id, v_uid, 'owner');
   perform public.admin_write_log('提交团队创建申请', v_code || ' · ' || btrim(p_name));
@@ -1259,7 +1333,7 @@ begin
   select * into v_team from public.teams where id = p_team_id for update;
   if not found then raise exception '团队申请不存在'; end if;
   if v_team.status <> 'pending' then raise exception '该申请已处理'; end if;
-  if p_approve and v_title = '' then raise exception '请填写官方认证头衔'; end if;
+  if p_approve and v_title = '' then raise exception '请填写团队认证名称'; end if;
   update public.teams
     set status = case when p_approve then 'approved' else 'rejected' end,
         official = p_approve,
@@ -1268,12 +1342,9 @@ begin
     where id = p_team_id
     returning * into v_team;
   if p_approve then
-    perform set_config('teamflow.system_write', '1', true);
-    update public.profiles set member_title = v_title where id = v_team.owner_id;
-    perform set_config('teamflow.system_write', '', true);
     update public.team_members set title = v_title where team_id = v_team.id and user_id = v_team.owner_id;
     insert into public.notifications (user_id, type, title, body, urgent)
-    values (v_team.owner_id, 'team', '团队认证通过', '「' || v_team.name || '」已获官方认证，头衔「' || v_title || '」已显示在你的消息与个人主页。', true);
+    values (v_team.owner_id, 'team', '团队认证通过', '「' || v_team.name || '」已通过审核，认证名称「' || v_title || '」（不作为个人头衔显示）。', true);
   else
     insert into public.notifications (user_id, type, title, body)
     values (v_team.owner_id, 'team', '团队申请未通过', '「' || v_team.name || '」未通过审核' || case when coalesce(p_note, '') <> '' then '：' || p_note else '' end);
@@ -1363,6 +1434,8 @@ begin
     return new;
   end if;
   new.member_code := old.member_code;
+  -- 官方头衔仅允许主管理员通过 admin_set_official_title() 发放/撤销
+  new.member_title := old.member_title;
   if not public.is_admin() then
     new.role := old.role;
     new.coins := old.coins;
@@ -1489,7 +1562,7 @@ $$;
 -- 公开资料视图增加官方认证头衔
 drop view if exists public.public_profiles;
 create view public.public_profiles as
-  select id, display_name, group_name, bio, color, online_status, member_code, member_title, created_at
+  select id, display_name, group_name, bio, color, online_status, member_code, member_title, avatar_url, created_at
   from public.profiles;
 grant select on public.public_profiles to authenticated;
 
@@ -1618,10 +1691,10 @@ grant execute on function public.login_email_by_code(text) to anon, authenticate
 grant execute on function public.admin_write_log(text, text) to authenticated;
 grant execute on function public.grant_sub_admin(text, text[], text) to authenticated;
 grant execute on function public.revoke_sub_admin(text) to authenticated;
-grant execute on function public.issue_team_application_code(text, text) to authenticated;
-grant execute on function public.apply_for_team(text, text, text, text, text) to authenticated;
+grant execute on function public.issue_team_application_code(text, text, text) to authenticated;
+grant execute on function public.apply_for_team(text, text, text, text, text, text) to authenticated;
+grant execute on function public.submit_team_request(text, text, text, text, text) to authenticated;
 grant execute on function public.review_team_application(uuid, boolean, text, text) to authenticated;
-grant execute on function public.submit_feedback(text, text, text) to authenticated;
 grant execute on function public.cleanup_old_messages(integer) to authenticated;
 grant execute on function public.record_terms_acceptance() to authenticated;
 
@@ -1634,4 +1707,1313 @@ begin
       execute 'alter publication supabase_realtime add table public.' || t;
     end if;
   end loop;
+end $$;
+
+/* ============================================================================
+ * v28：主/副管理员任期；团队审批时间段与团队任期；审批通过后发编号、凭编号建团；
+ *      待定 / 撤回 / 驳回 / 延期；创建者身份验证后解散团队；到期自动失效
+ * ========================================================================== */
+
+-- 1) 任期字段
+alter table public.profiles add column if not exists admin_term_start timestamptz not null default now();
+alter table public.profiles add column if not exists admin_term_end timestamptz;
+alter table public.sub_admin_grants add column if not exists expires_at timestamptz;
+alter table public.sub_admin_grants add column if not exists term_days integer not null default 0;
+
+-- 2) 团队详细信息 / 审批时间段 / 团队任期 / 编号有效期 / 解散记录
+alter table public.team_application_codes add column if not exists expires_at timestamptz;
+alter table public.team_application_codes add column if not exists team_id uuid;
+alter table public.team_application_codes add column if not exists issued_to uuid references public.profiles(id) on delete set null;
+alter table public.team_application_codes add column if not exists revoked_at timestamptz;
+
+alter table public.teams drop constraint if exists teams_status_check;
+alter table public.teams add constraint teams_status_check
+  check (status in ('pending', 'on_hold', 'approved', 'rejected', 'withdrawn', 'active', 'expired', 'dissolved'));
+alter table public.teams add column if not exists contact text not null default '';
+alter table public.teams add column if not exists purpose text not null default '';
+alter table public.teams add column if not exists scale text not null default '';
+alter table public.teams add column if not exists review_window_days integer not null default 30;
+alter table public.teams add column if not exists review_deadline timestamptz;
+alter table public.teams add column if not exists term_days integer not null default 365;
+alter table public.teams add column if not exists code_expires_at timestamptz;
+alter table public.teams add column if not exists expires_at timestamptz;
+alter table public.teams add column if not exists approved_at timestamptz;
+alter table public.teams add column if not exists dissolved_at timestamptz;
+alter table public.teams add column if not exists dissolved_by uuid references public.profiles(id) on delete set null;
+create index if not exists idx_teams_lifecycle on public.teams (status, review_deadline, code_expires_at, expires_at);
+
+-- 3) 任期生效判定：主管理员与副管理员均受任期约束
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'admin' and not is_banned
+      and (admin_term_end is null or admin_term_end > now())
+  );
+$$;
+
+create or replace function public.is_manager()
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_admin() or exists (
+    select 1 from public.sub_admin_grants
+    where user_id = auth.uid() and revoked_at is null
+      and (expires_at is null or expires_at > now())
+  );
+$$;
+
+create or replace function public.has_permission(p_perm text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_admin() or exists (
+    select 1 from public.sub_admin_grants
+    where user_id = auth.uid() and revoked_at is null
+      and (expires_at is null or expires_at > now())
+      and p_perm = any(permissions)
+  );
+$$;
+
+-- 4) 主管理员设置自身任期（0 或 null = 长期有效）
+create or replace function public.set_main_admin_term(p_days integer default 365)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_days integer := greatest(0, coalesce(p_days, 0)); v_end timestamptz; v_start timestamptz := now();
+begin
+  if not public.is_admin() then raise exception '只有任期内的主管理员可以设置任期'; end if;
+  if v_days > 3650 then raise exception '任期不能超过 3650 天'; end if;
+  if v_days > 0 then v_end := v_start + (v_days || ' days')::interval; end if;
+  update public.profiles set admin_term_start = v_start, admin_term_end = v_end where id = auth.uid();
+  perform public.admin_write_log('设置主管理员任期',
+    case when v_end is null then '长期有效' else v_days || ' 天（到期 ' || to_char(v_end, 'YYYY-MM-DD HH24:MI') || '）' end);
+  return jsonb_build_object('admin_term_start', v_start, 'admin_term_end', v_end, 'term_days', v_days);
+end;
+$$;
+
+-- 5) 副管理员任命/改权（可设任期，0 = 长期有效）
+drop function if exists public.grant_sub_admin(text, text[], text);
+create or replace function public.grant_sub_admin(p_code text, p_permissions text[], p_note text default '', p_term_days integer default 0)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid; v_allowed text[] := array[
+    'announcement.publish','user.coins','user.ban','user.manage','group.manage',
+    'report.handle','shop.price','assistant.reply','ccw.approve','team.approve','official.title','audit.view'
+  ]; v_clean text[]; v_name text;
+  v_days integer := greatest(0, coalesce(p_term_days, 0)); v_end timestamptz;
+begin
+  if not public.is_admin() then raise exception '只有任期内的主管理员可以任命副管理员'; end if;
+  if p_code is null or upper(p_code) !~ '^[A-Z][0-9]{4}$' then raise exception '成员 ID 格式应为 A0001'; end if;
+  if v_days > 3650 then raise exception '任期不能超过 3650 天'; end if;
+  select id, display_name into v_uid, v_name from public.profiles where member_code = upper(p_code);
+  if v_uid is null then raise exception '成员 ID 不存在'; end if;
+  if v_uid = auth.uid() then raise exception '不能将主管理员设为副管理员'; end if;
+  select coalesce(array_agg(x), '{}'::text[]) into v_clean
+    from unnest(coalesce(p_permissions, '{}'::text[])) x where x = any(v_allowed);
+  if coalesce(array_length(v_clean, 1), 0) = 0 then raise exception '请至少授予一项有效权限'; end if;
+  if v_days > 0 then v_end := now() + (v_days || ' days')::interval; end if;
+  insert into public.sub_admin_grants (user_id, granted_by, permissions, note, term_days, expires_at, created_at)
+  values (v_uid, auth.uid(), v_clean, coalesce(p_note, ''), v_days, v_end, now())
+  on conflict (user_id) do update
+    set granted_by = excluded.granted_by, permissions = excluded.permissions,
+        note = excluded.note, term_days = excluded.term_days, expires_at = excluded.expires_at,
+        revoked_at = null, revoked_by = null;
+  insert into public.notifications (user_id, type, title, body, urgent)
+  values (v_uid, 'role', '任命通知：副管理员',
+    '主管理员已任命你为 TeamFlow 副管理员，授予权限：' || array_to_string(v_clean, '、') ||
+    '。任期：' || case when v_end is null then '长期有效' else v_days || ' 天（至 ' || to_char(v_end, 'YYYY-MM-DD') || '）' end ||
+    case when coalesce(p_note, '') <> '' then '。备注：' || p_note else '' end, true);
+  perform public.admin_write_log('任命副管理员', upper(p_code) || ' ' || coalesce(v_name, '') ||
+    ' · 权限 ' || array_to_string(v_clean, '、') ||
+    ' · 任期 ' || case when v_end is null then '长期' else v_days || ' 天' end);
+  return jsonb_build_object('user_id', v_uid, 'code', upper(p_code), 'permissions', to_jsonb(v_clean),
+    'term_days', v_days, 'expires_at', v_end);
+end;
+$$;
+
+-- 6) 发放团队申请编号（可设有效期与指定接收人）
+drop function if exists public.issue_team_application_code(text, text, text);
+create or replace function public.issue_team_application_code(p_code text, p_note text default '', p_target_code text default '', p_expires_days integer default 30)
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  v_code text := upper(btrim(coalesce(p_code, '')));
+  v_target text := upper(btrim(coalesce(p_target_code, '')));
+  v_days integer := greatest(0, coalesce(p_expires_days, 30));
+  v_uid uuid; v_admin uuid := auth.uid(); v_conv uuid; v_end timestamptz;
+begin
+  if not public.has_permission('team.approve') then raise exception '无团队审批权限'; end if;
+  if v_code !~ '^[A-Z0-9_-]{4,24}$' then raise exception '申请编号需为 4–24 位字母、数字、下划线或连字符'; end if;
+  if v_days > 0 then v_end := now() + (v_days || ' days')::interval; end if;
+  insert into public.team_application_codes (code, created_by, note, issued_to, expires_at)
+  values (v_code, v_admin, coalesce(p_note, ''), null, v_end)
+  on conflict (code) do nothing;
+  if not found then raise exception '该申请编号已存在'; end if;
+  if v_target <> '' then
+    if v_target !~ '^[A-Z][0-9]{4}$' then raise exception '接收成员 ID 格式应为 A0001'; end if;
+    select id into v_uid from public.profiles where member_code = v_target;
+    if v_uid is null then raise exception '接收成员 ID 不存在'; end if;
+    update public.team_application_codes set issued_to = v_uid where code = v_code;
+    insert into public.notifications (user_id, type, title, body, urgent)
+    values (v_uid, 'team', '团队申请编号已下发',
+      '管理员向你发放了申请编号「' || v_code || '」，请前往「团队」页填写团队信息并提交认证。' ||
+      case when v_end is not null then ' 编号有效期至 ' || to_char(v_end, 'YYYY-MM-DD') || '。' else '' end ||
+      case when coalesce(p_note, '') <> '' then ' 备注：' || p_note else '' end, true);
+    select c.id into v_conv from public.conversations c
+      join public.conversation_members m on m.conversation_id = c.id
+      where c.is_assistant and m.user_id = v_uid limit 1;
+    if v_conv is not null then
+      insert into public.messages (conversation_id, sender_id, content, kind, meta)
+      values (v_conv, v_admin, '【团队申请编号通知】管理员已为你下发编号 ' || v_code ||
+        '，请在左侧「团队」页点击「填写申请编号」，填好团队名称、简介与头像配色后提交认证。' ||
+        case when v_end is not null then ' 有效期至 ' || to_char(v_end, 'YYYY-MM-DD') || '。' else '' end,
+        'text', jsonb_build_object('assistant', true, 'team_notice', v_code));
+    end if;
+  end if;
+  perform public.admin_write_log('发放团队申请编号',
+    v_code || case when v_target <> '' then ' → ' || v_target else '' end ||
+    case when coalesce(p_note, '') <> '' then ' · ' || p_note else '' end);
+  return v_code;
+end;
+$$;
+
+-- 7) 成员提交详细团队申请（进入审批时间段；此时还不是官方团队，也不发头衔）
+drop function if exists public.submit_team_request(text, text, text, text, text);
+create or replace function public.submit_team_request(
+  p_name text, p_description text default '', p_avatar_color text default '#3370ff',
+  p_avatar_url text default '', p_banner_url text default '',
+  p_contact text default '', p_purpose text default '', p_scale text default '',
+  p_term_days integer default 365, p_review_window_days integer default 30, p_code text default ''
+)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_name text := btrim(coalesce(p_name, ''));
+  v_color text := coalesce(nullif(btrim(coalesce(p_avatar_color, '')), ''), '#3370ff');
+  v_code text := upper(btrim(coalesce(p_code, '')));
+  v_term integer := coalesce(p_term_days, 365);
+  v_window integer := greatest(1, least(365, coalesce(p_review_window_days, 30)));
+  v_team public.teams%rowtype; v_mcode text;
+begin
+  if v_uid is null then raise exception 'Not authenticated'; end if;
+  if v_name = '' then raise exception '请填写团队名称'; end if;
+  if v_term < 0 or v_term > 3650 then raise exception '团队任期需在 0–3650 天之间'; end if;
+  if v_code <> '' then
+    if not exists (select 1 from public.team_application_codes c
+      where c.code = v_code and c.used_by is null and c.revoked_at is null
+        and (c.expires_at is null or c.expires_at > now())
+        and (c.issued_to is null or c.issued_to = v_uid)) then
+      raise exception '申请编号无效、已过期或已被使用';
+    end if;
+  end if;
+  insert into public.teams (
+    name, description, avatar_color, avatar_url, banner_url, contact, purpose, scale,
+    owner_id, application_code, status, term_days, review_window_days, review_deadline, created_by
+  ) values (
+    v_name, coalesce(p_description, ''), v_color, coalesce(p_avatar_url, ''), coalesce(p_banner_url, ''),
+    coalesce(p_contact, ''), coalesce(p_purpose, ''), coalesce(p_scale, ''),
+    v_uid, nullif(v_code, ''), 'pending', v_term, v_window, now() + (v_window || ' days')::interval, v_uid
+  ) returning * into v_team;
+  insert into public.team_members (team_id, user_id, role) values (v_team.id, v_uid, 'owner')
+    on conflict do nothing;
+  select coalesce(member_code, '') into v_mcode from public.profiles where id = v_uid;
+  insert into public.notifications (user_id, type, title, body, urgent)
+  select p.id, 'team', '新的团队创建申请',
+    '成员 ' || coalesce(v_mcode, '未知编号') || ' 申请创建团队「' || v_name || '」：' ||
+    left(coalesce(v_team.description, ''), 80) ||
+    case when coalesce(v_team.contact, '') <> '' then ' · 联系 ' || v_team.contact else '' end ||
+    case when coalesce(v_team.purpose, '') <> '' then ' · 用途 ' || left(v_team.purpose, 60) else '' end ||
+    case when coalesce(v_team.scale, '') <> '' then ' · 规模 ' || v_team.scale else '' end ||
+    ' · 期望任期 ' || case when v_term = 0 then '长期' else v_term || ' 天' end ||
+    ' · 审批截止 ' || to_char(v_team.review_deadline, 'YYYY-MM-DD'), true
+  from public.profiles p where p.role = 'admin' and not p.is_banned;
+  perform public.admin_write_log('收到团队创建申请', v_mcode || ' · ' || v_name || ' · 审批截止 ' || to_char(v_team.review_deadline, 'YYYY-MM-DD'));
+  return to_jsonb(v_team);
+end;
+$$;
+
+-- 8) 管理员审批通过：不直接建团，改为下发团队申请编号（消息 + 强提醒）给申请人
+create or replace function public.approve_team_application(
+  p_team_id uuid, p_title text, p_note text default '',
+  p_term_days integer default 365, p_code_days integer default 7, p_code text default ''
+)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_team public.teams%rowtype;
+  v_title text := btrim(coalesce(p_title, ''));
+  v_term integer := greatest(0, coalesce(p_term_days, 365));
+  v_days integer := greatest(1, coalesce(p_code_days, 7));
+  v_code text := upper(btrim(coalesce(p_code, '')));
+  v_end timestamptz := now() + (v_days || ' days')::interval;
+  v_conv uuid; v_admin uuid := auth.uid(); v_try integer := 0; v_old_code text;
+begin
+  if not public.has_permission('team.approve') then raise exception '无团队审批权限'; end if;
+  if v_title = '' then raise exception '请填写官方认证头衔'; end if;
+  if v_term > 3650 then raise exception '团队任期不能超过 3650 天'; end if;
+  select * into v_team from public.teams where id = p_team_id for update;
+  if not found then raise exception '团队申请不存在'; end if;
+  if v_team.status not in ('pending', 'on_hold') then raise exception '该申请当前状态不可审批'; end if;
+  if v_team.review_deadline is not null and v_team.review_deadline <= now() then
+    raise exception '审批时间段已过，需重新提交申请';
+  end if;
+
+  -- 优先复用申请人已领取且未使用的编号，否则生成新编号
+  v_old_code := v_team.application_code;
+  if v_old_code is not null and exists (
+    select 1 from public.team_application_codes c
+    where c.code = v_old_code and c.used_by is null and c.revoked_at is null
+      and (c.issued_to is null or c.issued_to = v_team.owner_id)
+  ) then
+    v_code := v_old_code;
+    update public.team_application_codes set expires_at = v_end, team_id = v_team.id, issued_to = v_team.owner_id
+      where code = v_code;
+  elsif v_code = '' then
+    loop
+      v_try := v_try + 1;
+      v_code := 'TF-' || to_char(now(), 'YYYY') || '-' || upper(substr(md5(random()::text || p_team_id::text || v_try::text), 1, 6));
+      exit when not exists (select 1 from public.team_application_codes where code = v_code);
+      if v_try > 20 then raise exception '编号生成失败，请重试'; end if;
+    end loop;
+    insert into public.team_application_codes (code, created_by, note, team_id, issued_to, expires_at)
+    values (v_code, v_admin, '审批通过发放 · ' || v_title, v_team.id, v_team.owner_id, v_end);
+  else
+    if v_code !~ '^[A-Z0-9_-]{4,24}$' then raise exception '申请编号需为 4–24 位字母、数字、下划线或连字符'; end if;
+    insert into public.team_application_codes (code, created_by, note, team_id, issued_to, expires_at)
+    values (v_code, v_admin, '审批通过发放 · ' || v_title, v_team.id, v_team.owner_id, v_end)
+    on conflict (code) do update set revoked_at = null, expires_at = excluded.expires_at,
+      team_id = excluded.team_id, issued_to = excluded.issued_to
+    where public.team_application_codes.used_by is null;
+    if not found then raise exception '该编号已被使用'; end if;
+  end if;
+
+  update public.teams
+    set status = 'approved', official = false, badge_title = v_title, review_note = coalesce(p_note, ''),
+        application_code = v_code, term_days = v_term, code_expires_at = v_end,
+        approved_at = now(), reviewed_by = v_admin, reviewed_at = now(), expires_at = null
+    where id = p_team_id
+    returning * into v_team;
+
+  -- 申请人收到强提醒与小助手消息；此时团队尚未生效，必须凭编号创建
+  insert into public.notifications (user_id, type, title, body, urgent)
+  values (v_team.owner_id, 'team', '团队申请已通过 · 请凭编号创建团队',
+    '「' || v_team.name || '」审批已通过，认证头衔「' || v_title || '」，团队任期 ' ||
+    case when v_term = 0 then '长期' else v_term || ' 天' end ||
+    '。你的专属申请编号为 ' || v_code || '，有效期至 ' || to_char(v_end, 'YYYY-MM-DD HH24:MI') ||
+    '。请前往「团队」页点击「填写申请编号」输入编号完成创建，创建后团队与头衔才会生效。' ||
+    case when coalesce(p_note, '') <> '' then ' 审核备注：' || p_note else '' end, true);
+
+  select c.id into v_conv from public.conversations c
+    join public.conversation_members m on m.conversation_id = c.id
+    where c.is_assistant and m.user_id = v_team.owner_id limit 1;
+  if v_conv is null then
+    insert into public.conversations (name, type, created_by, is_assistant, description)
+    values ('TeamFlow 小助手', 'direct', v_admin, true, '官方系统通知与身份服务')
+    returning id into v_conv;
+    insert into public.conversation_members (conversation_id, user_id, role)
+    values (v_conv, v_team.owner_id, 'member'), (v_conv, v_admin, 'admin') on conflict do nothing;
+  end if;
+  insert into public.messages (conversation_id, sender_id, content, kind, meta)
+  values (v_conv, v_admin,
+    '【团队申请编号通知】你的团队「' || v_team.name || '」已通过审批。专属申请编号：' || v_code ||
+    '（有效期至 ' || to_char(v_end, 'YYYY-MM-DD HH24:MI') || '，认证头衔：' || v_title ||
+    '，团队任期：' || case when v_term = 0 then '长期' else v_term || ' 天' end || '）。' ||
+    '请前往左侧「团队」页点击「填写申请编号」输入该编号，完成创建后团队与官方头衔才会生效。',
+    'text', jsonb_build_object('assistant', true, 'team_code', v_code, 'team_id', v_team.id));
+
+  perform public.admin_write_log('通过团队审批并发放编号',
+    v_team.name || ' · ' || v_code || ' · 头衔 ' || v_title || ' · 任期 ' || case when v_term = 0 then '长期' else v_term || ' 天' end);
+  return to_jsonb(v_team);
+end;
+$$;
+
+-- 9) 审批待定 / 延期（审批过程中可随时操作）
+create or replace function public.hold_team_application(p_team_id uuid, p_note text default '', p_extend_days integer default 0)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_team public.teams%rowtype; v_ext integer := greatest(0, coalesce(p_extend_days, 0));
+begin
+  if not public.has_permission('team.approve') then raise exception '无团队审批权限'; end if;
+  select * into v_team from public.teams where id = p_team_id for update;
+  if not found then raise exception '团队申请不存在'; end if;
+  if v_team.status not in ('pending', 'on_hold') then raise exception '该申请已进入终态，无法设为待定'; end if;
+  update public.teams
+    set status = 'on_hold', review_note = coalesce(p_note, ''),
+        review_deadline = case when v_ext > 0
+          then greatest(coalesce(v_team.review_deadline, now()), now()) + (v_ext || ' days')::interval
+          else v_team.review_deadline end,
+        reviewed_by = auth.uid(), reviewed_at = now()
+    where id = p_team_id returning * into v_team;
+  insert into public.notifications (user_id, type, title, body)
+  values (v_team.owner_id, 'team', '团队申请已设为待定',
+    '「' || v_team.name || '」目前处于待定状态' ||
+    case when coalesce(p_note, '') <> '' then '：' || p_note else '' end ||
+    case when v_ext > 0 then '。审批截止时间已延长至 ' || to_char(v_team.review_deadline, 'YYYY-MM-DD') else '' end || '。');
+  perform public.admin_write_log('团队审批设为待定', v_team.name || case when v_ext > 0 then ' · 延期 ' || v_ext || ' 天' else '' end);
+  return to_jsonb(v_team);
+end;
+$$;
+
+-- 10) 撤回：管理员可随时撤回审批结论/编号，申请人可撤回自己的申请
+create or replace function public.withdraw_team_application(p_team_id uuid, p_note text default '')
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_team public.teams%rowtype; v_is_owner boolean;
+begin
+  select * into v_team from public.teams where id = p_team_id for update;
+  if not found then raise exception '团队申请不存在'; end if;
+  v_is_owner := auth.uid() = v_team.owner_id;
+  if not v_is_owner and not public.has_permission('team.approve') then raise exception '无权撤回该申请'; end if;
+  if v_team.status not in ('pending', 'on_hold', 'approved') then raise exception '当前状态不可撤回'; end if;
+  update public.teams
+    set status = 'withdrawn', official = false, review_note = coalesce(p_note, ''),
+        reviewed_by = auth.uid(), reviewed_at = now()
+    where id = p_team_id returning * into v_team;
+  update public.team_application_codes set revoked_at = now()
+    where team_id = v_team.id and used_by is null and revoked_at is null;
+  if v_is_owner then
+    insert into public.notifications (user_id, type, title, body)
+    select p.id, 'team', '成员撤回了团队申请', '「' || v_team.name || '」的申请已由创建者撤回' ||
+      case when coalesce(p_note, '') <> '' then '：' || p_note else '' end || '。'
+    from public.profiles p where p.role = 'admin' and not p.is_banned;
+  else
+    insert into public.notifications (user_id, type, title, body)
+    values (v_team.owner_id, 'team', '团队审批已撤回',
+      '「' || v_team.name || '」的审批结论与申请编号已被管理员撤回' ||
+      case when coalesce(p_note, '') <> '' then '：' || p_note else '' end || '，如需继续请重新提交申请。');
+  end if;
+  if public.is_manager() then
+    perform public.admin_write_log('撤回团队审批', v_team.name || case when coalesce(p_note, '') <> '' then ' · ' || p_note else '' end);
+  end if;
+  return to_jsonb(v_team);
+end;
+$$;
+
+create or replace function public.reject_team_application(p_team_id uuid, p_note text default '')
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_team public.teams%rowtype;
+begin
+  if not public.has_permission('team.approve') then raise exception '无团队审批权限'; end if;
+  select * into v_team from public.teams where id = p_team_id for update;
+  if not found then raise exception '团队申请不存在'; end if;
+  if v_team.status not in ('pending', 'on_hold') then raise exception '该申请当前状态不可驳回'; end if;
+  update public.teams set status = 'rejected', official = false, badge_title = '',
+    review_note = coalesce(p_note, ''), reviewed_by = auth.uid(), reviewed_at = now()
+    where id = p_team_id returning * into v_team;
+  update public.team_application_codes set revoked_at = now()
+    where team_id = v_team.id and used_by is null and revoked_at is null;
+  insert into public.notifications (user_id, type, title, body)
+  values (v_team.owner_id, 'team', '团队申请未通过',
+    '「' || v_team.name || '」未通过审核' || case when coalesce(p_note, '') <> '' then '：' || p_note else '' end);
+  perform public.admin_write_log('驳回团队申请', v_team.name || case when coalesce(p_note, '') <> '' then ' · ' || p_note else '' end);
+  return to_jsonb(v_team);
+end;
+$$;
+
+-- 兼容旧入口：review_team_application(true) 走「审批通过并发编号」，不再直接激活团队
+create or replace function public.review_team_application(p_team_id uuid, p_approve boolean, p_title text default '', p_note text default '')
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if p_approve then
+    return public.approve_team_application(p_team_id, p_title, p_note);
+  end if;
+  return public.reject_team_application(p_team_id, p_note);
+end;
+$$;
+
+-- 11) 成员凭申请编号正式创建团队（此时才生效并授予官方头衔，按团队任期计时）
+create or replace function public.create_team_with_code(
+  p_code text, p_name text default '', p_description text default '',
+  p_avatar_color text default '', p_avatar_url text default '', p_banner_url text default ''
+)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_code text := upper(btrim(coalesce(p_code, '')));
+  v_code_row public.team_application_codes%rowtype;
+  v_team public.teams%rowtype;
+  v_expires timestamptz;
+begin
+  if v_uid is null then raise exception 'Not authenticated'; end if;
+  if v_code = '' then raise exception '请填写申请编号'; end if;
+  select * into v_code_row from public.team_application_codes where code = v_code for update;
+  if not found then raise exception '申请编号不存在'; end if;
+  if v_code_row.revoked_at is not null then raise exception '申请编号已被撤回'; end if;
+  if v_code_row.used_by is not null then raise exception '申请编号已被使用'; end if;
+  if v_code_row.expires_at is not null and v_code_row.expires_at <= now() then
+    raise exception '申请编号已过期，请重新申请审批';
+  end if;
+  if v_code_row.issued_to is not null and v_code_row.issued_to <> v_uid then
+    raise exception '该申请编号不属于你';
+  end if;
+
+  select * into v_team from public.teams
+    where (id = v_code_row.team_id or (v_code_row.team_id is null and application_code = v_code))
+    for update;
+  if not found then raise exception '未找到对应的团队审批记录'; end if;
+  if v_team.owner_id <> v_uid then raise exception '只有申请人本人可以凭编号创建团队'; end if;
+  if v_team.status <> 'approved' then raise exception '审批未通过或已被撤回，无法创建团队'; end if;
+  if v_team.code_expires_at is not null and v_team.code_expires_at <= now() then
+    raise exception '编号有效期已过，请重新提交审批';
+  end if;
+
+  if coalesce(v_team.term_days, 0) > 0 then
+    v_expires := now() + (v_team.term_days || ' days')::interval;
+  end if;
+
+  update public.teams
+    set status = 'active', official = true,
+        name = case when btrim(coalesce(p_name, '')) <> '' then btrim(p_name) else name end,
+        description = case when btrim(coalesce(p_description, '')) <> '' then btrim(p_description) else description end,
+        avatar_color = case when btrim(coalesce(p_avatar_color, '')) <> '' then btrim(p_avatar_color) else avatar_color end,
+        avatar_url = case when btrim(coalesce(p_avatar_url, '')) <> '' then btrim(p_avatar_url) else avatar_url end,
+        banner_url = case when btrim(coalesce(p_banner_url, '')) <> '' then btrim(p_banner_url) else banner_url end,
+        expires_at = v_expires
+    where id = v_team.id returning * into v_team;
+
+  update public.team_application_codes set used_by = v_uid, used_at = now() where code = v_code;
+  insert into public.team_members (team_id, user_id, role, title)
+  values (v_team.id, v_uid, 'owner', v_team.badge_title)
+  on conflict (team_id, user_id) do update set role = 'owner', title = excluded.title;
+  insert into public.notifications (user_id, type, title, body, urgent)
+  values (v_uid, 'team', '团队已创建并获官方认证',
+    '「' || v_team.name || '」已凭编号 ' || v_code || ' 正式创建，任期 ' ||
+    case when v_expires is null then '长期' else '至 ' || to_char(v_expires, 'YYYY-MM-DD') end || '。', true);
+  insert into public.notifications (user_id, type, title, body)
+  select p.id, 'team', '成员已凭编号创建团队',
+    coalesce(v_profile_code.member_code, '成员') || ' 的团队「' || v_team.name || '」已凭编号 ' || v_code || ' 正式创建并生效。'
+  from public.profiles p
+  cross join lateral (select member_code from public.profiles where id = v_uid) v_profile_code
+  where p.role = 'admin' and not p.is_banned and p.id <> v_uid;
+  perform public.admin_write_log('凭编号创建团队', v_team.name || ' · ' || v_code || ' · 认证名称 ' || v_team.badge_title);
+  return to_jsonb(v_team);
+end;
+$$;
+
+-- 12) 到期自动失效（审批时间段 / 编号有效期 / 团队任期）
+create or replace function public.expire_team_lifecycle()
+returns integer language plpgsql security definer set search_path = public as $$
+declare v_count integer := 0; v_t record;
+begin
+  for v_t in select * from public.teams
+    where (status in ('pending', 'on_hold') and (
+        (review_deadline is not null and review_deadline <= now()) or
+        (review_deadline is null and created_at < now() - interval '30 days')))
+       or (status = 'approved' and code_expires_at is not null and code_expires_at <= now())
+       or (status = 'active' and expires_at is not null and expires_at <= now())
+  loop
+    update public.teams
+      set status = 'expired', official = false,
+          review_note = case when status = 'active' then '团队任期已到期，需重新提交审批' else '审批或编号有效期已过，需重新提交审批' end,
+          reviewed_at = now()
+      where id = v_t.id;
+    update public.team_application_codes set revoked_at = now()
+      where team_id = v_t.id and used_by is null and revoked_at is null;
+    insert into public.notifications (user_id, type, title, body, urgent)
+    values (v_t.owner_id, 'team',
+      case when v_t.status = 'active' then '团队任期已到期' else '团队审批已过期' end,
+      '「' || v_t.name || '」' ||
+      case when v_t.status = 'active' then '认证任期已到期，请重新提交审批。' else '审批/编号有效期已过，请重新提交团队创建申请。' end, true);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+-- 13) 创建者解散团队：必须验证身份信息（成员编号 + 注册邮箱 + 团队名称 + 近期邮箱验证码）
+create or replace function public.dissolve_team(p_team_id uuid, p_email text, p_code text, p_name text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_team public.teams%rowtype;
+  v_profile public.profiles%rowtype;
+  v_auth_email text;
+begin
+  if v_uid is null then raise exception 'Not authenticated'; end if;
+  select * into v_team from public.teams where id = p_team_id for update;
+  if not found then raise exception '团队不存在'; end if;
+  if v_team.owner_id <> v_uid then raise exception '只有团队创建者可以解散团队'; end if;
+  if v_team.status not in ('active', 'approved', 'on_hold', 'pending') then raise exception '该团队当前不可解散'; end if;
+  select * into v_profile from public.profiles where id = v_uid;
+  select email into v_auth_email from auth.users where id = v_uid;
+  if upper(btrim(coalesce(p_code, ''))) <> coalesce(v_profile.member_code, '') then
+    raise exception '成员编号校验未通过';
+  end if;
+  if lower(btrim(coalesce(p_email, ''))) <> lower(coalesce(v_auth_email, v_profile.email, '')) then
+    raise exception '注册邮箱校验未通过';
+  end if;
+  if btrim(coalesce(p_name, '')) <> v_team.name then
+    raise exception '团队名称校验未通过';
+  end if;
+  if to_timestamp(coalesce((auth.jwt() ->> 'iat')::bigint, 0)) < now() - interval '15 minutes' then
+    raise exception '身份验证已过期，请重新获取邮箱验证码';
+  end if;
+
+  update public.teams set status = 'dissolved', official = false, dissolved_at = now(), dissolved_by = v_uid,
+    review_note = '创建者已通过身份验证后主动解散'
+    where id = p_team_id;
+  update public.team_application_codes set revoked_at = now()
+    where team_id = p_team_id and used_by is null and revoked_at is null;
+  delete from public.team_members where team_id = p_team_id;
+  insert into public.notifications (user_id, type, title, body, urgent)
+  values (v_uid, 'team', '团队已解散', '「' || v_team.name || '」已通过身份验证解散。', true);
+  perform public.admin_write_log('解散团队（身份已核验）', v_team.name || ' · 创建者 ' || coalesce(v_profile.member_code, ''));
+  return true;
+end;
+$$;
+
+-- 14) RLS 与函数授权
+drop policy if exists "team codes read" on public.team_application_codes;
+create policy "team codes read" on public.team_application_codes for select to authenticated
+  using (auth.uid() = used_by or auth.uid() = issued_to or public.has_permission('team.approve'));
+
+grant execute on function public.set_main_admin_term(integer) to authenticated;
+grant execute on function public.grant_sub_admin(text, text[], text, integer) to authenticated;
+grant execute on function public.issue_team_application_code(text, text, text, integer) to authenticated;
+grant execute on function public.submit_team_request(text, text, text, text, text, text, text, text, integer, integer, text) to authenticated;
+grant execute on function public.approve_team_application(uuid, text, text, integer, integer, text) to authenticated;
+grant execute on function public.hold_team_application(uuid, text, integer) to authenticated;
+grant execute on function public.withdraw_team_application(uuid, text) to authenticated;
+grant execute on function public.reject_team_application(uuid, text) to authenticated;
+grant execute on function public.review_team_application(uuid, boolean, text, text) to authenticated;
+grant execute on function public.create_team_with_code(text, text, text, text, text, text) to authenticated;
+grant execute on function public.expire_team_lifecycle() to authenticated;
+grant execute on function public.dissolve_team(uuid, text, text, text) to authenticated;
+
+/* ===== v30：显式好友关系 / 屏蔽 / 临时对话 / 小助手客服检索 ===== */
+alter table public.conversations add column if not exists is_temp boolean not null default false;
+
+create table if not exists public.friendships (
+  id uuid primary key default gen_random_uuid(),
+  requester_id uuid not null references public.profiles(id) on delete cascade,
+  addressee_id uuid not null references public.profiles(id) on delete cascade,
+  note text not null default '',
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'declined')),
+  created_at timestamptz not null default now(),
+  responded_at timestamptz,
+  check (requester_id <> addressee_id)
+);
+create unique index if not exists friendships_pair_uidx
+  on public.friendships (least(requester_id, addressee_id), greatest(requester_id, addressee_id));
+
+create table if not exists public.blocks (
+  id uuid primary key default gen_random_uuid(),
+  blocker_id uuid not null references public.profiles(id) on delete cascade,
+  blocked_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  check (blocker_id <> blocked_id)
+);
+create unique index if not exists blocks_pair_uidx on public.blocks (blocker_id, blocked_id);
+
+alter table public.friendships enable row level security;
+alter table public.blocks enable row level security;
+drop policy if exists "friendships read own" on public.friendships;
+create policy "friendships read own" on public.friendships for select to authenticated
+  using (auth.uid() = requester_id or auth.uid() = addressee_id);
+drop policy if exists "friendships insert own" on public.friendships;
+create policy "friendships insert own" on public.friendships for insert to authenticated
+  with check (auth.uid() = requester_id);
+drop policy if exists "friendships respond addressee" on public.friendships;
+create policy "friendships respond addressee" on public.friendships for update to authenticated
+  using (auth.uid() = addressee_id) with check (auth.uid() = addressee_id);
+drop policy if exists "friendships delete own" on public.friendships;
+create policy "friendships delete own" on public.friendships for delete to authenticated
+  using (auth.uid() = requester_id or auth.uid() = addressee_id);
+
+drop policy if exists "blocks read own" on public.blocks;
+create policy "blocks read own" on public.blocks for select to authenticated
+  using (auth.uid() = blocker_id);
+drop policy if exists "blocks insert own" on public.blocks;
+create policy "blocks insert own" on public.blocks for insert to authenticated
+  with check (auth.uid() = blocker_id);
+drop policy if exists "blocks delete own" on public.blocks;
+create policy "blocks delete own" on public.blocks for delete to authenticated
+  using (auth.uid() = blocker_id);
+
+-- 屏蔽后禁止单聊 / 临时对话发消息（群聊由前端折叠显示）
+create or replace function public.block_direct_message()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_conv public.conversations%rowtype;
+begin
+  select * into v_conv from public.conversations where id = new.conversation_id;
+  if not found or coalesce(v_conv.is_assistant, false) or coalesce(v_conv.is_lobby, false) or v_conv.type <> 'direct' then
+    return new;
+  end if;
+  if exists (
+    select 1 from public.conversation_members m
+    join public.blocks b on (b.blocker_id = m.user_id and b.blocked_id = new.sender_id)
+      or (b.blocked_id = m.user_id and b.blocker_id = new.sender_id)
+    where m.conversation_id = new.conversation_id and m.user_id <> new.sender_id
+  ) then
+    raise exception '对方已屏蔽消息，无法发送';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists trg_block_direct_message on public.messages;
+create trigger trg_block_direct_message before insert on public.messages
+  for each row execute function public.block_direct_message();
+
+-- 按成员编号或注册邮箱解析用户
+create or replace function public.resolve_member_by_code(p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_key text := lower(btrim(coalesce(p_code, ''))); v_id uuid;
+begin
+  if v_key = '' then return null; end if;
+  select id into v_id from public.profiles
+    where lower(member_code) = v_key or lower(email) = v_key
+    order by case when lower(member_code) = v_key then 0 else 1 end limit 1;
+  return v_id;
+end;
+$$;
+
+-- v45：好友关系达成后，临时对话自动转为普通会话；清除临时解释，仅保留「已添加好友」
+create or replace function public.promote_temp_conversations(p_a uuid, p_b uuid, p_actor uuid default null)
+returns integer language plpgsql security definer set search_path = public as $$
+declare
+  v_cid uuid;
+  v_cnt integer := 0;
+begin
+  if p_a is null or p_b is null or p_a = p_b then return 0; end if;
+  for v_cid in
+    select c.id from public.conversations c
+    where c.is_temp and c.type = 'direct'
+      and exists (select 1 from public.conversation_members m where m.conversation_id = c.id and m.user_id = p_a)
+      and exists (select 1 from public.conversation_members m where m.conversation_id = c.id and m.user_id = p_b)
+  loop
+    update public.conversations set is_temp = false, description = '' where id = v_cid;
+    delete from public.messages
+      where conversation_id = v_cid
+        and (meta->>'system_event') in ('conversation.temp_created', 'friend.accepted');
+    insert into public.messages (conversation_id, sender_id, content, kind, meta)
+    values (v_cid, coalesce(p_actor, p_a), '已添加好友', 'system', jsonb_build_object('system_event', 'friend.accepted'));
+    v_cnt := v_cnt + 1;
+  end loop;
+  return v_cnt;
+end;
+$$;
+
+-- v45 一次性回填：已经互加好友、但仍留在临时状态的旧会话立即转正
+do $$
+declare v_rec record;
+begin
+  for v_rec in
+    select c.id as cid, cm.user_id as a, other.user_id as b
+    from public.conversations c
+    join public.conversation_members cm on cm.conversation_id = c.id
+    join public.conversation_members other on other.conversation_id = c.id and other.user_id <> cm.user_id
+    where c.is_temp and c.type = 'direct' and cm.user_id < other.user_id
+  loop
+    if exists (
+      select 1 from public.friendships
+      where status = 'accepted'
+        and least(requester_id, addressee_id) = v_rec.a
+        and greatest(requester_id, addressee_id) = v_rec.b
+    ) then
+      perform public.promote_temp_conversations(v_rec.a, v_rec.b, v_rec.a);
+    end if;
+  end loop;
+end $$;
+
+-- 发送好友申请（互相申请则自动通过；被屏蔽则拒绝）
+create or replace function public.send_friend_request(p_code text, p_note text default '')
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_target uuid := public.resolve_member_by_code(p_code);
+  v_me public.profiles%rowtype;
+  v_them public.profiles%rowtype;
+  v_existing public.friendships%rowtype;
+begin
+  if v_uid is null then raise exception '请先登录'; end if;
+  if v_target is null then raise exception '未找到该成员 ID 或邮箱'; end if;
+  if v_target = v_uid then raise exception '不能向自己发送好友申请'; end if;
+  if exists (select 1 from public.blocks where (blocker_id = v_uid and blocked_id = v_target) or (blocker_id = v_target and blocked_id = v_uid)) then
+    raise exception '双方已屏蔽，无法发送好友申请';
+  end if;
+  select * into v_me from public.profiles where id = v_uid;
+  select * into v_them from public.profiles where id = v_target;
+  if exists (select 1 from public.friendships where status = 'accepted'
+    and least(requester_id, addressee_id) = least(v_uid, v_target)
+    and greatest(requester_id, addressee_id) = greatest(v_uid, v_target)) then
+    return 'already';
+  end if;
+  select * into v_existing from public.friendships
+    where status = 'pending' and requester_id = v_target and addressee_id = v_uid;
+  if found then
+    update public.friendships set status = 'accepted', responded_at = now() where id = v_existing.id;
+    perform public.promote_temp_conversations(v_uid, v_target, v_uid);
+    insert into public.notifications (user_id, type, title, body)
+    values (v_target, 'friend', '好友申请已通过', v_me.display_name || '（' || coalesce(v_me.member_code, '') || '）已通过你的好友申请。');
+    insert into public.notifications (user_id, type, title, body)
+    values (v_uid, 'friend', '好友申请已通过', v_them.display_name || '（' || coalesce(v_them.member_code, '') || '）已与你互为好友。');
+    return 'accepted';
+  end if;
+  if exists (select 1 from public.friendships where status = 'pending' and requester_id = v_uid and addressee_id = v_target) then
+    return 'pending';
+  end if;
+  insert into public.friendships (requester_id, addressee_id, note)
+  values (v_uid, v_target, left(coalesce(p_note, ''), 120));
+  insert into public.notifications (user_id, type, title, body, urgent)
+  values (v_target, 'friend', '新的好友申请',
+    v_me.display_name || '（' || coalesce(v_me.member_code, '') || '）申请添加你为好友' ||
+    case when coalesce(p_note, '') <> '' then '：' || left(p_note, 80) else '' end || '。', true);
+  return 'sent';
+end;
+$$;
+
+-- 处理收到的好友申请
+create or replace function public.respond_friend_request(p_id uuid, p_accept boolean)
+returns text language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); v_req public.friendships%rowtype; v_me public.profiles%rowtype;
+begin
+  select * into v_req from public.friendships where id = p_id and addressee_id = v_uid and status = 'pending';
+  if not found then raise exception '好友申请不存在或已处理'; end if;
+  select * into v_me from public.profiles where id = v_uid;
+  if p_accept then
+    update public.friendships set status = 'accepted', responded_at = now() where id = p_id;
+    perform public.promote_temp_conversations(v_uid, v_req.requester_id, v_uid);
+    insert into public.notifications (user_id, type, title, body)
+    values (v_req.requester_id, 'friend', '好友申请已通过',
+      v_me.display_name || '（' || coalesce(v_me.member_code, '') || '）已通过你的好友申请，现在可以在通讯录中发消息。');
+    return 'accepted';
+  else
+    update public.friendships set status = 'declined', responded_at = now() where id = p_id;
+    insert into public.notifications (user_id, type, title, body)
+    values (v_req.requester_id, 'friend', '好友申请未通过', v_me.display_name || ' 未通过你的好友申请。');
+    return 'declined';
+  end if;
+end;
+$$;
+
+create or replace function public.cancel_friend_request(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.friendships where id = p_id and requester_id = auth.uid() and status = 'pending';
+end;
+$$;
+
+create or replace function public.remove_friend(p_code text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); v_target uuid := public.resolve_member_by_code(p_code);
+begin
+  if v_target is null then raise exception '未找到该成员'; end if;
+  delete from public.friendships where status = 'accepted'
+    and least(requester_id, addressee_id) = least(v_uid, v_target)
+    and greatest(requester_id, addressee_id) = greatest(v_uid, v_target);
+end;
+$$;
+
+create or replace function public.block_member(p_code text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); v_target uuid := public.resolve_member_by_code(p_code);
+begin
+  if v_target is null then raise exception '未找到该成员'; end if;
+  if v_target = v_uid then raise exception '不能屏蔽自己'; end if;
+  delete from public.friendships
+    where least(requester_id, addressee_id) = least(v_uid, v_target)
+      and greatest(requester_id, addressee_id) = greatest(v_uid, v_target);
+  insert into public.blocks (blocker_id, blocked_id) values (v_uid, v_target)
+    on conflict (blocker_id, blocked_id) do nothing;
+end;
+$$;
+
+create or replace function public.unblock_member(p_code text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); v_target uuid := public.resolve_member_by_code(p_code);
+begin
+  if v_target is null then raise exception '未找到该成员'; end if;
+  delete from public.blocks where blocker_id = v_uid and blocked_id = v_target;
+end;
+$$;
+
+-- 从群成员个人主页发起临时对话：不会自动成为好友
+create or replace function public.create_temp_conversation(p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_target uuid := public.resolve_member_by_code(p_code);
+  v_me public.profiles%rowtype;
+  v_them public.profiles%rowtype;
+  v_cid uuid;
+begin
+  if v_uid is null or v_target is null then raise exception '未找到该成员'; end if;
+  if v_target = v_uid then raise exception '不能与自己创建临时对话'; end if;
+  if exists (select 1 from public.blocks where (blocker_id = v_uid and blocked_id = v_target) or (blocker_id = v_target and blocked_id = v_uid)) then
+    raise exception '已屏蔽该成员，无法发起临时对话';
+  end if;
+  select * into v_me from public.profiles where id = v_uid;
+  select * into v_them from public.profiles where id = v_target;
+  insert into public.conversations (name, type, created_by, is_temp, description)
+  values (v_them.display_name, 'direct', v_uid, true, '临时对话 · 不自动成为好友')
+  returning id into v_cid;
+  insert into public.conversation_members (conversation_id, user_id, role)
+  values (v_cid, v_uid, 'owner'), (v_cid, v_target, 'member');
+  insert into public.messages (conversation_id, sender_id, content, kind, meta)
+  values (v_cid, v_uid, '已创建与 ' || v_them.display_name || ' 的临时对话。临时对话不会自动成为好友，可点击对方头像发送好友申请。', 'system', jsonb_build_object('system_event', 'conversation.temp_created'));
+  insert into public.notifications (user_id, type, title, body, conv_id)
+  values (v_target, 'chat', '临时对话邀请', v_me.display_name || '（' || coalesce(v_me.member_code, '') || '）发起了与你的临时对话。', v_cid);
+  return v_cid;
+end;
+$$;
+
+-- 管理员按成员 ID 打开 / 建立小助手客服会话（不建立好友关系）
+create or replace function public.assistant_open_for_code(p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_target uuid := public.resolve_member_by_code(p_code);
+  v_cid uuid;
+begin
+  if v_uid is null then raise exception '请先登录'; end if;
+  if not public.is_manager() or not public.has_permission('assistant.reply') then
+    raise exception '仅获授小助手代发权限的管理员可操作';
+  end if;
+  if v_target is null then raise exception '未找到该成员 ID 或邮箱'; end if;
+  select c.id into v_cid from public.conversations c
+    join public.conversation_members m on m.conversation_id = c.id and m.user_id = v_target
+    where c.is_assistant limit 1;
+  if v_cid is null then
+    insert into public.conversations (name, type, created_by, is_assistant, description)
+    values ('TeamFlow 小助手', 'direct', v_uid, true, '由主管理员在管理后台以 TeamFlow 小助手身份代发回复的官方客服会话')
+    returning id into v_cid;
+    insert into public.conversation_members (conversation_id, user_id, role)
+    values (v_cid, v_target, 'member'), (v_cid, v_uid, 'admin');
+    insert into public.messages (conversation_id, sender_id, content, kind, meta)
+    values (v_cid, v_uid, '欢迎加入 TeamFlow！我是 TeamFlow 小助手，有任何问题可以直接在这里留言，管理员会在这里回复你。', 'text', jsonb_build_object('assistant', true));
+  else
+    insert into public.conversation_members (conversation_id, user_id, role)
+    values (v_cid, v_uid, 'admin') on conflict (conversation_id, user_id) do nothing;
+  end if;
+  return v_cid;
+end;
+$$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['friendships', 'blocks'] loop
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = t) then
+      execute 'alter publication supabase_realtime add table public.' || t;
+    end if;
+  end loop;
+end $$;
+
+grant execute on function public.resolve_member_by_code(text) to authenticated;
+grant execute on function public.send_friend_request(text, text) to authenticated;
+grant execute on function public.respond_friend_request(uuid, boolean) to authenticated;
+grant execute on function public.cancel_friend_request(uuid) to authenticated;
+grant execute on function public.remove_friend(text) to authenticated;
+grant execute on function public.block_member(text) to authenticated;
+grant execute on function public.unblock_member(text) to authenticated;
+grant execute on function public.create_temp_conversation(text) to authenticated;
+grant execute on function public.assistant_open_for_code(text) to authenticated;
+
+-- v35：小助手留言不再写入通知 / 强提醒，统一在管理后台「小助手消息」栏查看
+drop trigger if exists trg_notify_assistant_message on public.messages;
+create or replace function public.notify_assistant_message()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  return new;
+end;
+$$;
+delete from public.notifications where type = 'assistant';
+
+/* ============================================================================
+ * v31：群头像自定义（可重复运行）
+ * 群主 / 群管理员 / 平台管理员可在「群管理 → 群资料」上传群头像或更换配色；
+ * 普通成员通过 protect_group_settings() 无法篡改头像字段。
+ * ========================================================================== */
+alter table public.conversations add column if not exists avatar_url text not null default '';
+alter table public.conversations add column if not exists avatar_color text not null default '#3370ff';
+
+/* ============================================================================
+ * v34：清空团队 / 主管理员统一发放「官方」头衔（可重复运行）
+ * 团队认证不再自动发放个人头衔；「官方」两字仅由主管理员发放，含 TeamFlow 小助手。
+ * 立即清空现有团队请单独运行 supabase/clear-teams.sql（SQL Editor 无登录态）。
+ * ========================================================================== */
+create table if not exists public.official_titles (
+  subject text primary key,                              -- 'assistant' 或成员 UUID
+  granted_by uuid references public.profiles(id) on delete set null,
+  granted_at timestamptz not null default now()
+);
+alter table public.official_titles enable row level security;
+drop policy if exists "official titles read" on public.official_titles;
+create policy "official titles read" on public.official_titles for select to authenticated using (true);
+
+create or replace function public.admin_set_official_title(p_subject text, p_grant boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_target uuid;
+  v_key text := coalesce(btrim(p_subject), '');
+begin
+  if v_uid is null or not (public.is_admin() or public.has_permission('official.title')) then raise exception '无官方头衔发放权限'; end if;
+  if v_key = '' then raise exception '请指定发放对象'; end if;
+  if v_key = 'assistant' then
+    if p_grant then
+      insert into public.official_titles (subject, granted_by) values ('assistant', v_uid)
+        on conflict (subject) do update set granted_by = excluded.granted_by, granted_at = now();
+    else
+      delete from public.official_titles where subject = 'assistant';
+    end if;
+    perform public.admin_write_log(case when p_grant then '授予 TeamFlow 小助手官方头衔' else '撤销 TeamFlow 小助手官方头衔' end, '官方');
+    return p_grant;
+  end if;
+  select id into v_target from public.profiles
+    where member_code = v_key or lower(email) = lower(v_key) or id::text = v_key limit 1;
+  if v_target is null then raise exception '未找到该成员 ID、邮箱或账号'; end if;
+  perform set_config('teamflow.system_write', '1', true);
+  if p_grant then
+    update public.profiles set member_title = '官方' where id = v_target;
+    insert into public.official_titles (subject, granted_by) values (v_target::text, v_uid)
+      on conflict (subject) do update set granted_by = excluded.granted_by, granted_at = now();
+  else
+    update public.profiles set member_title = '' where id = v_target;
+    delete from public.official_titles where subject = v_target::text;
+  end if;
+  perform set_config('teamflow.system_write', '', true);
+  perform public.admin_write_log(case when p_grant then '授予官方头衔' else '撤销官方头衔' end, v_key);
+  return p_grant;
+end;
+$$;
+
+-- 主管理员一键清空所有团队及团队头衔，保留小助手官方头衔授权
+create or replace function public.admin_clear_all_teams()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_teams integer; v_codes integer; v_members integer;
+begin
+  if v_uid is null or not public.is_admin() then raise exception '仅主管理员可清空所有团队'; end if;
+  select count(*) into v_teams from public.teams;
+  select count(*) into v_codes from public.team_application_codes;
+  select count(*) into v_members from public.team_members;
+  delete from public.team_members;
+  delete from public.teams;
+  delete from public.team_application_codes;
+  delete from public.notifications where type = 'team' or title like '%团队%' or body like '%团队%';
+  perform set_config('teamflow.system_write', '1', true);
+  update public.profiles set member_title = '' where member_title <> '';
+  perform set_config('teamflow.system_write', '', true);
+  delete from public.official_titles where subject <> 'assistant';
+  perform public.admin_write_log('清空所有团队', '团队 ' || v_teams || ' 个 / 申请编号 ' || v_codes || ' 条 / 已清理所有团队头衔');
+  return jsonb_build_object('teams', v_teams, 'codes', v_codes, 'members', v_members);
+end;
+$$;
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'official_titles') then
+    execute 'alter publication supabase_realtime add table public.official_titles';
+  end if;
+end $$;
+
+grant execute on function public.admin_set_official_title(text, boolean) to authenticated;
+grant execute on function public.admin_clear_all_teams() to authenticated;
+
+/* ============================================================================
+ * v36：个人通讯录私有分组 / 反馈分级与状态与附件 / 举报申诉 / 小助手可配置快捷与关键词自动回复 / 团队彻底删除
+ * ========================================================================== */
+
+-- 1) 通讯录分组仅自己可见（不再把分组写在对方资料上公开给所有人）
+create table if not exists public.contact_groups (
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  member_id uuid not null references public.profiles(id) on delete cascade,
+  group_name text not null default '未分组',
+  updated_at timestamptz not null default now(),
+  primary key (owner_id, member_id),
+  check (owner_id <> member_id)
+);
+alter table public.contact_groups enable row level security;
+drop policy if exists "contact groups own" on public.contact_groups;
+create policy "contact groups own" on public.contact_groups for all to authenticated
+  using (auth.uid() = owner_id) with check (auth.uid() = owner_id);
+
+-- 2) 意见反馈：Bug 等级、分类、电脑环境、图片附件、四档处理状态
+alter table public.feedbacks add column if not exists feedback_type text not null default '版本建议';
+alter table public.feedbacks add column if not exists bug_level text not null default '';
+alter table public.feedbacks add column if not exists client_info text not null default '';
+alter table public.feedbacks add column if not exists attachments jsonb not null default '[]'::jsonb;
+alter table public.feedbacks drop constraint if exists feedbacks_bug_level_check;
+alter table public.feedbacks add constraint feedbacks_bug_level_check check (bug_level in ('', 'level1', 'level2', 'level3'));
+alter table public.feedbacks drop constraint if exists feedbacks_status_check;
+alter table public.feedbacks add constraint feedbacks_status_check check (status in ('ignored', 'open', 'processing', 'resolved'));
+
+drop function if exists public.submit_feedback(text, text, text);
+create or replace function public.submit_feedback(
+  p_type text, p_subject text, p_content text,
+  p_bug_level text default '', p_feedback_type text default '版本建议',
+  p_client_info text default '', p_attachments jsonb default '[]'::jsonb
+)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_id uuid;
+  v_level text := case when coalesce(btrim(p_bug_level), '') in ('level1', 'level2', 'level3') then btrim(p_bug_level) else '' end;
+  v_type text := case when p_type = 'appeal' then 'appeal' else 'feedback' end;
+  v_subject text := btrim(coalesce(p_subject, ''));
+  v_content text := btrim(coalesce(p_content, ''));
+begin
+  if v_uid is null then raise exception 'Not authenticated'; end if;
+  if v_type = 'feedback' and v_subject = '' then raise exception '请填写反馈主题'; end if;
+  if v_content = '' then raise exception '请填写详细内容'; end if;
+  insert into public.feedbacks (user_id, type, subject, content, bug_level, feedback_type, client_info, attachments)
+  values (v_uid, v_type,
+    case when v_subject = '' then (case when v_type = 'appeal' then '账号申诉' else '用户反馈' end) else v_subject end,
+    v_content, v_level, coalesce(nullif(btrim(coalesce(p_feedback_type, '')), ''), '版本建议'),
+    left(coalesce(p_client_info, ''), 500),
+    case when jsonb_typeof(p_attachments) = 'array' then p_attachments else '[]'::jsonb end)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- 3) 小助手快捷回复与关键词自动回复（可由主管理员配置）
+create table if not exists public.assistant_quick_replies (
+  id uuid primary key default gen_random_uuid(),
+  scope text not null check (scope in ('admin', 'user')),
+  label text not null,
+  text text not null,
+  sort_order integer not null default 0,
+  enabled boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.assistant_auto_replies (
+  id uuid primary key default gen_random_uuid(),
+  keyword text not null,
+  reply text not null,
+  enabled boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.assistant_quick_replies enable row level security;
+alter table public.assistant_auto_replies enable row level security;
+drop policy if exists "assistant quick replies read" on public.assistant_quick_replies;
+create policy "assistant quick replies read" on public.assistant_quick_replies for select to authenticated using (true);
+drop policy if exists "assistant quick replies manage" on public.assistant_quick_replies;
+create policy "assistant quick replies manage" on public.assistant_quick_replies for all to authenticated
+  using (public.is_manager() and public.has_permission('assistant.reply'))
+  with check (public.is_manager() and public.has_permission('assistant.reply'));
+drop policy if exists "assistant auto replies read" on public.assistant_auto_replies;
+create policy "assistant auto replies read" on public.assistant_auto_replies for select to authenticated using (true);
+drop policy if exists "assistant auto replies manage" on public.assistant_auto_replies;
+create policy "assistant auto replies manage" on public.assistant_auto_replies for all to authenticated
+  using (public.is_manager() and public.has_permission('assistant.reply'))
+  with check (public.is_manager() and public.has_permission('assistant.reply'));
+
+insert into public.assistant_quick_replies (scope, label, text, sort_order) select 'admin', '欢迎与指引', '你好，这里是 TeamFlow 官方客服。请问有什么可以帮你？', 1
+  where not exists (select 1 from public.assistant_quick_replies where scope = 'admin' and label = '欢迎与指引');
+insert into public.assistant_quick_replies (scope, label, text, sort_order) select 'admin', '团队认证流程', '团队认证需管理员发放申请编号；请在「团队」页填写编号并提交企业信息，审批通过后凭编号正式创建，并按团队任期生效。', 2
+  where not exists (select 1 from public.assistant_quick_replies where scope = 'admin' and label = '团队认证流程');
+insert into public.assistant_quick_replies (scope, label, text, sort_order) select 'admin', '举报与申诉', '如需举报或申诉，请提供成员 ID、发生时间与相关消息内容，管理员会在后台受理并反馈处理结果。', 3
+  where not exists (select 1 from public.assistant_quick_replies where scope = 'admin' and label = '举报与申诉');
+insert into public.assistant_quick_replies (scope, label, text, sort_order) select 'admin', '金币与充值', '金币通过 CCW 共创作品投币榜单核准后 1:1 入账，注册与签到均不赠送金币。', 4
+  where not exists (select 1 from public.assistant_quick_replies where scope = 'admin' and label = '金币与充值');
+insert into public.assistant_quick_replies (scope, label, text, sort_order) select 'admin', '好友与临时对话', '新成员加入不会自动互加好友。可在对方个人名片发起临时对话或发送好友申请，对方通过后才成为好友。', 5
+  where not exists (select 1 from public.assistant_quick_replies where scope = 'admin' and label = '好友与临时对话');
+insert into public.assistant_quick_replies (scope, label, text, sort_order) select 'admin', '稍后人工处理', '已收到你的留言，管理员会尽快核对并在此回复你。', 6
+  where not exists (select 1 from public.assistant_quick_replies where scope = 'admin' and label = '稍后人工处理');
+insert into public.assistant_quick_replies (scope, label, text, sort_order) select 'user', '如何创建认证团队？', '如何申请官方认证团队？需要准备什么？', 1
+  where not exists (select 1 from public.assistant_quick_replies where scope = 'user' and label = '如何创建认证团队？');
+insert into public.assistant_quick_replies (scope, label, text, sort_order) select 'user', '金币怎么获得？', '金币可以通过哪些方式获得？', 2
+  where not exists (select 1 from public.assistant_quick_replies where scope = 'user' and label = '金币怎么获得？');
+insert into public.assistant_quick_replies (scope, label, text, sort_order) select 'user', '怎么添加好友？', '如何添加好友？为什么同群成员不是好友？', 3
+  where not exists (select 1 from public.assistant_quick_replies where scope = 'user' and label = '怎么添加好友？');
+insert into public.assistant_quick_replies (scope, label, text, sort_order) select 'user', '如何举报违规？', '遇到违规消息应该怎么举报？', 4
+  where not exists (select 1 from public.assistant_quick_replies where scope = 'user' and label = '如何举报违规？');
+
+insert into public.assistant_auto_replies (keyword, reply, sort_order) select '反馈', '建议你在「版本反馈」中心提交详细意见或问题，并附上截图与系统信息，管理员会更快受理，你也能随时查看处理状态。', 1
+  where not exists (select 1 from public.assistant_auto_replies where keyword = '反馈');
+insert into public.assistant_auto_replies (keyword, reply, sort_order) select 'bug', '遇到异常请使用「版本反馈 → 问题反馈」选择对应的 Bug 等级，并附上截图和电脑版本信息，方便管理员快速定位修复。', 2
+  where not exists (select 1 from public.assistant_auto_replies where keyword = 'bug');
+insert into public.assistant_auto_replies (keyword, reply, sort_order) select '金币', '金币仅通过共创世界作品的投币榜单由管理员 1:1 核准入账，注册与签到均不赠送。', 3
+  where not exists (select 1 from public.assistant_auto_replies where keyword = '金币');
+insert into public.assistant_auto_replies (keyword, reply, sort_order) select '好友', '新成员加入不会自动成为好友；在对方名片可发送好友申请或发起临时对话。', 4
+  where not exists (select 1 from public.assistant_auto_replies where keyword = '好友');
+insert into public.assistant_auto_replies (keyword, reply, sort_order) select '团队', '认证团队需由主管理员发放申请编号，填写编号并提交企业信息，审批通过后凭编号创建。', 5
+  where not exists (select 1 from public.assistant_auto_replies where keyword = '团队');
+
+create or replace function public.auto_reply_assistant_message()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_conv public.conversations%rowtype;
+  v_rule public.assistant_auto_replies%rowtype;
+  v_sender uuid;
+begin
+  if new.kind = 'system' or coalesce(new.meta ->> 'assistant', 'false') = 'true' or coalesce(new.meta ->> 'auto', 'false') = 'true' then
+    return new;
+  end if;
+  select * into v_conv from public.conversations where id = new.conversation_id;
+  if not found or not coalesce(v_conv.is_assistant, false) then return new; end if;
+  if exists (select 1 from public.profiles p where p.id = new.sender_id and (p.role = 'admin' or public.has_permission('assistant.reply'))) then
+    return new;
+  end if;
+  select * into v_rule from public.assistant_auto_replies r
+    where r.enabled and position(lower(btrim(r.keyword)) in lower(coalesce(new.content, ''))) > 0
+    order by length(btrim(r.keyword)) desc, r.sort_order asc, r.created_at asc limit 1;
+  if not found then return new; end if;
+  v_sender := coalesce(v_conv.created_by, new.sender_id);
+  insert into public.messages (conversation_id, sender_id, content, kind, meta)
+  values (new.conversation_id, v_sender, v_rule.reply, 'text',
+    jsonb_build_object('assistant', true, 'auto', true, 'keyword', v_rule.keyword));
+  return new;
+end;
+$$;
+drop trigger if exists trg_auto_reply_assistant_message on public.messages;
+create trigger trg_auto_reply_assistant_message after insert on public.messages
+  for each row execute function public.auto_reply_assistant_message();
+
+do $$
+declare t text;
+begin
+  foreach t in array array['contact_groups', 'assistant_quick_replies', 'assistant_auto_replies'] loop
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = t) then
+      execute 'alter publication supabase_realtime add table public.' || t;
+    end if;
+  end loop;
+end $$;
+
+grant execute on function public.submit_feedback(text, text, text, text, text, text, jsonb) to authenticated;
+grant execute on function public.auto_reply_assistant_message() to authenticated;
+
+-- 4) 团队删除：物理清除团队、成员与全部申请编号记录，确保不留任何团队申请痕迹
+create or replace function public.dissolve_team(p_team_id uuid, p_email text, p_code text, p_name text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_team public.teams%rowtype;
+  v_profile public.profiles%rowtype;
+  v_auth_email text;
+begin
+  if v_uid is null then raise exception 'Not authenticated'; end if;
+  select * into v_team from public.teams where id = p_team_id for update;
+  if not found then raise exception '团队不存在'; end if;
+  if v_team.owner_id <> v_uid then raise exception '只有团队创建者可以解散团队'; end if;
+  if v_team.status not in ('active', 'approved', 'on_hold', 'pending') then raise exception '该团队当前不可解散'; end if;
+  select * into v_profile from public.profiles where id = v_uid;
+  select email into v_auth_email from auth.users where id = v_uid;
+  if upper(btrim(coalesce(p_code, ''))) <> coalesce(v_profile.member_code, '') then
+    raise exception '成员编号校验未通过';
+  end if;
+  if lower(btrim(coalesce(p_email, ''))) <> lower(coalesce(v_auth_email, v_profile.email, '')) then
+    raise exception '注册邮箱校验未通过';
+  end if;
+  if btrim(coalesce(p_name, '')) <> v_team.name then
+    raise exception '团队名称校验未通过';
+  end if;
+  if to_timestamp(coalesce((auth.jwt() ->> 'iat')::bigint, 0)) < now() - interval '15 minutes' then
+    raise exception '身份验证已过期，请重新获取邮箱验证码';
+  end if;
+
+  delete from public.team_members where team_id = p_team_id;
+  delete from public.team_application_codes where team_id = p_team_id or used_by = v_uid;
+  delete from public.teams where id = p_team_id;
+  delete from public.notifications where user_id = v_uid and type = 'team';
+  insert into public.notifications (user_id, type, title, body, urgent)
+  values (v_uid, 'team', '团队已删除', '「' || v_team.name || '」已通过身份验证删除，团队申请记录已一并清除。', true);
+  perform public.admin_write_log('删除团队（身份已核验）', v_team.name || ' · 创建者 ' || coalesce(v_profile.member_code, '') || ' · 已清除申请记录');
+  return true;
+end;
+$$;
+
+/* ============================================================================
+ * v37：通知页只保留重要事项（举报受理 / 礼物与金币 / 待办 / 团队 / @ / 强提醒 / 公告）
+ * ========================================================================== */
+drop policy if exists "notices delete own" on public.notifications;
+create policy "notices delete own" on public.notifications for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- 清理历史次要互动通知（戳一戳 / 特别关心 / 庆祝 / 投票 / 震动提醒 / 小助手留言 / 已收下礼物）
+delete from public.notifications
+where type in ('poke', 'special', 'celebrate', 'vote', 'shake', 'assistant')
+   or title = '已收下礼物';
+
+/* ============================================================================
+ * v44：警告与封禁经服务端 RPC 真实生效（含通知、封禁原因、审计日志）
+ * ========================================================================== */
+create or replace function public.admin_warn_member(p_user_id uuid, p_reason text, p_note text default '')
+returns boolean language plpgsql security definer set search_path = public as $$
+declare v_target public.profiles%rowtype;
+begin
+  if auth.uid() is null or not public.is_manager() or not public.has_permission('user.ban') then
+    raise exception '仅管理员可执行警告';
+  end if;
+  select * into v_target from public.profiles where id = p_user_id;
+  if not found then raise exception '目标成员不存在'; end if;
+  insert into public.notifications (user_id, type, title, body, urgent)
+  values (p_user_id, 'warning', '管理员警告',
+    '你发送的消息被举报（' || coalesce(nullif(trim(p_reason), ''), '违规内容') || '），请注意发言规范。' ||
+    case when coalesce(nullif(trim(p_note), ''), '') <> '' then ' 管理员说明：' || trim(p_note) else '' end, true);
+  perform public.admin_write_log('警告用户', coalesce(v_target.display_name, '') || ' · ' || coalesce(p_reason, ''));
+  return true;
+end;
+$$;
+
+create or replace function public.admin_ban_member(p_user_id uuid, p_banned boolean, p_reason text default '')
+returns boolean language plpgsql security definer set search_path = public as $$
+declare v_target public.profiles%rowtype; v_reason text := coalesce(nullif(trim(p_reason), ''), '违规封禁');
+begin
+  if auth.uid() is null or not public.is_manager() or not public.has_permission('user.ban') then
+    raise exception '仅管理员可执行封禁或解封';
+  end if;
+  if p_user_id = auth.uid() then raise exception '不能封禁当前登录的管理员账号'; end if;
+  select * into v_target from public.profiles where id = p_user_id;
+  if not found then raise exception '目标成员不存在'; end if;
+  if p_banned then
+    update public.profiles set is_banned = true, ban_reason = v_reason where id = p_user_id;
+    insert into public.bans (user_id, reason, created_by) values (p_user_id, v_reason, auth.uid());
+    insert into public.notifications (user_id, type, title, body, urgent)
+    values (p_user_id, 'warning', '账号已被封禁',
+      '你的账号已被封禁，原因：' || v_reason || '。登录后可查看封禁说明并提交申诉。', true);
+    perform public.admin_write_log('封禁账号', coalesce(v_target.display_name, '') || ' · ' || v_reason);
+  else
+    update public.profiles set is_banned = false, ban_reason = '' where id = p_user_id;
+    insert into public.notifications (user_id, type, title, body, urgent)
+    values (p_user_id, 'warning', '账号已解除封禁', '管理员已解除对你的封禁，你可以正常使用 TeamFlow。', true);
+    perform public.admin_write_log('解封账号', coalesce(v_target.display_name, '') || ' · ' || v_reason);
+  end if;
+  return true;
+end;
+$$;
+
+grant execute on function public.admin_warn_member(uuid, text, text) to authenticated;
+grant execute on function public.admin_ban_member(uuid, boolean, text) to authenticated;
+
+/* ============================================================================
+ * v45：会话已读状态持久化（含小助手客服会话），打开即视为已读，红点不重复出现
+ * ========================================================================== */
+create table if not exists public.conversation_reads (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  last_read_at timestamptz not null default now(),
+  primary key (user_id, conversation_id)
+);
+alter table public.conversation_reads enable row level security;
+drop policy if exists "conversation_reads select own" on public.conversation_reads;
+create policy "conversation_reads select own" on public.conversation_reads for select to authenticated
+  using (user_id = auth.uid());
+
+-- 首次建表时把历史消息视为已读，避免重新登录后旧消息重新冒出红点
+insert into public.conversation_reads (user_id, conversation_id, last_read_at)
+select cm.user_id, cm.conversation_id, coalesce(max(m.created_at), now())
+from public.conversation_members cm
+left join public.messages m on m.conversation_id = cm.conversation_id
+group by cm.user_id, cm.conversation_id
+on conflict (user_id, conversation_id) do nothing;
+
+create or replace function public.mark_conversation_read(p_conversation_id uuid, p_last_read_at timestamptz default now())
+returns timestamptz language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); v_at timestamptz := coalesce(p_last_read_at, now()); v_out timestamptz;
+begin
+  if v_uid is null then raise exception '请先登录'; end if;
+  if not exists (select 1 from public.conversation_members where conversation_id = p_conversation_id and user_id = v_uid) then
+    raise exception '无权标记该会话已读';
+  end if;
+  insert into public.conversation_reads (user_id, conversation_id, last_read_at)
+  values (v_uid, p_conversation_id, v_at)
+  on conflict (user_id, conversation_id) do update
+    set last_read_at = greatest(public.conversation_reads.last_read_at, excluded.last_read_at)
+  returning last_read_at into v_out;
+  return v_out;
+end;
+$$;
+grant execute on function public.mark_conversation_read(uuid, timestamptz) to authenticated;
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'conversation_reads') then
+    alter publication supabase_realtime add table public.conversation_reads;
+  end if;
 end $$;
