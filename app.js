@@ -1802,7 +1802,7 @@
         if (act === 'fav') { toggleFavorite(id); return; }
         if (act === 'group') {
           state.contactGroupTarget = id;
-          $('contactGroupTarget').textContent = '为「' + m.name + '」设置你自己的通讯录分组：';
+          $('contactGroupTarget').textContent = '为「' + m.name + '」设置分组';
           $('contactGroupNameInput').value = contactGroupOf(id);
           $('contactGroupModal').classList.remove('hidden');
           $('contactGroupNameInput').focus();
@@ -1911,7 +1911,7 @@
           var fav = isFavorite(m.id);
           return '<div class="member-card" data-id="' + escapeHtml(m.id) + '">' + avatarWithStatus(m, true) +
             '<div style="min-width:0;flex:1"><div class="member-name">' + escapeHtml(m.name) + (m.code ? ' <span class="member-code">' + escapeHtml(m.code) + '</span>' : '') + '</div>' +
-            '<div class="member-meta">' + escapeHtml('我的分组：' + (m.contactGroup || '未分组') + '（仅自己可见）' + (m.bio ? ' · ' + m.bio : '')) + '</div></div>' +
+            '<div class="member-meta">' + escapeHtml('我的分组：' + (m.contactGroup || '未分组') + (m.bio ? ' · ' + m.bio : '')) + '</div></div>' +
             '<span class="contact-card-actions">' +
             '<button type="button" class="fav-toggle' + (fav ? ' on' : '') + '" data-cact="fav" data-id="' + escapeHtml(m.id) + '" title="' + (fav ? '取消特别关心' : '设为特别关心') + '">' + ico('star') + '</button>' +
             '<button type="button" class="hm-mini-btn" data-cact="group" data-id="' + escapeHtml(m.id) + '">分组</button>' +
@@ -2479,8 +2479,6 @@
       items.push({ id: 'shake', label: '发送震动提醒', icon: 'target', run: function () { triggerShake(conv, true); } });
       if (msg.kind !== 'system') items.push({ id: 'report', label: '举报消息', icon: 'report', run: function () { openReportModal(msg, conv); } });
     }
-    items.push({ sep: true });
-    items.push({ id: 'feedback', label: '提交反馈 / 受理接口', icon: 'report', run: function () { openFeedbackModal('feedback'); } });
     if (mine) {
       items.push({ sep: true });
       items.push({ id: 'recall', label: '撤回', icon: 'recall', run: function () { recallMessage(msg, conv); } });
@@ -2591,7 +2589,7 @@
     if (convItem && $('conversationList').contains(convItem)) { e.preventDefault(); openConvContextMenu(e, convItem.getAttribute('data-conv')); }
   });
   document.addEventListener('click', function (e) {
-    if (!e.target.closest('#contextMenu')) closeContextMenu();
+    if (!e.target.closest('#contextMenu, #btnComposerMore, [data-gsm-more], #railAvatar')) closeContextMenu();
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { closeContextMenu(); $('shakeOverlay').classList.add('hidden'); }
@@ -3074,7 +3072,6 @@
         .filter(function (x) { return !q || (x.m.name || '').toLowerCase().indexOf(q) >= 0 || (x.m.code || '').toLowerCase().indexOf(q) >= 0 || (x.m.email || '').toLowerCase().indexOf(q) >= 0; });
       root.innerHTML = '<div class="inline-input member-search-row" style="margin-bottom:8px"><input id="gsMemberSearch" class="text-input" placeholder="搜索群成员" value="' + escapeHtml(state.groupMemberQuery || '') + '"/>' +
         '<button type="button" class="primary-btn" id="btnGSInvite">+ 邀请成员</button></div>' +
-        '<p class="hint" style="margin-bottom:10px">分组是你自己通讯录里的私人标签，仅你可见，其他群成员看不到；点击右侧「⋯」可对该成员执行操作。</p>' +
         '<div class="gs-member-list">' + (list.length ? list.map(function (x) {
           var isMe = x.m.id === myId;
           var roleTag = x.role ? '<span class="role-tag">' + escapeHtml(x.role) + '</span>' : '';
@@ -3137,7 +3134,8 @@
         return arr;
       };
       Array.prototype.forEach.call(root.querySelectorAll('[data-gsm-more]'), function (btn) {
-        btn.addEventListener('click', function () {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation(); // 防止冒泡到全局关闭菜单监听，导致三点菜单刚打开就被关掉
           var rect = btn.getBoundingClientRect();
           showContextMenu(rect.right - 180, rect.bottom + 4, gsmActions(btn.getAttribute('data-id')));
         });
@@ -3362,8 +3360,8 @@
       (m.title ? '<div class="phc-title">' + escapeHtml(m.title) + '</div>' : '') +
       (m.bio ? '<div class="phc-bio">' + escapeHtml(m.bio) + '</div>' : '') +
       '<div class="phc-status">' + escapeHtml(STATUS_LABELS[statusOf(m)] || '在线') +
-      (id === (state.currentUser && state.currentUser.id) ? ' · 我的分组：' + escapeHtml((state.currentUser.group || '未分组') + '（仅自己可见）')
-        : (isFriend(id) ? ' · 我的分组：' + escapeHtml(contactGroupOf(id) + '（仅自己可见）') : '')) + '</div>' +
+      (id === (state.currentUser && state.currentUser.id) ? ' · 我的分组：' + escapeHtml(state.currentUser.group || '未分组')
+        : (isFriend(id) ? ' · 我的分组：' + escapeHtml(contactGroupOf(id)) : '')) + '</div>' +
       '<div class="phc-actions"><button type="button" class="primary-btn" data-phc="profile">个人主页</button>' +
       (id === (state.currentUser && state.currentUser.id) ? '' :
         '<button type="button" class="ghost-btn" data-phc="chat">发消息</button>' +
@@ -3413,7 +3411,7 @@
       (m.bio ? '<div class="pv-bio">' + escapeHtml(m.bio) + '</div>' : '') + '</div></div>' +
       '<div class="pv-stats"><div><strong>' + myMoments.length + '</strong><span>动态</span></div>' +
       '<div><strong>' + myTeams.length + '</strong><span>认证团队</span></div>' +
-      '<div><strong>' + escapeHtml(id === (state.currentUser && state.currentUser.id) ? ((state.currentUser.group || '未分组') + '（仅自己）') : (contactGroupOf(id) + '（仅自己可见）')) + '</strong><span>我的分组</span></div></div>' +
+      '<div><strong>' + escapeHtml(id === (state.currentUser && state.currentUser.id) ? (state.currentUser.group || '未分组') : contactGroupOf(id)) + '</strong><span>我的分组</span></div></div>' +
       (myTeams.length ? '<div class="pv-section"><div class="pv-section-title">官方认证团队</div>' + myTeams.map(function (t) {
         return '<div class="pv-team">' + teamAvatarHtml(t, 'team-avatar-mini') +
           '<span>' + escapeHtml(t.name) + '</span></div>';
@@ -4498,7 +4496,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v38 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v39 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -4628,7 +4626,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v38] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v39] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -4647,7 +4645,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v38 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v39 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -5132,7 +5130,8 @@
     $('celebrateModal').classList.add('hidden');
   });
 
-  $('btnComposerMore').addEventListener('click', function () {
+  $('btnComposerMore').addEventListener('click', function (e) {
+    e.stopPropagation(); // 防止冒泡到全局关闭菜单监听，导致「更多」面板刚打开就被关掉
     $('emojiPicker').classList.add('hidden'); $('mentionPopover').classList.add('hidden'); $('reactionPicker').classList.add('hidden');
     $('composerMoreMenu').classList.toggle('hidden');
     $('btnComposerMore').classList.toggle('active', !$('composerMoreMenu').classList.contains('hidden'));
@@ -7113,7 +7112,8 @@
         if (id === 'composerMoreMenu') $('btnComposerMore').classList.remove('active');
       }
     });
-    if (!t.closest('#contextMenu')) closeContextMenu();
+    var ctxTrigger = t.closest('#btnComposerMore, [data-gsm-more], #railAvatar');
+    if (!t.closest('#contextMenu') && !ctxTrigger) closeContextMenu();
   });
 
   /* ---------------- 左侧栏分界拖拽（带临界范围） ---------------- */

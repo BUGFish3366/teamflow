@@ -226,7 +226,7 @@
                   </button>
                   <button type="button" class="tool-btn tool-at" id="btnMention" title="提及成员">@</button>
                   <button type="button" class="tool-btn" id="btnAttach" title="发送文件">
-                    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.2 11.8 12.6 7.4a1.8 1.8 0 0 0-2.5-2.5L5.7 9.3a3.6 3.6 0 0 0 5.1 5.1l5.2-5.2a5.4 5.4 0 0 0-7.6-7.6L4.5 8.5"/></svg>
+                    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 2)"><path d="M8.2 11.8 12.6 7.4a1.8 1.8 0 0 0-2.5-2.5L5.7 9.3a3.6 3.6 0 0 0 5.1 5.1l5.2-5.2a5.4 5.4 0 0 0-7.6-7.6L4.5 8.5"/></g></svg>
                   </button>
                   <span class="tool-sep"></span>
                   <button type="button" class="tool-btn" id="btnRedPacket" title="发红包">
@@ -295,7 +295,6 @@
                   <input type="search" class="search-input" id="contactSearch" placeholder="搜索联系人" />
                 </div>
               </div>
-              <p class="dept-hint">分组仅你本人可见，其他人看不到你的分组名称。</p>
               <div class="department-list" id="departmentList"></div>
             </aside>
             <main class="contacts-main">
@@ -385,7 +384,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v38 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v39 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -675,7 +674,7 @@
                 <div class="settings-pane hidden" data-settings-pane="about">
                   <h3>更多</h3>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v38</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v39</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                   </div>
                   <div class="settings-block">
@@ -799,7 +798,6 @@
       <p class="hint" id="contactGroupTarget"></p>
       <label class="field-label" for="contactGroupNameInput">分组名称</label>
       <input id="contactGroupNameInput" class="text-input" maxlength="20" placeholder="例如：同事、同学、家人" />
-      <p class="hint">这个分组只属于你的通讯录，其他成员看不到，也不会改变对方的资料。</p>
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelContactGroup">取消</button>
         <button type="button" class="primary-btn" id="btnConfirmContactGroup">保存分组</button>
@@ -921,7 +919,7 @@
       </div>
       <label class="field-label" for="profileNameInput">昵称</label>
       <input id="profileNameInput" class="text-input" />
-      <label class="field-label" for="profileGroupInput">我的分组（仅自己可见）</label>
+      <label class="field-label" for="profileGroupInput">我的分组</label>
       <input id="profileGroupInput" class="text-input" placeholder="例如：同事 / 朋友（仅用于你自己的通讯录）" />
       <label class="field-label" for="profileBioInput">个性签名</label>
       <input id="profileBioInput" class="text-input" placeholder="一句话介绍" />
