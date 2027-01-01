@@ -2180,6 +2180,7 @@
     var last = list[list.length - 1];
     if (!last) return '暂无消息';
     if (last.kind === 'system') return last.text;
+    if (last.kind === 'announcement') return '[群公告] ' + announcementPlainOf((last.meta && last.meta.announcement) || last.text).slice(0, 40);
     var sender = memberById(last.sender).name;
     var prefix = conv.type === 'group' ? sender + '：' : '';
     var body = last.kind === 'poll' ? '[投票] ' + (last.meta && last.meta.poll ? last.meta.poll.title : '')
@@ -2271,17 +2272,71 @@
       (conv.announcementUrgent && !acked ? '<button type="button" class="link-btn" id="btnAckAnnouncement">我已读</button>' : (acked ? '<span style="font-size:11px;color:#c96a00">已确认</span>' : '')) +
       (canManageGroupSettings(conv) ? '<button type="button" class="link-btn" id="btnEditAnnouncement">编辑</button>' : '') + '</span>';
     var ack = $('btnAckAnnouncement');
-    if (ack) ack.addEventListener('click', function () {
-      conv.announcementAck = (conv.announcementAck || []).concat([state.currentUser.id]);
-      state.notifications.forEach(function (n) {
-        if (n.convId === conv.id && n.type === 'announcement') n.read = true;
-      });
-      if (isCloud) cloudUpsert('conversations', convRow(conv)).catch(function () {});
-       renderAnnouncementBar(conv); renderNotices(); updateBadges();
-    });
+    if (ack) ack.addEventListener('click', function () { ackGroupAnnouncement(conv, ack); });
     var editBtn = $('btnEditAnnouncement');
     if (editBtn) editBtn.addEventListener('click', openAnnouncement);
   }
+  // 钉钉式群公告消息卡片：发布后作为一条真实消息留在聊天流中，带「确认」按钮
+  function renderChatAnnouncementCard(m, conv) {
+    var raw = (m.meta && m.meta.announcement) || m.text || conv.announcement || '';
+    var acks = (conv.announcementAck && conv.announcementAck.length ? conv.announcementAck : (m.meta && m.meta.acks) || []);
+    var acked = acks.indexOf(state.currentUser.id) >= 0;
+    var urgent = !!(m.meta && m.meta.urgent) || !!conv.announcementUrgent;
+    var pinned = !!(m.meta && m.meta.pinned) || !!conv.announcementPinned;
+    var total = Math.max((conv.memberIds || []).length, acks.length);
+    var when = m.createdAt ? formatCloudTime(m.createdAt) : (m.time || nowLabel());
+    var sender = memberById(m.sender);
+    var author = conv.type === 'group' ? displayNameInConv(conv, sender) : (sender.name || '群公告');
+    return '<div class="chat-ann-wrap"><div class="chat-ann-card" data-ann-msg="' + escapeHtml(m.id) + '">' +
+      '<div class="chat-ann-head"><span class="chat-ann-ico">' + ico('megaphone') + '</span>' +
+      '<strong>群公告</strong><span class="chat-ann-from">' + escapeHtml(author) + ' · ' + escapeHtml(when) + '</span>' +
+      (urgent || pinned ? '<span class="chat-ann-flag">' + (urgent ? '强提醒 · 需确认' : '置顶公告') + '</span>' : '') +
+      '</div>' +
+      '<div class="chat-ann-body rich-content" data-ann-body>' + renderAnnouncementRich(raw, 'chat-ann-rich') +
+      '<button type="button" class="chat-ann-toggle hidden" data-ann-expand>展开全文</button></div>' +
+      '<div class="chat-ann-foot"><span class="chat-ann-count">已确认 ' + acks.length + ' / ' + total + ' 人' +
+      (urgent && !acked ? ' · 请点击确认' : '') + '</span>' +
+      (acked ? '<span class="chat-ann-acked">✓ 已确认</span>'
+        : '<button type="button" class="chat-ann-ack" data-ack-ann="' + escapeHtml(m.id) + '">确认</button>') +
+      '</div></div></div>';
+  }
+  function syncAnnouncementExpandButtons() {
+    Array.prototype.forEach.call(document.querySelectorAll('.chat-ann-card'), function (card) {
+      var body = card.querySelector('[data-ann-body]'), btn = card.querySelector('[data-ann-expand]');
+      if (!body || !btn) return;
+      btn.classList.toggle('hidden', body.scrollHeight <= body.clientHeight + 2);
+    });
+  }
+  function ackGroupAnnouncement(conv, btn) {
+    if (!conv || !state.currentUser) return;
+    var me = state.currentUser.id;
+    if ((conv.announcementAck || []).indexOf(me) >= 0) return;
+    if (btn) btn.disabled = true;
+    function done(acks) {
+      conv.announcementAck = acks && acks.length ? acks : (conv.announcementAck || []).concat([me]);
+      state.notifications.forEach(function (n) {
+        if (n.convId === conv.id && n.type === 'announcement') n.read = true;
+      });
+      renderChat(); renderNotices(); updateBadges();
+    }
+    if (isCloud) {
+      callRpc('ack_group_announcement', { p_conversation_id: conv.id }).then(function (res) {
+        if (!res) { if (btn) btn.disabled = false; return; }
+        done(res.acks);
+      });
+    } else done();
+  }
+  document.addEventListener('click', function (e) {
+    if (!e.target || !e.target.closest) return;
+    var ack = e.target.closest('[data-ack-ann]');
+    if (ack) { ackGroupAnnouncement(currentConv(), ack); return; }
+    var ex = e.target.closest('[data-ann-expand]');
+    if (ex) {
+      var card = ex.closest('.chat-ann-card');
+      var body = card && card.querySelector('[data-ann-body]');
+      if (body) { var open = body.classList.toggle('expanded'); ex.textContent = open ? '收起' : '展开全文'; }
+    }
+  });
   var ASSISTANT_ADMIN_QUICK = [
     { label: '欢迎与指引', text: '你好，这里是 TeamFlow 官方客服。请问有什么可以帮你？' },
     { label: '团队认证流程', text: '团队认证需管理员发放申请编号；请在「团队」页填写编号并提交企业信息，审批通过后凭编号正式创建，并按团队任期生效。' },
@@ -2323,7 +2378,7 @@
   // QQ 式连续消息合并：同一人 5 分钟内连续发送的消息只显示一次头像与昵称，气泡相连
   function canMergeChatMessages(cur, prev) {
     if (!cur || !prev || !cur.sender || cur.sender !== prev.sender) return false;
-    if (cur.kind === 'system' || prev.kind === 'system') return false;
+    if (cur.kind === 'system' || prev.kind === 'system' || cur.kind === 'announcement' || prev.kind === 'announcement') return false;
     if (isBlockedByMe(cur.sender) || isBlockingMe(cur.sender)) return false;
     if (cur.createdAt && prev.createdAt) {
       var tCur = Date.parse(cur.createdAt), tPrev = Date.parse(prev.createdAt);
@@ -2335,7 +2390,7 @@
     var flags = list.map(function () { return { grouped: false, start: false, mid: false, end: false }; });
     for (var i = 0; i < list.length; i++) {
       var cur = list[i];
-      if (!cur || cur.kind === 'system' || !cur.sender || isBlockedByMe(cur.sender) || isBlockingMe(cur.sender)) continue;
+      if (!cur || cur.kind === 'system' || cur.kind === 'announcement' || !cur.sender || isBlockedByMe(cur.sender) || isBlockingMe(cur.sender)) continue;
       var j = i + 1;
       while (j < list.length && canMergeChatMessages(list[j], list[j - 1])) j++;
       if (j - i > 1) {
@@ -2426,6 +2481,7 @@
           var urgentCls = m.meta && m.meta.urgent ? ' urgent' : '';
           return '<div class="system-msg' + urgentCls + '"><span>' + escapeHtml(m.text) + '</span></div>';
         }
+        if (m.kind === 'announcement') return renderChatAnnouncementCard(m, conv);
         var sender = memberById(m.sender);
         var senderName = displayNameInConv(conv, sender);
         var matchCls = searchQ && (m.text || '').toLowerCase().indexOf(searchQ) >= 0 ? ' match' : '';
@@ -2478,6 +2534,7 @@
     var listEl = $('messageList');
     var prevTop = listEl.scrollTop, prevHeight = listEl.scrollHeight;
     listEl.innerHTML = html;
+    syncAnnouncementExpandButtons();
     var bottomBtn = $('btnScrollBottom');
     if (searchQ) {
       var first = listEl.querySelector('.bubble.match');
@@ -3133,7 +3190,10 @@
       html = '<div class="qq-side-card">' +
         '<div class="qq-card-section"><div class="qq-card-head"><strong>群公告</strong>' +
         (canManageGroupSettings(conv) ? '<button type="button" class="hm-mini-btn" data-dact="announcement">编辑</button>' : '') + '</div>' +
-        (conv.announcement ? '<div class="qq-announce-box">' + (conv.announcementPinned ? '<span class="ann-pin-tag">置顶</span>' : '') + renderAnnouncementRich(conv.announcement, '', true) + '</div>'
+        (conv.announcement ? '<div class="qq-announce-box">' + (conv.announcementPinned ? '<span class="ann-pin-tag">置顶</span>' : '') + renderAnnouncementRich(conv.announcement, '', true) +
+          '<div class="ann-ack-row"><span class="chat-ann-count">已确认 ' + (conv.announcementAck || []).length + ' / ' + members.length + ' 人</span>' +
+          ((conv.announcementAck || []).indexOf(state.currentUser.id) >= 0 ? '<span class="ann-ack-done">✓ 已确认</span>' : '<button type="button" class="ann-ack-btn" data-ack-ann="side">确认已读</button>') +
+          '</div></div>'
           : '<div class="qq-announce-empty">群主暂未发布群公告</div>') +
         (latestGlobal ? '<div class="qq-global-ann"><b>全站公告</b> · ' + escapeHtml(latestGlobal.title || '公告') + '</div>' : '') +
         '</div>' +
@@ -4034,7 +4094,7 @@
         body: JSON.stringify({ id: msg.id, conversation_id: conv.id, sender_id: msg.sender, content: msg.text, kind: msg.kind, meta: msg.meta || null })
       }).catch(function (err) { $('syncStatus').textContent = '同步失败：' + err.message; });
     }
-    if (msg.kind !== 'system') {
+    if (msg.kind !== 'system' && msg.kind !== 'announcement') {
       if (conv.type === 'group' && isAtAllMessage(msg)) {
         conv.memberIds.forEach(function (id) {
           if (id !== state.currentUser.id) pushNotice({ type: 'mention', title: '群内 @全体成员',
@@ -4332,18 +4392,35 @@
   $('btnConfirmAnnouncement').addEventListener('click', function () {
     var conv = currentConv(); if (!conv || !canManageGroupSettings(conv)) return;
     var text = $('announcementInput').value.trim();
-    conv.announcement = text ? groupAnnComposer.encode() : '';
-    conv.announcementUrgent = $('announcementUrgent').checked;
-    conv.announcementPinned = $('announcementPinned').checked;
-    conv.announcementAck = [];
-    appendMessage({ id: uid(), sender: state.currentUser.id, text: '发布了群公告：' + announcementPlainOf(conv.announcement).slice(0, 60), kind: 'system', meta: { urgent: conv.announcementUrgent, pinned: conv.announcementPinned }, time: nowLabel() });
-    if (conv.announcementUrgent) {
-      conv.memberIds.forEach(function (id) {
+    var content = text ? groupAnnComposer.encode() : '';
+    var urgent = $('announcementUrgent').checked, pinned = $('announcementPinned').checked;
+    var btn = $('btnConfirmAnnouncement');
+    btn.disabled = true;
+    function finish(r) {
+      conv.announcement = content; conv.announcementUrgent = urgent; conv.announcementPinned = pinned; conv.announcementAck = [];
+      var msg = { id: (r && r.id) || uid(), sender: state.currentUser.id,
+        text: '[群公告] ' + announcementPlainOf(content).slice(0, 60), kind: 'announcement',
+        meta: { announcement: content, urgent: urgent, pinned: pinned, acks: [] },
+        time: (r && r.created_at) ? formatCloudTime(r.created_at) : nowLabel(),
+        createdAt: (r && r.created_at) || new Date().toISOString() };
+      if (!state.messages[conv.id]) state.messages[conv.id] = [];
+      state.messages[conv.id].push(msg);
+      state.scrollPinned = true;
+      markConvRead(conv.id, msg.createdAt);
+      conv.unread = unreadMessagesInConv(conv, state.messages[conv.id] || [], state.convReadAt[conv.id]);
+      $('announcementModal').classList.add('hidden');
+      renderChat(); renderConversations(); renderNotices(); updateBadges();
+      btn.disabled = false;
+    }
+    if (isCloud) {
+      callRpc('publish_group_announcement', { p_conversation_id: conv.id, p_content: content, p_urgent: urgent, p_pinned: pinned })
+        .then(function (r) { if (r) finish(r); else btn.disabled = false; });
+    } else {
+      if (urgent) conv.memberIds.forEach(function (id) {
         pushNotice({ type: 'announcement', title: '群公告强提醒', body: '「' + convDisplayName(conv) + '」发布了需确认已读的群公告', convId: conv.id, urgent: true }, id);
       });
+      finish(null);
     }
-    if (isCloud) cloudUpsert('conversations', convRow(conv)).catch(function () {});
-     $('announcementModal').classList.add('hidden'); renderChat();
   });
 
   /* ---------------- 待办与项目协作 ---------------- */
@@ -4989,7 +5066,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v50 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.0.1 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5144,7 +5221,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v50] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.0.1] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5165,7 +5242,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v50 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.0.1 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -8001,7 +8078,7 @@
       try { handle.setPointerCapture(e.pointerId); } catch (err) {}
       e.preventDefault();
     });
-    handle.addEventListener('pointermove', function (e) { if (dragging) apply(startH + (e.clientY - startY), false); });
+    handle.addEventListener('pointermove', function (e) { if (dragging) apply(startH - (e.clientY - startY), false); });
     function end(e) {
       if (!dragging) return;
       dragging = false; handle.classList.remove('dragging');

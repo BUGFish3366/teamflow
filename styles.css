@@ -996,8 +996,9 @@ html[data-theme="dark"] .rail-btn.active[data-nav="teams"] { background: #262d4a
 .moment-composer-entry { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 15px 17px; box-shadow: 0 2px 10px rgba(20,32,56,.03); }
 .moment-composer-entry p { font-size: 11.5px; color: var(--text-faint); margin: 8px 0 12px; }
 .moment-composer-entry .primary-btn { width: 100%; }
-.moment-publish-modal { width: min(620px, 96vw) !important; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
-.moment-publish-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 0 20px 18px; }
+.moment-publish-modal { width: min(620px, 96vw) !important; height: min(580px, 88vh); max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.moment-publish-modal .modal-header { flex: 0 0 auto; }
+.moment-publish-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 20px 18px; }
 .moment-publish-editor { width: 100%; min-height: 240px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); color: var(--ink); padding: 14px 16px; font-size: 13.5px; line-height: 1.7; resize: vertical; outline: none; }
 .moment-publish-editor:focus { border-color: var(--brand); }
 .moment-publish-media { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
@@ -1579,3 +1580,25 @@ html[data-theme="dark"] .ban-icon { background: #422525; color: #f0807b; }
 .rich-content th, .rich-content td { border: 1px solid var(--line); padding: 5px 9px; }
 .ann-card-content.rich-content { font-size: 12.5px; line-height: 1.7; }
 .qq-announce-box.rich-content, .settings-lead.rich-content { font-size: 12px; line-height: 1.65; }
+
+/* ===== v2.0.1：聊天流中的钉钉式群公告卡片与确认 ===== */
+.chat-ann-wrap { display: flex; justify-content: center; padding: 8px 14px 10px; }
+.chat-ann-card { width: min(540px, 100%); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: 0 4px 18px rgba(20, 32, 56, .08); }
+.chat-ann-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: linear-gradient(110deg, #ef8b34 0%, #f6a74f 100%); color: #fff; }
+.chat-ann-ico { width: 22px; height: 22px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: rgba(255, 255, 255, .22); }
+.chat-ann-ico svg { width: 14px; height: 14px; }
+.chat-ann-head strong { font-size: 12.5px; font-weight: 650; }
+.chat-ann-from { font-size: 11px; opacity: .9; }
+.chat-ann-flag { margin-left: auto; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 5px; background: rgba(255, 255, 255, .24); white-space: nowrap; }
+.chat-ann-body { padding: 12px 16px; font-size: 12.5px; line-height: 1.7; color: var(--ink); max-height: 220px; overflow: hidden; word-break: break-word; }
+.chat-ann-body.expanded { max-height: none; }
+.chat-ann-body.rich-content { font-size: 12.5px; line-height: 1.7; }
+.chat-ann-toggle { display: inline-block; margin-top: 6px; padding: 0; border: 0; background: none; font-size: 11px; color: var(--brand); cursor: pointer; }
+.chat-ann-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; border-top: 1px solid var(--line); background: var(--surface-soft); }
+.chat-ann-count { font-size: 11px; color: var(--text-faint); }
+.chat-ann-ack { min-height: 28px; padding: 0 18px; border: 0; border-radius: 7px; background: var(--brand); color: #fff; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.chat-ann-ack:hover { filter: brightness(1.06); }
+.chat-ann-acked { font-size: 11.5px; color: #c96a00; font-weight: 600; }
+.qq-announce-box .ann-ack-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qq-announce-box .ann-ack-btn { min-height: 26px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; }
+.qq-announce-box .ann-ack-done { font-size: 11px; color: #c96a00; font-weight: 600; }
