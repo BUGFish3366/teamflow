@@ -393,7 +393,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v47 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v49 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -422,6 +422,10 @@
                 <input id="fbSubject" class="text-input" maxlength="80" placeholder="一句话概括你的想法或问题" />
                 <label class="field-label" for="fbContent">详细内容 <em class="req">*</em></label>
                 <textarea id="fbContent" class="text-input" rows="5" maxlength="1500" placeholder="描述你希望改进的地方、复现步骤、使用场景或遇到的具体问题…"></textarea>
+                <label class="field-label" for="fbError">填写报错（选填）<span class="field-label-note">请将弹出的报错内容完整复制粘贴到此处，不要只截部分文字</span></label>
+                <textarea id="fbError" class="text-input fb-error-input" rows="4" maxlength="3000" placeholder="例如：创建失败：new row violates row-level security policy for table &quot;conversation_members&quot;（请完整复制整条报错）"></textarea>
+                <div class="fb-attach-row"><button type="button" class="ghost-btn" id="btnFbPasteError">粘贴最近一次报错</button>
+                  <span class="hint" id="fbErrorHint">选填；粘贴报错有助于管理员快速定位修复</span></div>
                 <label class="field-label">图片附件（选填，最多 4 张）</label>
                 <div class="fb-attach-row"><button type="button" class="ghost-btn" id="btnFbPickImage">选择图片</button>
                   <input type="file" id="fbAttachInput" accept="image/*" multiple class="hidden" />
@@ -462,6 +466,16 @@
           <!-- 圈子（图文动态、点赞、评论） -->
           <div class="page hidden" id="pageMoments">
             <div class="moments-shell">
+              <div class="moments-topbar">
+                <div class="moments-tabs" id="momentsTabs">
+                  <button type="button" class="filter-chip active" data-mtab="all">好友动态</button>
+                  <button type="button" class="filter-chip" data-mtab="mine">我的空间</button>
+                  <button type="button" class="filter-chip" data-mtab="hot">热门</button>
+                </div>
+                <button type="button" class="primary-btn moments-publish-btn" id="btnOpenMomentPublish">
+                  <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>发布动态
+                </button>
+              </div>
               <header class="moments-hero">
                 <svg class="moments-hero-art" viewBox="0 0 320 120" fill="none" aria-hidden="true">
                   <circle cx="252" cy="62" r="52" stroke="currentColor" stroke-width="1.2"/>
@@ -484,16 +498,10 @@
                   <div class="moments-list" id="momentsList"></div>
                 </section>
                 <aside class="moments-aside">
-                  <div class="moment-composer">
-                    <div class="composer-head"><span class="composer-dot"></span><strong>发一条动态</strong><span class="muted">此刻想法</span></div>
-                    <textarea id="momentInput" class="text-input" rows="4" maxlength="1000" placeholder="分享此刻的想法、灵感或一张照片…"></textarea>
-                    <div class="moment-composer-images" id="momentDraftImages"></div>
-                    <div class="moment-composer-foot">
-                      <button type="button" class="ghost-btn" id="btnMomentImage">添加图片</button>
-                      <input type="file" id="momentImageInput" class="hidden" accept="image/*" multiple />
-                      <span class="muted" id="momentImageHint">最多 4 张</span>
-                      <button type="button" class="primary-btn" id="btnPublishMoment">发布</button>
-                    </div>
+                  <div class="moment-composer-entry" id="momentComposerEntry">
+                    <div class="composer-head"><span class="composer-dot"></span><strong>分享此刻的想法…</strong></div>
+                    <p class="muted">文字、图片与话题，都可以留在这里</p>
+                    <button type="button" class="primary-btn" id="btnMomentEntryPublish">+ 发布动态</button>
                   </div>
                   <div class="moments-side" id="momentsSide"></div>
                 </aside>
@@ -647,7 +655,7 @@
                     <div class="settings-block-head"><span>隐私与受理</span></div>
                     <label class="setting-row"><span><strong>允许通过邮箱找到我</strong><small>关闭后需通过邀请才能建立会话</small></span><input type="checkbox" id="setEmailFindable" checked /></label>
                     <div class="setting-row"><span><strong>渠道与受理规则</strong><small>应用内消息、邮箱与外部渠道接入</small></span><button type="button" class="ghost-btn" id="btnOpenChannels">打开</button></div>
-                    <div class="setting-row"><span><strong>意见反馈</strong><small>提交建议或问题，管理员在后台受理</small></span><button type="button" class="ghost-btn" id="btnOpenFeedback">提交反馈</button></div>
+                    <div class="setting-row"><span><strong>意见反馈</strong><small>前往「版本反馈」提交建议、问题与完整报错</small></span><button type="button" class="ghost-btn" id="btnOpenFeedback">提交反馈</button></div>
                     <div class="setting-row"><span><strong>消息保留</strong><small>聊天记录长期云端保存，超过 90 天自动清理</small></span></div>
                   </div>
                 </div>
@@ -683,7 +691,7 @@
                 <div class="settings-pane hidden" data-settings-pane="about">
                   <h3>更多</h3>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v47</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v49</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                   </div>
                   <div class="settings-block">
@@ -877,12 +885,26 @@
 
   <!-- 群公告 -->
   <div class="modal-backdrop hidden" id="announcementModal">
-    <div class="modal-card">
-      <div class="modal-header"><h3>群公告</h3><button type="button" class="icon-btn" data-close="announcementModal" title="关闭">
+    <div class="modal-card ann-compose-modal">
+      <div class="modal-header"><h3>发布群公告</h3><button type="button" class="icon-btn" data-close="announcementModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
-      <textarea id="announcementInput" class="text-input" rows="4" placeholder="写下群公告…"></textarea>
-      <label class="check-item" style="margin-top:12px"><input type="checkbox" id="announcementUrgent" />强提醒所有人（需确认已读）</label>
+      <div class="ann-compose-body">
+        <div class="ann-format-row">
+          <div class="ann-format-tabs" id="annFormat">
+            <button type="button" class="filter-chip active" data-fmt="plain">纯文本</button>
+            <button type="button" class="filter-chip" data-fmt="md">Markdown</button>
+            <button type="button" class="filter-chip" data-fmt="html">HTML</button>
+          </div>
+          <span class="muted ann-counter" id="annCounter">0 / 2000</span>
+        </div>
+        <div class="ann-toolbar hidden" id="annToolbar" data-toolbar-for="announcementInput"></div>
+        <textarea id="announcementInput" class="text-input ann-editor" rows="11" maxlength="2000" placeholder="填写公告内容，支持 Markdown 或 HTML 排版…"></textarea>
+        <div class="ann-preview-wrap"><span class="ann-preview-label">实时预览</span><div class="ann-preview rich-content" id="announcementPreview">公告预览会显示在这里</div></div>
+        <div class="ann-option-list">
+          <label class="ann-option-row"><span><strong>强提醒所有人</strong><small>成员进入群聊时弹出公告，需确认已读</small></span><input type="checkbox" id="announcementUrgent" /></label>
+        </div>
+      </div>
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelAnnouncement">取消</button>
         <button type="button" class="primary-btn" id="btnConfirmAnnouncement">发布公告</button>
@@ -892,21 +914,59 @@
 
   <!-- 发布全站公告（管理员） -->
   <div class="modal-backdrop hidden" id="globalAnnouncementModal">
-    <div class="modal-card">
+    <div class="modal-card ann-compose-modal">
       <div class="modal-header"><h3 id="globalAnnouncementTitle">发布公告</h3><button type="button" class="icon-btn" data-close="globalAnnouncementModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
-      <label class="field-label" for="globalAnnTitleInput">公告标题</label>
-      <input id="globalAnnTitleInput" class="text-input" maxlength="60" placeholder="例如：社区使用须知" />
-      <label class="field-label" for="globalAnnContentInput">公告内容</label>
-      <textarea id="globalAnnContentInput" class="text-input" rows="5" maxlength="1000" placeholder="面向所有成员发布的内容…"></textarea>
-      <div class="poll-settings" style="margin-top:12px">
-        <label class="check-item"><input type="checkbox" id="globalAnnUrgent" />强提醒（需全员确认已读）</label>
-        <label class="check-item"><input type="checkbox" id="globalAnnPinned" />置顶显示</label>
+      <div class="ann-compose-body">
+        <label class="field-label" for="globalAnnTitleInput">公告标题</label>
+        <input id="globalAnnTitleInput" class="text-input" maxlength="60" placeholder="例如：社区使用须知" />
+        <div class="ann-format-row">
+          <div class="ann-format-tabs" id="globalAnnFormat">
+            <button type="button" class="filter-chip active" data-fmt="plain">纯文本</button>
+            <button type="button" class="filter-chip" data-fmt="md">Markdown</button>
+            <button type="button" class="filter-chip" data-fmt="html">HTML</button>
+          </div>
+          <span class="muted ann-counter" id="globalAnnCounter">0 / 2000</span>
+        </div>
+        <div class="ann-toolbar hidden" id="globalAnnToolbar" data-toolbar-for="globalAnnContentInput"></div>
+        <textarea id="globalAnnContentInput" class="text-input ann-editor" rows="10" maxlength="2000" placeholder="面向所有成员发布的内容，支持 Markdown 或 HTML 排版…"></textarea>
+        <div class="ann-preview-wrap"><span class="ann-preview-label">实时预览</span><div class="ann-preview rich-content" id="globalAnnPreview">公告预览会显示在这里</div></div>
+        <div class="ann-option-list">
+          <label class="ann-option-row"><span><strong>强提醒（需全员确认已读）</strong><small>向全体成员发送重要事项提醒，可在公告页查看确认进度</small></span><input type="checkbox" id="globalAnnUrgent" /></label>
+          <label class="ann-option-row"><span><strong>置顶显示</strong><small>置顶的公告排在列表最前面</small></span><input type="checkbox" id="globalAnnPinned" /></label>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelGlobalAnnouncement">取消</button>
         <button type="button" class="primary-btn" id="btnConfirmGlobalAnnouncement">发布给所有人</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 圈子：发布动态 -->
+  <div class="modal-backdrop hidden" id="momentPublishModal">
+    <div class="modal-card moment-publish-modal">
+      <div class="modal-header"><h3>发布动态</h3><button type="button" class="icon-btn" data-close="momentPublishModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="moment-publish-body">
+        <textarea id="momentInput" class="moment-publish-editor" rows="9" maxlength="1000" placeholder="分享此刻的想法、灵感或一张照片…"></textarea>
+        <div class="moment-publish-media">
+          <div class="moment-composer-images" id="momentDraftImages"></div>
+          <button type="button" class="moment-add-tile" id="btnMomentImage" title="添加图片（最多 4 张）">
+            <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+            <span id="momentImageHint">0 / 4</span>
+          </button>
+          <input type="file" id="momentImageInput" class="hidden" accept="image/*" multiple />
+        </div>
+        <div class="moment-publish-foot">
+          <span class="muted" id="momentCharHint">支持文字与最多 4 张图片，不超过 1000 字</span>
+          <div class="moment-publish-actions">
+            <button type="button" class="ghost-btn" id="btnCancelMomentPublish">取消</button>
+            <button type="button" class="primary-btn" id="btnPublishMoment">发布</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -1225,7 +1285,9 @@
       <input id="feedbackSubject" class="text-input" maxlength="60" placeholder="简要概括你的建议或问题" />
       <label class="field-label" for="feedbackContent">详细内容</label>
       <textarea id="feedbackContent" class="text-input" rows="4" maxlength="1000" placeholder="描述具体情况，便于管理员受理…"></textarea>
-      <p class="hint" id="feedbackHint">反馈将送达管理员后台「意见反馈」，处理结果可在设置中查看；处罚申诉请走「进行申诉」。</p>
+      <label class="field-label" for="feedbackError">填写报错（选填）<span class="field-label-note">请完整复制弹出的报错内容</span></label>
+      <textarea id="feedbackError" class="text-input fb-error-input" rows="3" maxlength="3000" placeholder="完整粘贴报错信息，如：创建失败：new row violates row-level security policy …"></textarea>
+      <p class="hint" id="feedbackHint">反馈将送达管理员后台「意见反馈」，处理结果可在版本反馈页查看；处罚申诉请走「进行申诉」。</p>
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnCancelFeedback">取消</button>
         <button type="button" class="primary-btn" id="btnConfirmFeedback">提交</button>

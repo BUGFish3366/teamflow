@@ -214,7 +214,9 @@
     momentLikes: {},
     momentComments: {},
     momentDraftImages: [],
+    momentFilter: 'all',
     feedbacks: [],
+    lastErrorText: '',
     profileCardTarget: null,
     teamApplyColor: '#3370ff',
     teamDirectColor: '#3370ff',
@@ -254,12 +256,19 @@
     adminFeedbackFilter: 'all',
     atAllConvs: {}
   };
-  // 通知页只保留重要事项：举报受理、礼物与金币、待办、团队、@提醒、强提醒、公告与安全
+  // 通知页只保留重要事项：安全/处罚、举报与申诉受理、@提醒、强提醒、公告、权限与团队审批；
+  // 领取红包、购买成功、待办完成等日常小事不进入「通知与提醒」，避免刷屏。
   var IMPORTANT_NOTICE_TYPES = {
     mention: 1, announcement: 1, role: 1, task: 1, team: 1,
-    gift: 1, packet: 1, report: 1, feedback: 1, warning: 1, urge: 1
+    report: 1, feedback: 1, warning: 1, urge: 1
   };
-  var NOISY_NOTICE_TYPES = ['poke', 'special', 'celebrate', 'vote', 'shake', 'assistant'];
+  var NOISY_NOTICE_TYPES = ['poke', 'special', 'celebrate', 'vote', 'shake', 'assistant', 'packet', 'gift', 'chat', 'friend'];
+  var NOISY_NOTICE_TITLES = ['已收下礼物', '购买成功', '待办已完成', '领取到红包'];
+  function isNoticeImportant(n) {
+    if (!n || !IMPORTANT_NOTICE_TYPES[n.type]) return false;
+    var title = String(n.title || '');
+    return !NOISY_NOTICE_TITLES.some(function (t) { return title.indexOf(t) >= 0; });
+  }
   function isAtAllMessage(m) {
     return !!m && (/@全体成员|@所有人/.test(m.text || '') || !!(m.meta && m.meta.atAll));
   }
@@ -293,6 +302,125 @@
     return String(text == null ? '' : text).replace(/[&<>"']/g, function (c) {
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
     });
+  }
+  /* ---------------- 公告富文本（纯文本 / Markdown / HTML + 安全过滤） ---------------- */
+  var ANN_PREFIX = { md: '[[tf:md]]\n', html: '[[tf:html]]\n' };
+  function encodeAnnouncementContent(text, fmt) {
+    var body = String(text || '').trim();
+    return (ANN_PREFIX[fmt] || '') + body;
+  }
+  function announcementFormatOf(raw) {
+    var s = String(raw || '');
+    if (s.indexOf(ANN_PREFIX.md) === 0) return 'md';
+    if (s.indexOf(ANN_PREFIX.html) === 0) return 'html';
+    return 'plain';
+  }
+  function announcementBodyOf(raw) {
+    var s = String(raw || '');
+    if (s.indexOf(ANN_PREFIX.md) === 0) return s.slice(ANN_PREFIX.md.length);
+    if (s.indexOf(ANN_PREFIX.html) === 0) return s.slice(ANN_PREFIX.html.length);
+    return s;
+  }
+  function announcementPlainOf(raw) {
+    var fmt = announcementFormatOf(raw);
+    var body = announcementBodyOf(raw);
+    if (fmt === 'html') return body.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    return body.replace(/\[\[tf:[a-z]+\]\]\s*/g, '').replace(/^#{1,6}\s+/gm, '').replace(/[*_`~>]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim();
+  }
+  function sanitizeAnnouncementHtml(html) {
+    var allowed = {
+      p:1, br:1, div:1, span:1, strong:1, b:1, em:1, i:1, u:1, s:1, del:1, mark:1, small:1, sub:1, sup:1,
+      h1:1, h2:1, h3:1, h4:1, h5:1, h6:1, ul:1, ol:1, li:1, blockquote:1, pre:1, code:1, a:1, hr:1, img:1,
+      table:1, thead:1, tbody:1, tr:1, th:1, td:1
+    };
+    var voids = { br:1, hr:1, img:1 };
+    var blocked = { script:1, style:1, iframe:1, object:1, embed:1, form:1, svg:1, math:1, link:1, meta:1 };
+    try {
+      var doc = new DOMParser().parseFromString('<div id="tf-ann-root">' + String(html || '') + '</div>', 'text/html');
+      var root = doc.getElementById('tf-ann-root');
+      if (!root) return escapeHtml(html);
+      function clean(node) {
+        if (node.nodeType === 3) return escapeHtml(node.nodeValue || '');
+        if (node.nodeType !== 1) return '';
+        var tag = (node.tagName || '').toLowerCase();
+        if (blocked[tag]) return '';
+        if (!allowed[tag]) return Array.prototype.map.call(node.childNodes, clean).join('');
+        var attrs = '';
+        Array.prototype.forEach.call(node.attributes || [], function (a) {
+          var n = (a.name || '').toLowerCase(), v = String(a.value || '').trim();
+          if (n === 'href' && /^(https?:\/\/|mailto:|#|\.\/)/i.test(v)) {
+            attrs += ' href="' + escapeHtml(v) + '" target="_blank" rel="noopener noreferrer"';
+          } else if (n === 'src' && /^(https?:\/\/|\.\/)/i.test(v)) {
+            attrs += ' src="' + escapeHtml(v) + '" alt="" loading="lazy"';
+          } else if (n === 'alt' || n === 'title') {
+            attrs += ' ' + n + '="' + escapeHtml(v) + '"';
+          } else if (n === 'style') {
+            var safe = String(v).split(';').filter(function (d) {
+              return /^\s*(color|background-color|font-weight|text-align|font-size)\s*:\s*[^;]+$/i.test(d) && !/url\(|expression|behavior|javascript:/i.test(d);
+            }).join('; ');
+            if (safe) attrs += ' style="' + escapeHtml(safe) + '"';
+          }
+        });
+        if (voids[tag]) return '<' + tag + attrs + '>';
+        return '<' + tag + attrs + '>' + Array.prototype.map.call(node.childNodes, clean).join('') + '</' + tag + '>';
+      }
+      return Array.prototype.map.call(root.childNodes, clean).join('');
+    } catch (e) { return escapeHtml(String(html || '')); }
+  }
+  function markdownToAnnouncementHtml(md) {
+    var lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
+    var html = [], i = 0, listType = '';
+    function inline(s) {
+      var out = escapeHtml(s);
+      out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+      out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+      out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+      out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return out;
+    }
+    function closeList() { if (listType) { html.push('</' + listType + '>'); listType = ''; } }
+    while (i < lines.length) {
+      var line = lines[i];
+      if (/^```/.test(line.trim())) {
+        closeList();
+        var code = []; i++;
+        while (i < lines.length && !/^```/.test(lines[i].trim())) { code.push(escapeHtml(lines[i])); i++; }
+        i++; html.push('<pre><code>' + code.join('\n') + '</code></pre>'); continue;
+      }
+      var h = line.match(/^(#{1,6})\s+(.*)$/);
+      if (h) { closeList(); html.push('<h' + h[1].length + '>' + inline(h[2]) + '</h' + h[1].length + '>'); i++; continue; }
+      if (/^\s*([-*_])\s*\1\s*\1[\s-]*$/.test(line)) { closeList(); html.push('<hr>'); i++; continue; }
+      var q = line.match(/^>\s?(.*)$/);
+      if (q) { closeList(); html.push('<blockquote>' + inline(q[1]) + '</blockquote>'); i++; continue; }
+      var ul = line.match(/^\s*[-*+]\s+(.*)$/);
+      var ol = line.match(/^\s*\d+\.\s+(.*)$/);
+      if (ul || ol) {
+        var want = ul ? 'ul' : 'ol';
+        if (listType !== want) { closeList(); html.push('<' + want + '>'); listType = want; }
+        html.push('<li>' + inline((ul || ol)[1]) + '</li>'); i++; continue;
+      }
+      closeList();
+      if (!line.trim()) { i++; continue; }
+      var para = [inline(line)]; i++;
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>\s?|\s*[-*+]\s|\s*\d+\.\s|```)/.test(lines[i])) {
+        para.push(inline(lines[i])); i++;
+      }
+      html.push('<p>' + para.join('<br>') + '</p>');
+    }
+    closeList();
+    return html.join('');
+  }
+  function renderAnnouncementRich(raw, extraCls, inline) {
+    var fmt = announcementFormatOf(raw);
+    var body = announcementBodyOf(raw);
+    var html;
+    if (fmt === 'html') html = sanitizeAnnouncementHtml(body);
+    else if (fmt === 'md') html = sanitizeAnnouncementHtml(markdownToAnnouncementHtml(body));
+    else html = escapeHtml(body).replace(/\n/g, '<br>');
+    var tag = inline ? 'span' : 'div';
+    return '<' + tag + ' class="rich-content' + (extraCls ? ' ' + extraCls : '') + '">' + (html || '<span class="muted">（空）</span>') + '</' + tag + '>';
   }
   function uid() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
@@ -591,8 +719,7 @@
     if (!next) setMaximized(true);
   }
   function pushNotice(n, targetUserId) {
-    if (!n || !IMPORTANT_NOTICE_TYPES[n.type]) return null;
-    if (n.type === 'gift' && /已收下礼物/.test(n.title || '')) return null;
+    if (!isNoticeImportant(n)) return null;
     var item = Object.assign({ id: uid(), read: false, urgent: false, time: nowLabel(), created_at: new Date().toISOString() }, n);
     state.notifications.unshift(item);
     var receiver = targetUserId || (state.currentUser && state.currentUser.id);
@@ -1077,9 +1204,7 @@
         state.projects = (res[2] || []).map(function (p) { return { id: p.id, name: p.name, desc: p.description, color: p.color || '#3370ff' }; });
         state.todos = (res[3] || []).map(todoFromRow);
         // 通知栏只保留重要事项，次要互动不归入此页
-        state.notifications = (res[4] || []).filter(function (n) {
-          return !!IMPORTANT_NOTICE_TYPES[n.type] && !(n.type === 'gift' && /已收下礼物/.test(n.title || ''));
-        }).map(noticeFromRow);
+        state.notifications = (res[4] || []).filter(isNoticeImportant).map(noticeFromRow);
         refreshDepartments();
         var ids = links.map(function (x) { return x.conversation_id; });
         if (ids.indexOf(LOBBY_ID) < 0) ids.push(LOBBY_ID);
@@ -1387,12 +1512,12 @@
     api('/rest/v1/notifications?user_id=eq.' + uid0 + '&or=' + encodeURIComponent('(' + conds + ')'), {
       method: 'DELETE', headers: cloudHeaders()
     }).catch(function () {});
-    api('/rest/v1/notifications?user_id=eq.' + uid0 + '&title=eq.' + encodeURIComponent('已收下礼物'), {
-      method: 'DELETE', headers: cloudHeaders()
-    }).catch(function () {});
-    state.notifications = state.notifications.filter(function (n) {
-      return IMPORTANT_NOTICE_TYPES[n.type] && !/已收下礼物/.test(n.title || '');
+    NOISY_NOTICE_TITLES.forEach(function (title) {
+      api('/rest/v1/notifications?user_id=eq.' + uid0 + '&title=eq.' + encodeURIComponent(title), {
+        method: 'DELETE', headers: cloudHeaders()
+      }).catch(function () {});
     });
+    state.notifications = state.notifications.filter(isNoticeImportant);
   }
   function showBanScreenIfNeeded() {
     var el = $('banScreen');
@@ -1456,7 +1581,7 @@
     toast.className = 'toast-card ann-reminder';
     toast.innerHTML = '<div class="toast-icon">' + ico('megaphone') + '</div>' +
       '<div class="toast-body"><div class="toast-title">新公告提醒</div>' +
-      '<div class="toast-text">' + escapeHtml(latest.title || '版本更新公告') + ' · ' + escapeHtml((latest.content || '').slice(0, 46)) + '</div></div>' +
+      '<div class="toast-text">' + escapeHtml(latest.title || '版本更新公告') + ' · ' + escapeHtml(announcementPlainOf(latest.content || '').slice(0, 46)) + '</div></div>' +
       '<div class="toast-actions"><button type="button" class="primary-btn" data-open-ann="1">查看公告</button>' +
       '<button type="button" class="ghost-btn" data-later-ann="1">稍后</button></div>' +
       '<button type="button" class="icon-btn toast-close" title="关闭"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>';
@@ -2140,7 +2265,7 @@
     if (!conv || !conv.announcement) { bar.classList.add('hidden'); $('chatPanel').classList.remove('has-announcement'); return; }
     var acked = (conv.announcementAck || []).indexOf(state.currentUser.id) >= 0;
     bar.classList.remove('hidden'); $('chatPanel').classList.add('has-announcement');
-    bar.innerHTML = '<span class="announcement-text"><strong>群公告</strong>：' + escapeHtml(conv.announcement) + '</span>' +
+    bar.innerHTML = '<span class="announcement-text"><strong>群公告</strong>：' + renderAnnouncementRich(conv.announcement, '', true) + '</span>' +
       '<span class="announcement-actions">' +
       (conv.announcementUrgent && !acked ? '<button type="button" class="link-btn" id="btnAckAnnouncement">我已读</button>' : (acked ? '<span style="font-size:11px;color:#c96a00">已确认</span>' : '')) +
       '<button type="button" class="link-btn" id="btnEditAnnouncement">编辑</button></span>';
@@ -2419,12 +2544,21 @@
       (!mine ? '<button type="button" class="ghost-btn" data-act="returnGift" data-msg="' + escapeHtml(m.id) + '">回赠</button>' : '') +
       '</div></div>';
   }
+  function rpClaimOf(p, userId) {
+    if (!p || !p.claims || !userId) return null;
+    var claims = p.claims;
+    var key = String(userId);
+    if (claims[key] != null) return claims[key];
+    var lower = key.toLowerCase();
+    var found = Object.keys(claims).find(function (k) { return String(k).toLowerCase() === lower; });
+    return found ? claims[found] : null;
+  }
   function renderRedPacketCard(m) {
     var p = m.meta.packet;
     var mine = state.currentUser && m.sender === state.currentUser.id;
     var claims = p.claims || {};
     var claimedKeys = Object.keys(claims);
-    var myClaim = state.currentUser ? claims[state.currentUser.id] : null;
+    var myClaim = state.currentUser ? rpClaimOf(p, state.currentUser.id) : null;
     var remain = Math.max(0, p.count - claimedKeys.length);
     var action = myClaim
       ? '<span class="rp-done-text">已领取 ' + myClaim + ' 金币</span>'
@@ -2510,8 +2644,26 @@
       appendMessage({ id: uid(), sender: state.currentUser.id, text: '[礼物] ' + item.name, kind: 'gift', time: nowLabel(),
         meta: { gift: { itemId: item.id, count: cnt, accepted: false, returned: true, wish: '回赠给你' } } });
     } else if (act === 'openPacket') {
-      var got = claimRedPacket(msg, conv, state.currentUser.id);
-      if (got > 0) openPacketOverlay(msg, conv, got);
+      if (msg.meta && msg.meta.packet && msg.meta.packet.claiming) return;
+      if (msg.meta && msg.meta.packet) msg.meta.packet.claiming = true;
+      actBtn.disabled = true;
+      claimRedPacket(msg, conv, state.currentUser.id).then(function (r) {
+        if (msg.meta && msg.meta.packet) msg.meta.packet.claiming = false;
+        if (!r) { renderChat(); return; }
+        if (r.status === 'ok' && r.amount > 0) {
+          if (typeof r.balance === 'number' && state.currentUser) {
+            state.currentUser.coins = r.balance;
+            state.wallet.coins = r.balance;
+            updateCoinDisplays();
+          }
+          openPacketOverlay(msg, conv, r.amount);
+        } else if (r.status === 'already') {
+          showToast('已经领过啦', '每个红包每人限领一次，你已领取 ' + r.amount + ' 金币');
+        } else if (r.status === 'sold_out') {
+          showToast('已领完', '这个红包已经被领完了');
+        }
+        renderChat();
+      });
     } else if (act === 'packetDetail') {
       msg.meta.packet.detailOpen = !msg.meta.packet.detailOpen;
       persistMessageUpdate(conv, msg);  renderChat();
@@ -2972,7 +3124,7 @@
       html = '<div class="qq-side-card">' +
         '<div class="qq-card-section"><div class="qq-card-head"><strong>群公告</strong>' +
         (canManageGroupSettings(conv) ? '<button type="button" class="hm-mini-btn" data-dact="announcement">编辑</button>' : '') + '</div>' +
-        (conv.announcement ? '<div class="qq-announce-box">' + escapeHtml(conv.announcement).replace(/\n/g, '<br>') + '</div>'
+        (conv.announcement ? '<div class="qq-announce-box">' + renderAnnouncementRich(conv.announcement, '', true) + '</div>'
           : '<div class="qq-announce-empty">群主暂未发布群公告</div>') +
         (latestGlobal ? '<div class="qq-global-ann"><b>全站公告</b> · ' + escapeHtml(latestGlobal.title || '公告') + '</div>' : '') +
         '</div>' +
@@ -3124,7 +3276,7 @@
         '<label class="field-label">群简介</label><div class="inline-input"><input id="gsGroupDesc" class="text-input" maxlength="120" value="' + escapeHtml(conv.desc || '') + '" placeholder="介绍这个群"' + (canManage ? '' : ' disabled') + '/>' +
         (canManage ? '<button type="button" class="ghost-btn" id="btnSaveGroupDesc">保存</button>' : '') + '</div>' +
         '<div class="settings-block"><div class="settings-block-head"><span>群公告</span>' + (canManage ? '<button type="button" class="hm-mini-btn" id="btnGSEditAnnouncement">编辑群公告</button>' : '') + '</div>' +
-        '<p class="settings-lead">' + (conv.announcement ? escapeHtml(conv.announcement).replace(/\n/g, '<br>') : '暂无群公告') + '</p></div>' +
+        '<div class="settings-lead">' + (conv.announcement ? renderAnnouncementRich(conv.announcement) : '暂无群公告') + '</div></div>' +
         '<div class="settings-block"><div class="settings-block-head"><span>我在本群的群名片</span></div>' +
         '<div class="inline-input"><input id="gsMyNick" class="text-input" maxlength="16" value="' + escapeHtml(myNick) + '" placeholder="留空使用昵称"/>' +
         '<button type="button" class="ghost-btn" id="btnSaveMyNick">保存名片</button></div></div>';
@@ -3795,16 +3947,13 @@
       pinned: false, muted: false, slowMode: false, announcement: '', announcementUrgent: false, announcementAck: [], unread: 0,
       desc: '', allowInvite: true, muteAll: false, inviteConfirm: false, memberRoles: {}, memberMute: {}, memberTitles: {}
     };
-    return api('/rest/v1/conversations', {
-      method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
-      body: JSON.stringify(convRow(conv))
-    }).then(function (rows) {
-      conv.id = rows[0].id;
-      return api('/rest/v1/conversation_members', {
-        method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
-        body: JSON.stringify(ids.map(function (uidItem) { return { conversation_id: conv.id, user_id: uidItem, role: uidItem === conv.ownerId ? 'owner' : 'member' }; }))
-      });
-    }).then(function () {
+    var createP = isCloud
+      ? api('/rest/v1/rpc/create_conversation_with_members', {
+          method: 'POST', headers: cloudHeaders(),
+          body: JSON.stringify({ p_conversation: convRow(conv), p_members: ids })
+        }).then(function (newId) { conv.id = newId; })
+      : Promise.resolve();
+    return createP.then(function () {
       state.conversations.unshift(conv); state.messages[conv.id] = [];
       return conv;
     });
@@ -4105,10 +4254,65 @@
     $('pollModal').classList.add('hidden');
   });
 
+  /* ---------------- 公告发布器（纯文本 / Markdown / HTML + 实时预览） ---------------- */
+  function bindAnnouncementComposer(opts) {
+    var tabs = $(opts.tabs), toolbar = $(opts.toolbar), input = $(opts.input), preview = $(opts.preview), counter = $(opts.counter);
+    var fmt = 'plain';
+    var snippets = {
+      md: [
+        { label: '标题', text: '## 标题' }, { label: '加粗', text: '**加粗内容**' }, { label: '列表', text: '- 列表项' },
+        { label: '引用', text: '> 引用内容' }, { label: '链接', text: '[链接文字](https://)' }, { label: '分割线', text: '\n---\n' }
+      ],
+      html: [
+        { label: '标题', text: '<h3>标题</h3>' }, { label: '加粗', text: '<strong>加粗内容</strong>' }, { label: '列表', text: '<ul><li>列表项</li></ul>' },
+        { label: '引用', text: '<blockquote>引用内容</blockquote>' }, { label: '链接', text: '<a href="https://">链接文字</a>' }, { label: '分割线', text: '<hr>' }
+      ]
+    };
+    function syncPreview() {
+      if (preview) preview.innerHTML = renderAnnouncementRich(encodeAnnouncementContent(input.value, fmt));
+      if (counter) counter.textContent = input.value.length + ' / 2000';
+      if (toolbar) {
+        toolbar.classList.toggle('hidden', fmt === 'plain');
+        toolbar.innerHTML = (snippets[fmt] || []).map(function (s, i) {
+          return '<button type="button" data-ann-snip="' + i + '">' + escapeHtml(s.label) + '</button>';
+        }).join('');
+        Array.prototype.forEach.call(toolbar.querySelectorAll('[data-ann-snip]'), function (b) {
+          b.addEventListener('click', function () {
+            var snip = snippets[fmt][Number(b.getAttribute('data-ann-snip'))].text;
+            var start = input.selectionStart, end = input.selectionEnd;
+            input.value = input.value.slice(0, start) + snip + input.value.slice(end);
+            input.focus(); input.selectionStart = input.selectionEnd = start + snip.length;
+            syncPreview();
+          });
+        });
+      }
+    }
+    function setFmt(next) {
+      fmt = next;
+      Array.prototype.forEach.call(tabs.querySelectorAll('[data-fmt]'), function (b) {
+        b.classList.toggle('active', b.getAttribute('data-fmt') === fmt);
+      });
+      syncPreview();
+    }
+    tabs.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-fmt]') : null;
+      if (b && tabs.contains(b)) setFmt(b.getAttribute('data-fmt'));
+    });
+    input.addEventListener('input', syncPreview);
+    return {
+      setFormat: setFmt,
+      getFormat: function () { return fmt; },
+      encode: function () { return encodeAnnouncementContent(input.value, fmt); },
+      sync: syncPreview
+    };
+  }
+  var groupAnnComposer = bindAnnouncementComposer({ tabs: 'annFormat', toolbar: 'annToolbar', input: 'announcementInput', preview: 'announcementPreview', counter: 'annCounter' });
+
   /* ---------------- 群公告 ---------------- */
   function openAnnouncement() {
     var conv = currentConv(); if (!conv) return;
-    $('announcementInput').value = conv.announcement || '';
+    $('announcementInput').value = announcementBodyOf(conv.announcement || '');
+    groupAnnComposer.setFormat(announcementFormatOf(conv.announcement || ''));
     $('announcementUrgent').checked = !!conv.announcementUrgent;
     $('announcementModal').classList.remove('hidden'); $('announcementInput').focus();
   }
@@ -4117,10 +4321,10 @@
   $('btnConfirmAnnouncement').addEventListener('click', function () {
     var conv = currentConv(); if (!conv) return;
     var text = $('announcementInput').value.trim();
-    conv.announcement = text;
+    conv.announcement = text ? groupAnnComposer.encode() : '';
     conv.announcementUrgent = $('announcementUrgent').checked;
     conv.announcementAck = [];
-    appendMessage({ id: uid(), sender: state.currentUser.id, text: '发布了群公告：' + text.slice(0, 60), kind: 'system', meta: { urgent: conv.announcementUrgent }, time: nowLabel() });
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: '发布了群公告：' + announcementPlainOf(conv.announcement).slice(0, 60), kind: 'system', meta: { urgent: conv.announcementUrgent }, time: nowLabel() });
     if (conv.announcementUrgent) {
       conv.memberIds.forEach(function (id) {
         pushNotice({ type: 'announcement', title: '群公告强提醒', body: '「' + convDisplayName(conv) + '」发布了需确认已读的群公告', convId: conv.id, urgent: true }, id);
@@ -4207,9 +4411,6 @@
         if (m.kind === 'todo' && m.meta && m.meta.todoId === id) m.meta.todoDone = status === 'done';
       });
     });
-    if (status === 'done' && state.currentUser) {
-      pushNotice({ type: 'task', title: '待办已完成', body: '「' + todo.title + '」已标记完成' });
-    }
     if (isCloud) cloudUpsert('todos', todoRow(todo)).catch(function () {});
      renderProjects(); renderTodos(); renderChat();
   }
@@ -4384,7 +4585,7 @@
         '<div class="ann-card-title-row">' + (a.pinned ? '<span class="tag-badge admin">置顶</span>' : '') +
         '<span class="ann-card-title">' + escapeHtml(a.title || '公告') + '</span>' +
         (a.urgent ? '<span class="tag-badge urgent">强提醒</span>' : '') + '</div>' +
-        '<div class="ann-card-content">' + escapeHtml(a.content) + '</div>' +
+        '<div class="ann-card-content">' + renderAnnouncementRich(a.content) + '</div>' +
         '<div class="ann-card-meta"><span>管理员发布 · ' + escapeHtml(announcementTimeLabel(a)) + '</span>' +
         (a.urgent ? '<span>已确认 ' + ackCount + '/' + Math.max(1, state.members.length) + ' 人</span>' : '') +
         '<span>' + replies.length + ' 条回复</span></div></div>' +
@@ -4477,12 +4678,14 @@
      renderAnnouncementFeed(); updateBadges();
   }
   var editingGlobalAnnId = null;
+  var globalAnnComposer = bindAnnouncementComposer({ tabs: 'globalAnnFormat', toolbar: 'globalAnnToolbar', input: 'globalAnnContentInput', preview: 'globalAnnPreview', counter: 'globalAnnCounter' });
   function openGlobalAnnouncementModal(a) {
     if (!isAdmin()) return;
     editingGlobalAnnId = a ? a.id : null;
     $('globalAnnouncementTitle').textContent = a ? '编辑公告' : '发布公告';
     $('globalAnnTitleInput').value = a ? (a.title || '') : '';
-    $('globalAnnContentInput').value = a ? (a.content || '') : '';
+    $('globalAnnContentInput').value = a ? announcementBodyOf(a.content || '') : '';
+    globalAnnComposer.setFormat(announcementFormatOf(a ? (a.content || '') : ''));
     $('globalAnnUrgent').checked = !!(a && a.urgent);
     $('globalAnnPinned').checked = !!(a && a.pinned);
     $('globalAnnouncementModal').classList.remove('hidden');
@@ -4496,20 +4699,21 @@
     var title = $('globalAnnTitleInput').value.trim() || '公告';
     var content = $('globalAnnContentInput').value.trim();
     if (!content) { $('syncStatus').textContent = '请填写公告内容'; return; }
+    var storedContent = globalAnnComposer.encode();
     var urgent = $('globalAnnUrgent').checked;
     var pinned = $('globalAnnPinned').checked;
     var a = editingGlobalAnnId ? state.globalAnnouncements.find(function (x) { return x.id === editingGlobalAnnId; }) : null;
     if (!a) {
-      a = { id: uid(), title: title, content: content, urgent: urgent, pinned: pinned, ackedBy: [], createdBy: state.currentUser.id, createdAt: new Date().toISOString() };
+      a = { id: uid(), title: title, content: storedContent, urgent: urgent, pinned: pinned, ackedBy: [], createdBy: state.currentUser.id, createdAt: new Date().toISOString() };
       state.globalAnnouncements.unshift(a);
     } else {
-      a.title = title; a.content = content; a.urgent = urgent; a.pinned = pinned; a.ackedBy = [];
+      a.title = title; a.content = storedContent; a.urgent = urgent; a.pinned = pinned; a.ackedBy = [];
     }
     if (isCloud) cloudUpsert('announcements', globalAnnouncementRow(a)).catch(function () {});
     if (urgent) {
       state.members.forEach(function (m) {
         if (m.id !== state.currentUser.id) {
-          pushNotice({ type: 'announcement', title: '全站公告强提醒', body: title + '：' + content.slice(0, 60), urgent: true }, m.id);
+          pushNotice({ type: 'announcement', title: '全站公告强提醒', body: title + '：' + announcementPlainOf(storedContent).slice(0, 60), urgent: true }, m.id);
         }
       });
     }
@@ -4743,12 +4947,13 @@
     submitFeedbackForm('appeal', '账号封禁申诉', reason, function () { $('banAppealModal').classList.add('hidden'); });
   });
   $('btnBanLogout').addEventListener('click', function () { $('btnLogout').click(); });
-  $('btnOpenFeedback').addEventListener('click', function () { openFeedbackModal('feedback'); });
+  $('btnOpenFeedback').addEventListener('click', function () { setNav('feedback'); });
 
   /* ---------------- 意见反馈 / 申诉接口 ---------------- */
   function openFeedbackModal(type) {
     $('feedbackModalTitle').textContent = type === 'appeal' ? '提交申诉' : '意见反馈';
     $('feedbackSubject').value = ''; $('feedbackContent').value = '';
+    if ($('feedbackError')) $('feedbackError').value = '';
     $('feedbackModal').classList.remove('hidden');
     $('feedbackSubject').focus();
   }
@@ -4772,7 +4977,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v47 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v49 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -4782,9 +4987,11 @@
       return '<a href="' + escapeHtml(u) + '" target="_blank" rel="noopener" title="查看大图"><img src="' + escapeHtml(u) + '" alt="反馈附件" onerror="this.parentNode.remove()" /></a>';
     }).join('') + '</div>';
   }
-  function submitFeedbackForm(type, subject, content, onSuccess) {
+  function submitFeedbackForm(type, subject, content, onSuccess, errorText) {
     subject = (subject || '').trim() || (type === 'appeal' ? '账号申诉' : '用户反馈');
     content = (content || '').trim();
+    errorText = (errorText || '').trim();
+    if (errorText) content += (content ? '\n\n' : '') + '【报错信息（完整复制）】\n' + errorText;
     if (!content) {
       var emptyMsg = type === 'appeal' ? '请填写申诉理由。' : '请填写具体内容。';
       $('feedbackHint').textContent = emptyMsg;
@@ -4800,6 +5007,7 @@
     p.then(function (row) {
       state.feedbacks.unshift({ id: row.id, userId: state.currentUser.id, type: type, subject: subject, content: content, status: 'open', reply: '', time: nowLabel() });
       $('feedbackModal').classList.add('hidden');
+      if ($('feedbackError')) $('feedbackError').value = '';
       $('appealSubject').value = ''; $('appealContent').value = '';
       $('feedbackHint').textContent = '';
       if ($('banAppealHint')) $('banAppealHint').textContent = '';
@@ -4812,7 +5020,10 @@
     });
   }
   $('btnCancelFeedback').addEventListener('click', function () { $('feedbackModal').classList.add('hidden'); });
-  $('btnConfirmFeedback').addEventListener('click', function () { submitFeedbackForm('feedback', $('feedbackSubject').value, $('feedbackContent').value); });
+  $('btnConfirmFeedback').addEventListener('click', function () {
+    submitFeedbackForm('feedback', $('feedbackSubject').value, $('feedbackContent').value, null,
+      $('feedbackError') ? $('feedbackError').value : '');
+  });
 
   /* ---------------- 版本反馈独立页面 ---------------- */
   function feedbackStatusBadge(status) {
@@ -4898,11 +5109,21 @@
   $('btnRefreshMyFeedback').addEventListener('click', function () {
     if (isCloud) refreshCloudData(); else renderFeedbackPage();
   });
+  $('btnFbPasteError').addEventListener('click', function () {
+    if (!state.lastErrorText) {
+      $('fbErrorHint').textContent = '还没有捕获到报错；请手动完整复制界面弹出的报错文字粘贴到上方。';
+      return;
+    }
+    $('fbError').value = state.lastErrorText;
+    $('fbErrorHint').textContent = '已粘贴最近一次报错，你可以继续补充或完整替换。';
+  });
   $('btnSubmitVersionFeedback').addEventListener('click', function () {
     var subject = $('fbSubject').value.trim();
     var content = $('fbContent').value.trim();
+    var errorText = ($('fbError') ? $('fbError').value : '').trim();
     if (!subject) { $('fbHint').textContent = '请填写反馈主题（必填）。'; $('fbSubject').focus(); return; }
     if (!content) { $('fbHint').textContent = '请填写详细内容（必填）。'; $('fbContent').focus(); return; }
+    if (errorText) content += '\n\n【报错信息（完整复制）】\n' + errorText;
     var bugLevel = state.feedbackType === '问题反馈' ? state.feedbackBugLevel : '';
     if (state.feedbackType === '问题反馈' && !bugLevel) { $('fbHint').textContent = '请选择 Bug 等级。'; return; }
     var clientInfo = clientInfoString();
@@ -4911,7 +5132,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v47] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v49] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -4927,10 +5148,12 @@
         content: content, status: 'open', reply: '', time: nowLabel(), feedbackType: state.feedbackType,
         bugLevel: bugLevel, clientInfo: clientInfo, attachments: attachments });
       $('fbSubject').value = ''; $('fbContent').value = '';
+      if ($('fbError')) $('fbError').value = '';
+      if ($('fbErrorHint')) $('fbErrorHint').textContent = '选填；粘贴报错有助于管理员快速定位修复';
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v47 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v49 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -4958,21 +5181,32 @@
   }
   function claimRedPacket(msg, conv, userId) {
     var p = msg.meta.packet;
+    // 云端以服务端 RPC 原子校验领取资格并发放金币（RLS 不允许普通成员改他人消息 meta）
+    if (isCloud) {
+      return callRpc('claim_red_packet', { p_message_id: msg.id }).then(function (res) {
+        if (!res) {
+          showAlert('领取失败', '请先更新云端 Schema（在 Supabase SQL Editor 完整重跑 schema.sql）后重试', { tone: 'danger' });
+          return null;
+        }
+        p.claims = res.claims || p.claims || {};
+        p.shares = p.shares || [];
+        return res;
+      });
+    }
+    // 本地兜底（仅无云端时使用），同样严格每人限领一次
     p.claims = p.claims || {};
-    if (p.claims[userId]) return p.claims[userId];
+    var prior = rpClaimOf(p, userId);
+    if (prior != null) return Promise.resolve({ status: 'already', amount: prior, claims: p.claims, count: p.count, total: p.total });
     var claimedKeys = Object.keys(p.claims);
-    if (claimedKeys.length >= p.count) return 0;
+    if (claimedKeys.length >= p.count) return Promise.resolve({ status: 'sold_out', amount: 0, claims: p.claims, count: p.count, total: p.total });
     if (!Array.isArray(p.shares) || p.shares.length !== p.count) {
       p.shares = makePacketShares(p.total, p.count, p.mode);
     }
     var share = Math.max(1, Math.round(Number(p.shares[claimedKeys.length]) || 1));
-    p.claims[userId] = share;
-    if (userId === (state.currentUser && state.currentUser.id)) {
-      adjustCoins(userId, share, '领取红包：' + memberById(msg.sender).name);
-      pushNotice({ type: 'packet', title: '领取到红包', body: '获得 ' + share + ' 金币', convId: conv.id });
-    }
-    persistMessageUpdate(conv, msg);  renderChat();
-    return share;
+    p.claims[String(userId)] = share;
+    adjustCoins(userId, share, '领取红包：' + memberById(msg.sender).name);
+    renderChat();
+    return Promise.resolve({ status: 'ok', amount: share, claims: p.claims, count: p.count, total: p.total, balance: state.wallet.coins });
   }
   function openPacketOverlay(msg, conv, share) {
     var p = msg.meta.packet;
@@ -5082,8 +5316,21 @@
     setTimeout(function () { dismissToast(card); }, 4600);
   }
   // 统一右上角提醒（替代网页 alert）
+  function captureLastError(text) {
+    var msg = String(text || '').trim();
+    if (msg) state.lastErrorText = msg.slice(0, 2900);
+  }
+  window.addEventListener('error', function (e) {
+    captureLastError((e.message || '脚本错误') + (e.filename ? '\n' + e.filename + ':' + (e.lineno || 0) : ''));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    captureLastError('未捕获的异步异常：' + String((e.reason && e.reason.message) || e.reason || '未知错误'));
+  });
   function showAlert(title, body, opts) {
     opts = opts || {};
+    if (opts.tone === 'danger' || /失败|错误|violates|exception|error/i.test(String(body || ''))) {
+      captureLastError(String(title || '错误') + '：' + String(body || ''));
+    }
     var card = toastShell(title, body, { tone: opts.tone || 'warn' });
     if (!card) return;
     if (opts.actionLabel && opts.onAction) {
@@ -5333,7 +5580,6 @@
     }
     state.shopBag[id] = (state.shopBag[id] || 0) + 1;
         if (isCloud) cloudUpsert('shop_bag', { user_id: state.currentUser.id, item_id: id, qty: state.shopBag[id] }).catch(function () {});
-    pushNotice({ type: 'gift', title: '购买成功', body: item.name + ' 已放入背包' });
     if (item.cat === 'background') equipChatBackground(id);
     else renderShop();
   }
@@ -6425,7 +6671,7 @@
       body.innerHTML = groups.length ? '<table class="admin-table"><thead><tr><th>群名称</th><th>人数</th><th>群主</th><th>公告</th><th>操作</th></tr></thead><tbody>' +
         groups.map(function (c) {
           return '<tr><td>' + escapeHtml(convDisplayName(c)) + '</td><td>' + c.memberIds.length + '</td><td>' + escapeHtml(memberById(c.ownerId).name) + '</td>' +
-            '<td>' + escapeHtml((c.announcement || '—').slice(0, 40)) + '</td>' +
+            '<td>' + escapeHtml(announcementPlainOf(c.announcement || '').slice(0, 40) || '—') + '</td>' +
             '<td><button type="button" class="link-btn" data-adm="mute" data-id="' + escapeHtml(c.id) + '">' + (c.slowMode ? '关闭慢速' : '开启慢速') + '</button>' +
             '<button type="button" class="link-btn" data-adm="dissolve" data-id="' + escapeHtml(c.id) + '">解散群</button></td></tr>';
         }).join('') + '</tbody></table>' : '<div class="admin-empty">暂无群聊</div>';
@@ -7366,6 +7612,20 @@
       }).catch(function () { return ''; });
     })).then(function (arr) { return arr.filter(Boolean); });
   }
+  function openMomentPublishModal() {
+    $('momentPublishModal').classList.remove('hidden');
+    $('momentInput').focus();
+  }
+  $('btnOpenMomentPublish').addEventListener('click', openMomentPublishModal);
+  $('btnMomentEntryPublish').addEventListener('click', openMomentPublishModal);
+  $('btnCancelMomentPublish').addEventListener('click', function () { $('momentPublishModal').classList.add('hidden'); });
+  $('momentsTabs').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-mtab]') : null;
+    if (!b || !$('momentsTabs').contains(b)) return;
+    state.momentFilter = b.getAttribute('data-mtab');
+    Array.prototype.forEach.call($('momentsTabs').querySelectorAll('[data-mtab]'), function (x) { x.classList.toggle('active', x === b); });
+    renderMoments();
+  });
   function renderMomentDraftImages() {
     var root = $('momentDraftImages');
     root.innerHTML = state.momentDraftImages.map(function (img, i) {
@@ -7374,6 +7634,9 @@
     Array.prototype.forEach.call(root.querySelectorAll('[data-rm-draft]'), function (b) {
       b.addEventListener('click', function () { state.momentDraftImages.splice(Number(b.getAttribute('data-rm-draft')), 1); renderMomentDraftImages(); });
     });
+    var tile = $('btnMomentImage');
+    if (tile) tile.classList.toggle('hidden', state.momentDraftImages.length >= 4);
+    if ($('momentImageHint')) $('momentImageHint').textContent = state.momentDraftImages.length + ' / 4';
   }
   $('btnMomentImage').addEventListener('click', function () { $('momentImageInput').click(); });
   $('momentImageInput').addEventListener('change', function () {
@@ -7396,6 +7659,7 @@
     p.then(function (m) {
       state.moments.unshift({ id: m.id, authorId: m.author_id, content: text, images: images, createdAt: m.created_at });
       $('momentInput').value = ''; state.momentDraftImages = []; renderMomentDraftImages();
+      $('momentPublishModal').classList.add('hidden');
       renderMoments();
     }).catch(function (err) { showAlert('操作失败', '发布失败：' + err.message, { tone: 'danger' }); });
   });
@@ -7442,14 +7706,20 @@
       totalLikes += (state.momentLikes[m.id] || []).length;
       totalComments += (state.momentComments[m.id] || []).length;
     });
+    var visible = state.moments.slice();
+    if (state.momentFilter === 'mine') visible = visible.filter(function (m) { return m.authorId === uid0; });
+    else if (state.momentFilter === 'hot') visible.sort(function (a, b) {
+      return ((state.momentLikes[b.id] || []).length + (state.momentComments[b.id] || []).length) -
+        ((state.momentLikes[a.id] || []).length + (state.momentComments[a.id] || []).length);
+    });
     var stats = $('momentsHeroStats');
     if (stats) stats.innerHTML =
       '<div class="moment-stat-pill"><strong>' + state.moments.length + '</strong><span>动态</span></div>' +
       '<div class="moment-stat-pill"><strong>' + totalLikes + '</strong><span>点赞</span></div>' +
       '<div class="moment-stat-pill"><strong>' + totalComments + '</strong><span>评论</span></div>';
     var countLabel = $('momentsCountLabel');
-    if (countLabel) countLabel.textContent = state.moments.length ? ('共 ' + state.moments.length + ' 条') : '还没有内容';
-    root.innerHTML = state.moments.length ? state.moments.map(function (m) {
+    if (countLabel) countLabel.textContent = visible.length ? ('共 ' + visible.length + ' 条') : '还没有内容';
+    root.innerHTML = visible.length ? visible.map(function (m) {
       var author = memberById(m.authorId);
       var likes = state.momentLikes[m.id] || [];
       var liked = likes.indexOf(uid0) >= 0;
@@ -7485,7 +7755,7 @@
       '</svg><h4>圈子刚刚开始</h4><p>分享第一条文字或图片，把此刻留给后来的人。</p>' +
       '<button type="button" class="ghost-btn" data-mfocus>写第一条动态</button></div>';
     Array.prototype.forEach.call(root.querySelectorAll('[data-mfocus]'), function (b) {
-      b.addEventListener('click', function () { var i = $('momentInput'); if (i) i.focus(); });
+      b.addEventListener('click', openMomentPublishModal);
     });
     Array.prototype.forEach.call(root.querySelectorAll('[data-mlike]'), function (b) {
       b.addEventListener('click', function () { toggleMomentLike(b.getAttribute('data-mlike')); });
