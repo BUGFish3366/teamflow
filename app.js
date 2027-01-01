@@ -435,7 +435,7 @@
     var list = [];
     if (conv && conv.type === 'group') {
       if (m.id === conv.ownerId) list.push({ label: '群主', kind: 'owner' });
-      else if (conv.memberRoles && conv.memberRoles[m.id] === '管理员') list.push({ label: '管理员', kind: 'manager' });
+      else if (conv.memberRoles && conv.memberRoles[m.id] === 'admin') list.push({ label: '管理员', kind: 'manager' });
     }
     if (m.title) list.push({ label: m.title, kind: 'official' });
     if (conv && conv.type === 'group' && conv.memberTitles && conv.memberTitles[m.id]) {
@@ -449,6 +449,29 @@
         escapeHtml(b.label) + '</span>';
     }).join('');
   }
+  // 徽章超出该行可展示宽度时默认隐藏，避免挤占昵称与换行
+  function trimMemberBadges(root) {
+    var scope = root || $('detailBody');
+    if (!scope) return;
+    Array.prototype.forEach.call(scope.querySelectorAll('.qq-member, .detail-member'), function (row) {
+      var badges = Array.prototype.slice.call(row.querySelectorAll('.medal-badge'));
+      if (!badges.length) return;
+      badges.forEach(function (b) { b.classList.remove('badge-hidden'); });
+      var av = row.querySelector('.avatar-wrap, .avatar');
+      var avW = av ? av.getBoundingClientRect().width : 30;
+      var textEl = row.querySelector('.qq-member-text, .detail-member-name > span');
+      var nameW = textEl ? Math.max(42, Math.min(textEl.scrollWidth, 84)) : 56;
+      var budget = Math.max(0, row.clientWidth - avW - nameW - 30);
+      var used = 0;
+      badges.forEach(function (b) {
+        var w = b.getBoundingClientRect().width;
+        if (!w || used + w > budget) b.classList.add('badge-hidden');
+        else used += w;
+      });
+    });
+  }
+  window.addEventListener('tf-layout-change', function () { trimMemberBadges($('detailBody')); });
+  window.addEventListener('resize', function () { trimMemberBadges($('detailBody')); });
   function toggleFavorite(memberId) {
     var idx = state.favorites.indexOf(memberId);
     var added = idx < 0;
@@ -2889,12 +2912,11 @@
         '</div>' +
         '<div class="qq-card-section"><div class="qq-card-head"><strong>群成员（' + members.length + '）</strong>' +
         '<button type="button" class="hm-mini-btn" data-dact="invite">+ 邀请</button></div>' +
-        '<div class="qq-member-grid">' + members.map(function (m) {
-          var role = m.id === conv.ownerId ? '群主' : groupRoleLabel(conv, m.id) || ((conv.memberTitles || {})[m.id] || '');
+        '<div class="qq-member-list">' + members.map(function (m) {
           return '<div class="qq-member" data-dact="memberCard" data-id="' + escapeHtml(m.id) + '" title="' + escapeHtml(displayNameInConv(conv, m)) + '">' +
             avatarWithStatus(displayMemberForConv(conv, m), true) +
-            '<div class="qq-member-name">' + medalsHtml(conv, m, 'mini') + '<span>' + escapeHtml(displayNameInConv(conv, m)) + '</span></div>' +
-            '<div class="qq-member-role">' + escapeHtml(role) + '</div></div>';
+            '<div class="qq-member-name">' + medalsHtml(conv, m, 'mini') + '<span class="qq-member-text">' + escapeHtml(displayNameInConv(conv, m)) + '</span></div>' +
+            '</div>';
         }).join('') + '</div></div>' +
         '<div class="qq-card-foot"><button type="button" class="hm-manage-btn" data-dact="groupSettings">群管理</button></div></div>' +
         '<div class="detail-block"><div class="detail-section-title"><span>本群设置</span></div>' +
@@ -2922,6 +2944,7 @@
           escapeHtml(otherDetail.code || otherDetail.email || otherDetail.id) + '">+ 加为好友</button></div>' : '');
     }
     $('detailBody').innerHTML = html;
+    trimMemberBadges($('detailBody'));
     Array.prototype.forEach.call($('detailBody').querySelectorAll('[data-setting]'), function (input) {
       input.addEventListener('change', function () {
         conv[input.getAttribute('data-setting')] = input.checked;
@@ -4677,7 +4700,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v45 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v46 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -4816,7 +4839,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v45] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v46] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -4835,7 +4858,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v45 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v46 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -7488,6 +7511,44 @@
     window.addEventListener('tf-layout-change', clampLayout);
   }
 
+  /* ---------------- 输入区高度拖拽（带上下限，双击恢复默认） ---------------- */
+  function initComposerResizer() {
+    var composer = $('composer'), handle = $('composerResizerY'), input = $('messageInput');
+    if (!composer || !handle || !input) return;
+    var KEY = 'tf_composer_input_h_v46', MIN = 46, DEFAULT = 46, MAX_ABS = 340;
+    function maxH() {
+      var win = $('appWindow');
+      var chrome = Math.max(0, composer.getBoundingClientRect().height - input.getBoundingClientRect().height);
+      var available = (win ? win.clientHeight : window.innerHeight) - chrome - 210;
+      return Math.max(MIN, Math.min(MAX_ABS, available));
+    }
+    function apply(h, save) {
+      var cur = Math.min(maxH(), Math.max(MIN, isFinite(h) && h > 0 ? h : DEFAULT));
+      input.style.height = Math.round(cur) + 'px';
+      if (save) writeJson(KEY, Math.round(cur));
+    }
+    apply(Number(readJson(KEY, DEFAULT)), false);
+    var dragging = false, startY = 0, startH = 0;
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      dragging = true; startY = e.clientY; startH = input.getBoundingClientRect().height;
+      handle.classList.add('dragging');
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    handle.addEventListener('pointermove', function (e) { if (dragging) apply(startH + (e.clientY - startY), false); });
+    function end(e) {
+      if (!dragging) return;
+      dragging = false; handle.classList.remove('dragging');
+      try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
+      writeJson(KEY, Math.round(input.getBoundingClientRect().height));
+    }
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('dblclick', function () { apply(DEFAULT, true); });
+    window.addEventListener('resize', function () { apply(Number(readJson(KEY, DEFAULT)), false); });
+  }
+
   /* ---------------- 左侧栏分界拖拽（带临界范围） ---------------- */
   function initPanelResizer() {
     var page = $('pageChat'), handle = $('panelResizer'), win = $('appWindow');
@@ -7551,6 +7612,7 @@
   updateModeBadge();
   setMaximized(true);
   initChatResizer();
+  initComposerResizer();
   showWindow();
   if (isCloud && session && session.access_token) {
     var fresh = (!session.expires_at || session.expires_at - Date.now() > 120000)

@@ -286,7 +286,7 @@ html[data-theme="dark"] .medal-badge.owner { background: #46341b; color: #ffd38b
 html[data-theme="dark"] .medal-badge.official { background: #24304e; color: #a8c5ff; }
 html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6beff; }
 .qq-member-name, .detail-member-name { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
-.qq-member-name .medal-badge, .detail-member-name .medal-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.qq-member-name .medal-badge, .detail-member-name .medal-badge { flex: 0 0 auto; max-width: none; white-space: nowrap; }
 .bubble { padding: 9px 12px; border-radius: 9px; background: var(--bubble); border: 1px solid var(--bubble-border); line-height: 1.6; white-space: pre-wrap; word-break: break-word; font-size: var(--bubble-size); position: relative; }
 .msg-row.mine .bubble { background: var(--bubble-mine); border-color: var(--bubble-mine-border); }
 .bubble .mention { color: var(--brand); font-weight: 500; }
@@ -337,6 +337,9 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 
 /* 输入区 */
 .composer { flex: 0 0 auto; margin: 0 14px 12px; border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px 8px; background: var(--surface); position: relative; z-index: 2; transition: border-color .15s, box-shadow .15s; }
+.composer-resizer-y { position: absolute; left: 0; right: 0; top: -5px; height: 10px; cursor: row-resize; z-index: 10; touch-action: none; }
+.composer-resizer-y::after { content: ""; position: absolute; left: 50%; top: 3px; width: 40px; height: 4px; transform: translateX(-50%); border-radius: 4px; background: var(--resizer-grip); opacity: 0; transition: opacity .15s; }
+.composer-resizer-y:hover::after, .composer-resizer-y.dragging::after { opacity: 1; }
 .composer:focus-within { border-color: #b9c9e8; box-shadow: 0 0 0 3px rgba(51,112,255,.05); }
 .quote-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; margin-bottom: 4px; border-radius: 6px; background: var(--surface-soft); font-size: 11.5px; color: var(--text-sub); }
 .quote-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -398,12 +401,14 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .qq-announce-empty { font-size: 11.5px; color: var(--text-faint); padding: 4px 0; }
 .qq-global-ann { margin-top: 8px; font-size: 11px; color: var(--text-sub); background: var(--surface-soft); border-radius: 7px; padding: 7px 9px; }
 .qq-global-ann b { color: #c98221; }
-.qq-member-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 4px; }
-.qq-member { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; padding: 5px 2px; border-radius: 8px; cursor: pointer; }
+.qq-member-list { display: flex; flex-direction: column; gap: 3px; max-height: 264px; overflow-y: auto; scrollbar-gutter: stable; }
+.qq-member { display: flex; flex-direction: row; align-items: center; text-align: left; gap: 8px; padding: 5px 6px; border-radius: 8px; cursor: pointer; min-width: 0; }
 .qq-member:hover { background: var(--surface-hover); }
-.qq-member .avatar { width: 34px; height: 34px; flex-basis: 34px; font-size: 13px; }
-.qq-member-name { font-size: 11px; color: var(--ink); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qq-member .avatar { width: 28px; height: 28px; flex-basis: 28px; font-size: 11px; }
+.qq-member-name { font-size: 11.5px; color: var(--ink); min-width: 0; flex: 1 1 auto; display: flex; align-items: center; flex-wrap: nowrap; gap: 3px; white-space: nowrap; }
+.qq-member-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .qq-member-role { font-size: 9.5px; color: #c98221; height: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.medal-badge.badge-hidden { display: none !important; }
 .qq-card-foot { padding: 10px 13px; border-top: 1px solid var(--line); background: var(--surface-soft); }
 .qq-card-foot .ghost-btn { width: 100%; }
 /* 鸿蒙感实体胶囊按钮：群资料 / 群管理内不再用文字点击式 */
