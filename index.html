@@ -119,8 +119,8 @@
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 15 18 9z"/><path d="M10.2 19.5a2 2 0 0 0 3.6 0"/></svg>
                 <i class="rail-badge hidden" id="railUnreadBadge">0</i>
               </button>
-              <button type="button" class="rail-btn" data-nav="channels" title="渠道与受理">
-                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4v5.4"/><circle cx="12" cy="16.3" r=".9" fill="currentColor" stroke="none"/></svg>
+              <button type="button" class="rail-btn" data-nav="showcase" title="共创广场">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.4 5.2 5.6.7-4.1 3.9 1 5.6L12 15.5l-4.9 2.9 1-5.6L4 8.9l5.6-.7z"/></svg>
               </button>
               <button type="button" class="rail-btn" data-nav="feedback" title="版本反馈">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.2A1.7 1.7 0 0 1 5.7 3.5h12.6A1.7 1.7 0 0 1 20 5.2v9.6a1.7 1.7 0 0 1-1.7 1.7H9.6L5 20v-3.5H5.7A1.7 1.7 0 0 1 4 14.8z"/><path d="M8.4 8.6h7.2M8.4 11.8h4.4"/></svg>
@@ -130,12 +130,6 @@
               </button>
               <button type="button" class="rail-btn" data-nav="moments" title="圈子">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9" r="1.4"/><path d="m4.5 16.5 4.5-4.2 3 2.7 3-3 4.5 4.5"/></svg>
-              </button>
-              <button type="button" class="rail-btn" data-nav="showcase" title="共创广场">
-                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                  <defs><linearGradient id="tfShowcaseGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a3d"/><stop offset="1" stop-color="#e2476b"/></linearGradient></defs>
-                  <path d="m12 2.8 2.5 5.4 5.9.7-4.4 4 1.2 5.8L12 16l-5.2 2.7 1.2-5.8-4.4-4 5.9-.7z" fill="url(#tfShowcaseGrad)" stroke="none"/>
-                </svg>
               </button>
               <button type="button" class="rail-btn" data-nav="teams" title="团队">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3" width="11.5" height="18" rx="1.6"/><path d="M15 8h4.5a1 1 0 0 1 1 1v12H15M7 7h1M11 7h1M7 10.5h1M11 10.5h1M7 14h1M11 14h1M9.5 21v-2.5"/></svg>
@@ -376,30 +370,36 @@
             </main>
           </div>
 
-          <!-- 渠道与受理 -->
-          <div class="page hidden" id="pageChannels">
-            <main class="settings-main" id="channelsMain">
-              <h3>渠道与受理</h3>
-              <p class="settings-lead">管理消息进入的渠道与受理规则，为后续接入更多来源预留。</p>
-              <div class="settings-block">
-                <div class="settings-block-head"><span>已启用渠道</span><span class="muted" id="channelStatusText"></span></div>
-                <div class="channel-list" id="channelList"></div>
+          <!-- 共创世界编程作品推荐广场 -->
+          <div class="page hidden" id="pageShowcase">
+            <div class="showcase-shell">
+              <div class="showcase-topbar">
+                <div class="showcase-title-wrap">
+                  <span class="showcase-kicker">TEAMFLOW · 共创广场</span>
+                  <h3>共创世界编程作品推荐广场</h3>
+                  <p>粘贴共创世界作品链接，自动读取标题与封面并裁切展示；点赞、评论提建议，每人每天只能 Star 一个作品。</p>
+                </div>
+                <button type="button" class="primary-btn showcase-publish-btn" id="btnOpenCcwPublish">
+                  <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>推荐作品
+                </button>
               </div>
-              <div class="settings-block">
-                <div class="settings-block-head"><span>受理规则</span></div>
-                <label class="setting-row"><span><strong>自动受理</strong><small>新渠道消息进入后自动归入消息列表</small></span><input type="checkbox" id="channelAutoAccept" /></label>
-                <label class="setting-row"><span><strong>受理回执</strong><small>收到消息后向来源返回已接收确认</small></span><input type="checkbox" id="channelReceipt" /></label>
-                <div class="setting-row column"><span><strong>受理邮箱</strong><small>用于接收外部渠道转发与反馈</small></span><div class="inline-input"><input type="email" id="channelEmail" class="text-input" placeholder="inbox@example.com" /><button type="button" class="ghost-btn" id="btnSaveChannel">保存</button></div></div>
-                <p class="hint" id="channelHint">渠道配置实时同步至云端，在所有设备保持一致。</p>
+              <div class="showcase-toolbar">
+                <div class="showcase-filters" id="showcaseFilters">
+                  <button type="button" class="filter-chip active" data-ssort="hot">热门推荐</button>
+                  <button type="button" class="filter-chip" data-ssort="new">最新发布</button>
+                  <button type="button" class="filter-chip" data-ssort="liked">最多点赞</button>
+                </div>
+                <span class="showcase-star-hint" id="showcaseStarHint"></span>
               </div>
-            </main>
+              <div class="showcase-grid" id="showcaseGrid"></div>
+            </div>
           </div>
 
           <!-- 版本反馈 -->
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v2.0.5 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v2.1.0 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -548,31 +548,6 @@
             </main>
           </div>
 
-          <!-- 共创世界编程作品推荐广场 -->
-          <div class="page hidden" id="pageShowcase">
-            <div class="showcase-shell">
-              <div class="showcase-topbar">
-                <div class="showcase-title-wrap">
-                  <span class="showcase-kicker">TEAMFLOW · 共创广场</span>
-                  <h3>共创世界编程作品推荐广场</h3>
-                  <p>粘贴共创世界作品链接，自动读取标题与封面并裁切展示；点赞、评论提建议，每人每天只能 Star 一个作品。</p>
-                </div>
-                <button type="button" class="primary-btn showcase-publish-btn" id="btnOpenCcwPublish">
-                  <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>推荐作品
-                </button>
-              </div>
-              <div class="showcase-toolbar">
-                <div class="showcase-filters" id="showcaseFilters">
-                  <button type="button" class="filter-chip active" data-ssort="hot">热门推荐</button>
-                  <button type="button" class="filter-chip" data-ssort="new">最新发布</button>
-                  <button type="button" class="filter-chip" data-ssort="liked">最多点赞</button>
-                </div>
-                <span class="showcase-star-hint" id="showcaseStarHint"></span>
-              </div>
-              <div class="showcase-grid" id="showcaseGrid"></div>
-            </div>
-          </div>
-
           <!-- 设置（身份名片 + 图标导航 + 卡片内容，TeamFlow 自有风格） -->
           <div class="page hidden" id="pageSettings">
             <div class="settings-shell">
@@ -685,7 +660,7 @@
                   <div class="settings-block">
                     <div class="settings-block-head"><span>隐私与受理</span></div>
                     <label class="setting-row"><span><strong>允许通过邮箱找到我</strong><small>关闭后需通过邀请才能建立会话</small></span><input type="checkbox" id="setEmailFindable" checked /></label>
-                    <div class="setting-row"><span><strong>渠道与受理规则</strong><small>应用内消息、邮箱与外部渠道接入</small></span><button type="button" class="ghost-btn" id="btnOpenChannels">打开</button></div>
+                    <div class="setting-row"><span><strong>共创广场</strong><small>推荐共创世界编程作品、点赞评论与每日 Star</small></span><button type="button" class="ghost-btn" id="btnOpenChannels">打开</button></div>
                     <div class="setting-row"><span><strong>意见反馈</strong><small>前往「版本反馈」提交建议、问题与完整报错</small></span><button type="button" class="ghost-btn" id="btnOpenFeedback">提交反馈</button></div>
                     <div class="setting-row"><span><strong>消息保留</strong><small>聊天记录长期云端保存，超过 90 天自动清理</small></span></div>
                   </div>
@@ -722,7 +697,7 @@
                 <div class="settings-pane hidden" data-settings-pane="about">
                   <h3>更多</h3>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.0.5</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.1.0</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                   </div>
                   <div class="settings-block">
@@ -1614,6 +1589,26 @@
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
       <div class="ccw-work-body" id="ccwWorkBody"></div>
+    </div>
+  </div>
+
+  <!-- 共创作品更多操作（三点菜单） -->
+  <div class="modal-backdrop hidden" id="ccwMenuModal">
+    <div class="modal-card ccw-menu-modal">
+      <div class="modal-header"><h3>作品操作</h3><button type="button" class="icon-btn" data-close="ccwMenuModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="ccw-menu-list" id="ccwMenuList"></div>
+    </div>
+  </div>
+
+  <!-- 转发共创作品到聊天 -->
+  <div class="modal-backdrop hidden" id="ccwForwardModal">
+    <div class="modal-card ccw-forward-modal">
+      <div class="modal-header"><h3>转发作品到聊天</h3><button type="button" class="icon-btn" data-close="ccwForwardModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <div class="ccw-forward-body"><p class="hint" id="ccwForwardHint"></p><div class="ccw-forward-list" id="ccwForwardList"></div></div>
     </div>
   </div>
 

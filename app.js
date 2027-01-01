@@ -118,12 +118,9 @@
     ctrlEnter: false, sound: false, readReceipt: true, fontSize: 'normal',
     desktopNotify: true, shakeEnabled: true, shakeStrength: 'normal',
     muteStart: '22:00', muteEnd: '08:00', theme: 'light', statusVisible: true,
-    emailFindable: true,
-    channelAutoAccept: true, channelReceipt: true, channelEmail: '',
-    channels: { app: true, email: true, webhook: false }
+    emailFindable: true
   };
   var settings = Object.assign({}, defaultSettings, readJson(SETTINGS_KEY, {}));
-  settings.channels = Object.assign({}, defaultSettings.channels, settings.channels || {});
   if (!readJson('tf_enter_newline_v25', false)) {
     settings.ctrlEnter = true;
     writeJson('tf_enter_newline_v25', true);
@@ -219,6 +216,12 @@
     ccwWorkLikes: {},
     ccwWorkStars: {},
     ccwWorkComments: {},
+    ccwCommentLikes: {},
+    ccwCommentReplyTo: '',
+    ccwMenuWorkId: '',
+    ccwForwardWorkId: '',
+    cardTemplates: [],
+    deskSubTab: 'convs',
     ccwSort: 'hot',
     ccwPublishMeta: null,
     ccwCropPos: 'center',
@@ -260,6 +263,8 @@
     deskEmojiOpen: false,
     deskEditQuickId: '',
     deskEditAutoId: '',
+    deskEditCardId: '',
+    cardSendTemplateId: '',
     feedbackBugLevel: '',
     feedbackAttachments: [],
     reportSection: 'reports',
@@ -1092,7 +1097,9 @@
           api('/rest/v1/ccw_showcase?select=*&order=created_at.desc&limit=200', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/ccw_showcase_likes?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/ccw_showcase_stars?select=*&order=created_at.desc&limit=500', { headers: cloudHeaders() }).catch(function () { return []; }),
-          api('/rest/v1/ccw_showcase_comments?select=*&order=created_at.asc&limit=1000', { headers: cloudHeaders() }).catch(function () { return []; })
+          api('/rest/v1/ccw_showcase_comments?select=*&order=created_at.asc&limit=1000', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/ccw_showcase_comment_likes?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/card_templates?select=*&order=sort_order.asc', { headers: cloudHeaders() }).catch(function () { return []; })
         ]);
       })
       .then(function (res) {
@@ -1234,7 +1241,18 @@
         state.ccwWorkComments = {};
         (res[36] || []).forEach(function (c) {
           if (!state.ccwWorkComments[c.work_id]) state.ccwWorkComments[c.work_id] = [];
-          state.ccwWorkComments[c.work_id].push({ id: c.id, authorId: c.user_id, authorName: nameOf(c.user_id), content: c.content, time: formatCloudTime(c.created_at) });
+          state.ccwWorkComments[c.work_id].push({ id: c.id, authorId: c.user_id, authorName: nameOf(c.user_id),
+            content: c.content, replyTo: c.reply_to || '', likeCount: c.like_count || 0, time: formatCloudTime(c.created_at) });
+        });
+        state.ccwCommentLikes = {};
+        (res[37] || []).forEach(function (l) {
+          if (!state.ccwCommentLikes[l.comment_id]) state.ccwCommentLikes[l.comment_id] = [];
+          state.ccwCommentLikes[l.comment_id].push(l.user_id);
+        });
+        state.cardTemplates = (res[38] || []).map(function (t) {
+          return { id: t.id, name: t.name, cardType: t.card_type || 'notice', title: t.title, body: t.body || '',
+            accent: t.accent || 'blue', actionLabel: t.action_label || '', actionUrl: t.action_url || '',
+            enabled: t.enabled !== false, sortOrder: t.sort_order || 0 };
         });
         updateCoinDisplays();
         state.projects = (res[2] || []).map(function (p) { return { id: p.id, name: p.name, desc: p.description, color: p.color || '#3370ff' }; });
@@ -1340,7 +1358,7 @@
     if (state.realtimeSocket && state.realtimeSocket.readyState === 1) state.realtimeSocket.send(JSON.stringify(payload));
   }
   function realtimeJoinTopics() {
-    var tables = ['messages', 'notifications', 'todos', 'conversations', 'profiles', 'wallets', 'coin_ledger', 'reports', 'shop_bag', 'announcements', 'announcement_comments', 'shop_prices', 'group_checkins', 'ccw_bindings', 'ccw_donation_verifications', 'sub_admin_grants', 'teams', 'team_members', 'team_application_codes', 'moments', 'moment_likes', 'moment_comments', 'feedbacks', 'admin_audit_logs', 'friendships', 'blocks', 'official_titles', 'contact_groups', 'assistant_quick_replies', 'assistant_auto_replies', 'conversation_reads', 'ccw_showcase', 'ccw_showcase_likes', 'ccw_showcase_stars', 'ccw_showcase_comments'];
+    var tables = ['messages', 'notifications', 'todos', 'conversations', 'profiles', 'wallets', 'coin_ledger', 'reports', 'shop_bag', 'announcements', 'announcement_comments', 'shop_prices', 'group_checkins', 'ccw_bindings', 'ccw_donation_verifications', 'sub_admin_grants', 'teams', 'team_members', 'team_application_codes', 'moments', 'moment_likes', 'moment_comments', 'feedbacks', 'admin_audit_logs', 'friendships', 'blocks', 'official_titles', 'contact_groups', 'assistant_quick_replies', 'assistant_auto_replies', 'conversation_reads', 'ccw_showcase', 'ccw_showcase_likes', 'ccw_showcase_stars', 'ccw_showcase_comments', 'ccw_showcase_comment_likes', 'card_templates'];
     var token = session && session.access_token;
     var list = tables.map(function (t) {
       return { topic: 'realtime:public:' + t, event: 'phx_join',
@@ -1586,7 +1604,7 @@
     state.status = state.currentUser.status || state.status || 'online';
     updateStatusIndicator(); updateAdminVisibility(); updateCoinDisplays();
     renderConversations(); renderDepartments(); renderMembers('全部联系人');
-    renderProjects(); renderTodos(); renderNotices(); renderAnnouncementFeed(); renderChannels();
+    renderProjects(); renderTodos(); renderNotices(); renderAnnouncementFeed();
     renderShop(); renderMoments(); renderTeams(); renderSettingsPane();
     if (isManager()) renderAdmin();
     renderChat(); updateBadges(); checkNewAdminPending(); updateModeBadge(); startPolling();
@@ -2218,6 +2236,7 @@
     if (!last) return '暂无消息';
     if (last.kind === 'system') return last.text;
     if (last.kind === 'announcement') return '[群公告] ' + announcementPlainOf((last.meta && last.meta.announcement) || last.text).slice(0, 40);
+    if (last.kind === 'card') return '[卡片] ' + ((last.meta && last.meta.card && last.meta.card.title) || last.text || '').slice(0, 48);
     var sender = memberById(last.sender).name;
     var prefix = conv.type === 'group' ? sender + '：' : '';
     var body = last.kind === 'poll' ? '[投票] ' + (last.meta && last.meta.poll ? last.meta.poll.title : '')
@@ -2337,6 +2356,31 @@
         : '<button type="button" class="chat-ann-ack" data-ack-ann="' + escapeHtml(m.id) + '">确认</button>') +
       '</div></div></div>';
   }
+  function renderChatCardMessage(m) {
+    var c = (m.meta && m.meta.card) || {};
+    var accent = ['blue', 'amber', 'red', 'green'].indexOf(c.accent) >= 0 ? c.accent : 'blue';
+    var typeLabel = { coins: '官方金币通知', warning: '账号提醒', showcase: '共创作品卡片', notice: '官方卡片' }[c.type] || '官方卡片';
+    return '<div class="tf-card-msg-wrap"><div class="tf-card-msg accent-' + accent + '">' +
+      '<div class="tf-card-head"><span class="tf-card-ico">' + (c.type === 'coins' ? '✦' : c.type === 'warning' ? '!' : '▤') + '</span>' +
+      '<strong>' + escapeHtml(typeLabel) + '</strong><span class="tf-card-time">' + escapeHtml(m.time || '') + '</span></div>' +
+      (c.cover ? '<div class="tf-card-cover"><img src="' + escapeHtml(c.cover) + '" alt="" /></div>' : '') +
+      '<div class="tf-card-title">' + escapeHtml(c.title || m.text || '卡片消息') + '</div>' +
+      (c.body ? '<div class="tf-card-body">' + escapeHtml(c.body) + '</div>' : '') +
+      (c.actionLabel ? '<div class="tf-card-foot"><button type="button" class="tf-card-action" data-card-url="' +
+        escapeHtml(c.actionUrl || '') + '">' + escapeHtml(c.actionLabel) + ' →</button></div>' : '') +
+      '</div></div>';
+  }
+  function handleCardAction(url) {
+    if (!url) return;
+    if (url.indexOf('nav:') === 0) { setNav(url.slice(4)); return; }
+    if (url.indexOf('conv:') === 0) {
+      var cid = url.slice(5);
+      if (state.conversations.some(function (c) { return c.id === cid; })) { setNav('chat'); selectConversation(cid); }
+      return;
+    }
+    if (/^https?:\/\//i.test(url)) { window.open(url, '_blank', 'noopener'); return; }
+    showToast('提示', '卡片链接暂不可用');
+  }
   function syncAnnouncementExpandButtons() {
     Array.prototype.forEach.call(document.querySelectorAll('.chat-ann-card'), function (card) {
       var body = card.querySelector('[data-ann-body]'), btn = card.querySelector('[data-ann-expand]');
@@ -2415,7 +2459,8 @@
   // QQ 式连续消息合并：同一人 5 分钟内连续发送的消息只显示一次头像与昵称，气泡相连
   function canMergeChatMessages(cur, prev) {
     if (!cur || !prev || !cur.sender || cur.sender !== prev.sender) return false;
-    if (cur.kind === 'system' || prev.kind === 'system' || cur.kind === 'announcement' || prev.kind === 'announcement') return false;
+    if (cur.kind === 'system' || prev.kind === 'system' || cur.kind === 'announcement' || prev.kind === 'announcement' ||
+        cur.kind === 'card' || prev.kind === 'card') return false;
     if (isBlockedByMe(cur.sender) || isBlockingMe(cur.sender)) return false;
     if (cur.createdAt && prev.createdAt) {
       var tCur = Date.parse(cur.createdAt), tPrev = Date.parse(prev.createdAt);
@@ -2427,7 +2472,7 @@
     var flags = list.map(function () { return { grouped: false, start: false, mid: false, end: false }; });
     for (var i = 0; i < list.length; i++) {
       var cur = list[i];
-      if (!cur || cur.kind === 'system' || cur.kind === 'announcement' || !cur.sender || isBlockedByMe(cur.sender) || isBlockingMe(cur.sender)) continue;
+      if (!cur || cur.kind === 'system' || cur.kind === 'announcement' || cur.kind === 'card' || !cur.sender || isBlockedByMe(cur.sender) || isBlockingMe(cur.sender)) continue;
       var j = i + 1;
       while (j < list.length && canMergeChatMessages(list[j], list[j - 1])) j++;
       if (j - i > 1) {
@@ -2519,6 +2564,7 @@
           return '<div class="system-msg' + urgentCls + '"><span>' + escapeHtml(m.text) + '</span></div>';
         }
         if (m.kind === 'announcement') return renderChatAnnouncementCard(m, conv);
+        if (m.kind === 'card') return renderChatCardMessage(m);
         var sender = memberById(m.sender);
         var senderName = displayNameInConv(conv, sender);
         var matchCls = searchQ && (m.text || '').toLowerCase().indexOf(searchQ) >= 0 ? ' match' : '';
@@ -2710,6 +2756,8 @@
       if (row) toggleSelectedMsg(row.getAttribute('data-row-msg'));
       return;
     }
+    var cardBtn = e.target.closest('[data-card-url]');
+    if (cardBtn) { handleCardAction(cardBtn.getAttribute('data-card-url')); return; }
     var chip = e.target.closest('[data-reaction]');
     if (chip) {
       toggleReaction(chip.getAttribute('data-msg'), chip.getAttribute('data-reaction'));
@@ -3220,10 +3268,11 @@
     var isGroup = conv.type === 'group';
     var html = '';
     if (isGroup) {
-      var latestGlobal = state.globalAnnouncements.slice().sort(function (a, b) {
+      var isLobbyConv = !!(conv.isLobby || conv.is_lobby || conv.id === LOBBY_ID);
+      var latestGlobal = isLobbyConv ? state.globalAnnouncements.slice().sort(function (a, b) {
         if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
         return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
-      })[0];
+      })[0] : null;
       html = '<div class="qq-side-card">' +
         '<div class="qq-card-section"><div class="qq-card-head"><strong>群公告</strong>' +
         (canManageGroupSettings(conv) ? '<button type="button" class="hm-mini-btn" data-dact="announcement">编辑</button>' : '') + '</div>' +
@@ -4903,37 +4952,8 @@
     });
   });
 
-  /* ---------------- 渠道与受理 ---------------- */
-  var CHANNEL_DEFS = [
-    { id: 'app', name: '应用内消息', desc: '单聊、群聊与系统提醒', icon: 'message' },
-    { id: 'email', name: '邮箱渠道', desc: '邮件转发与受理通知', icon: 'at' },
-    { id: 'webhook', name: 'Webhook 接入', desc: '外部服务消息推送（扩展中）', icon: 'cloud' }
-  ];
-  function renderChannels() {
-    $('channelStatusText').textContent = CHANNEL_DEFS.filter(function (ch) { return settings.channels[ch.id]; }).length + ' 个已启用';
-    $('channelList').innerHTML = CHANNEL_DEFS.map(function (ch) {
-      return '<div class="channel-item"><span class="channel-icon">' + ico(ch.icon) + '</span>' +
-        '<div class="channel-main"><strong>' + escapeHtml(ch.name) + '</strong><small>' + escapeHtml(ch.desc) + '</small></div>' +
-        '<input type="checkbox" data-channel="' + ch.id + '"' + (settings.channels[ch.id] ? ' checked' : '') + '/></div>';
-    }).join('');
-    $('channelAutoAccept').checked = !!settings.channelAutoAccept;
-    $('channelReceipt').checked = !!settings.channelReceipt;
-    $('channelEmail').value = settings.channelEmail || '';
-    Array.prototype.forEach.call($('channelList').querySelectorAll('[data-channel]'), function (input) {
-      input.addEventListener('change', function () {
-        settings.channels[input.getAttribute('data-channel')] = input.checked;
-        saveSettings(); renderChannels();
-      });
-    });
-  }
-  $('channelAutoAccept').addEventListener('change', function () { settings.channelAutoAccept = this.checked; saveSettings(); });
-  $('channelReceipt').addEventListener('change', function () { settings.channelReceipt = this.checked; saveSettings(); });
-  $('btnSaveChannel').addEventListener('click', function () {
-    settings.channelEmail = $('channelEmail').value.trim();
-    saveSettings();
-    $('channelHint').textContent = settings.channelEmail ? '受理邮箱已保存：' + settings.channelEmail : '已清空受理邮箱。';
-  });
-  $('btnOpenChannels').addEventListener('click', function () { setNav('channels'); });
+  /* ---------------- 共创广场入口（原渠道与受理位置） ---------------- */
+  $('btnOpenChannels').addEventListener('click', function () { setNav('showcase'); });
 
   /* ---------------- 设置 ---------------- */
   function bindSettings() {
@@ -5151,7 +5171,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.0.5 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.0 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5306,7 +5326,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.0.5] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.1.0] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5327,7 +5347,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.0.5 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.0 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -6332,7 +6352,7 @@
       state.deskInputFocused = document.activeElement === inp;
       state.deskInputSelStart = inp.selectionStart;
       state.deskInputSelEnd = inp.selectionEnd;
-    }
+    } else state.deskInputFocused = false;
     var key = $('assistantSearchKey');
     if (key) state.deskSearchDraft = key.value;
     var ml = document.querySelector('#adminBody .desk-messages');
@@ -6395,9 +6415,8 @@
       return '<div class="fb-attach-thumb"><img src="' + escapeHtml(a.preview || cloudImageUrl(a.url)) + '" alt="附件" /><button type="button" data-desk-rm="' + i + '">×</button></div>';
     }).join('');
     var deskDraft = state.deskDrafts[state.deskConvId] || '';
-    body.innerHTML = '<p class="settings-lead">' + escapeHtml(ASSISTANT_NAME) + ' 是独立客服身份，≠ 你的个人账号。' +
-      '此处发送的消息仅出现在对方的「' + escapeHtml(ASSISTANT_NAME) + '」会话中，不会进入你的个人聊天列表，也不会给你自己发通知。</p>' +
-      '<div class="desk-shell"><div class="desk-list"><div class="settings-block-head"><span>客服会话（' + deskConvs.length + '）</span></div>' +
+    var sub = state.deskSubTab || 'convs';
+    var convShell = '<div class="desk-shell"><div class="desk-list"><div class="settings-block-head"><span>客服会话（' + deskConvs.length + '）</span></div>' +
       '<div class="inline-input"><input type="text" id="assistantSearchKey" class="text-input" maxlength="80" value="' + escapeHtml(state.deskSearchDraft) + '" placeholder="输入成员 ID 或邮箱" />' +
       '<button type="button" class="primary-btn" id="btnAssistantFind">建立会话</button></div>' +
       '<p class="hint" id="assistantSearchHint">不添加好友、不建立私信关系。</p>' +
@@ -6419,8 +6438,10 @@
           '<div class="desk-composer-foot"><span class="hint">Enter 发送 · Shift + Enter 换行</span>' +
           '<button type="button" class="primary-btn" id="btnDeskSend">发送</button></div></div>'
         : '<div class="admin-empty">选择左侧会话，或按成员 ID 建立客服会话</div>') + '</div>' +
-      '<div class="desk-resizer-y" id="deskResizerY" title="上下拖动调整客服消息区高度，双击恢复默认"></div></div>' +
-      renderAssistantDeskConfig();
+      '<div class="desk-resizer-y" id="deskResizerY" title="上下拖动调整客服消息区高度，双击恢复默认"></div></div>';
+    body.innerHTML = '<p class="settings-lead">' + escapeHtml(ASSISTANT_NAME) + ' 是独立客服身份，≠ 你的个人账号。' +
+      '此处发送的消息仅出现在对方的「' + escapeHtml(ASSISTANT_NAME) + '」会话中，不会进入你的个人聊天列表，也不会给你自己发通知。</p>' +
+      renderDeskSubTabs(sub) + (sub === 'convs' ? convShell : renderDeskSubPage(sub));
     bindAdminTable(body);
     bindDeskResizer();
     var deskMl = body.querySelector('.desk-messages');
@@ -6509,102 +6530,239 @@
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); var sb = $('btnDeskSend'); if (sb) sb.click(); }
       });
     }
-    bindAssistantDeskConfig(body);
+    bindDeskSubPage(body);
   }
-  function renderAssistantDeskConfig() {
-    var open = !!state.deskConfigOpen;
-    var quickRows = state.quickReplies.map(function (r) {
-      return '<div class="ledger-row"><span><span class="tag-badge">' + (r.scope === 'admin' ? '客服快捷回复' : '用户常见问题') + '</span> <strong>' +
-        escapeHtml(r.label) + '</strong> · ' + escapeHtml(r.text.slice(0, 70)) + '</span>' +
-        '<span><button type="button" class="hm-mini-btn" data-desk-edit-quick="' + escapeHtml(r.id) + '">编辑</button>' +
-        '<button type="button" class="hm-mini-btn" data-desk-del-quick="' + escapeHtml(r.id) + '">删除</button></span></div>';
-    }).join('') || '<p class="hint">暂无自定义快捷回复</p>';
-    var autoRows = state.autoReplies.map(function (r) {
-      return '<div class="ledger-row"><span><span class="tag-badge admin">' + escapeHtml(r.keyword) + '</span> → ' +
-        escapeHtml(r.reply.slice(0, 90)) + '</span>' +
-        '<span><button type="button" class="hm-mini-btn" data-desk-edit-auto="' + escapeHtml(r.id) + '">编辑</button>' +
-        '<button type="button" class="hm-mini-btn" data-desk-del-auto="' + escapeHtml(r.id) + '">删除</button></span></div>';
-    }).join('') || '<p class="hint">暂无关键词自动回复</p>';
-    return '<div class="desk-config"><button type="button" class="ghost-btn" data-desk-config-toggle="1">' +
-      (open ? '收起快捷回复与关键词自动回复配置' : '配置快捷回复与关键词自动回复') + '</button>' +
-      (open ? '<div class="desk-config-body">' +
-        '<div class="settings-block"><div class="settings-block-head"><span>快捷回复词（点击后填入输入框，不直接发送）</span></div>' +
-        '<div class="desk-config-list">' + quickRows + '</div>' +
-        '<div class="desk-config-form"><input type="text" id="deskQuickLabel" class="text-input" maxlength="30" placeholder="快捷标题，如：版本反馈指引" />' +
-        '<select id="deskQuickScope" class="text-input"><option value="admin">客服快捷回复</option><option value="user">用户常见问题</option></select>' +
-        '<textarea id="deskQuickText" class="text-input" rows="2" maxlength="600" placeholder="点击该快捷词时填入文本框的内容…"></textarea>' +
-        '<button type="button" class="primary-btn" id="btnDeskSaveQuick">保存快捷回复</button></div></div>' +
-        '<div class="settings-block"><div class="settings-block-head"><span>关键词自动回复（成员留言命中关键词时自动回复）</span></div>' +
-        '<div class="desk-config-list">' + autoRows + '</div>' +
-        '<div class="desk-config-form"><input type="text" id="deskAutoKeyword" class="text-input" maxlength="30" placeholder="关键词，如：反馈" />' +
-        '<textarea id="deskAutoReply" class="text-input" rows="2" maxlength="600" placeholder="命中后小助手自动回复的内容…"></textarea>' +
-        '<button type="button" class="primary-btn" id="btnDeskSaveAuto">保存自动回复</button></div></div>' +
-        '</div>' : '') + '</div>';
+  var DESK_SUBTABS = [
+    { id: 'convs', label: '客服会话', desc: '以官方身份逐条回复成员留言' },
+    { id: 'adminQuick', label: '客服回复词', desc: '管理员点击后填入客服输入框的快捷回复' },
+    { id: 'userQuick', label: '用户提示提问词', desc: '成员在小助手会话中看到的快捷提问与常见问题' },
+    { id: 'autoReply', label: '关键词自动回复', desc: '成员留言命中关键词时，由小助手自动回复' },
+    { id: 'cards', label: '卡片消息', desc: '配置并发送带操作按钮的官方卡片（金币通知 / 账号提示等）' }
+  ];
+  function renderDeskSubTabs(active) {
+    return '<div class="desk-subtabs">' + DESK_SUBTABS.map(function (t) {
+      return '<button type="button" class="desk-subtab' + (t.id === active ? ' active' : '') + '" data-desk-sub="' + t.id + '">' +
+        escapeHtml(t.label) + '</button>';
+    }).join('') + '</div>';
   }
-  function bindAssistantDeskConfig(body) {
-    var toggle = body.querySelector('[data-desk-config-toggle]');
-    if (toggle) toggle.addEventListener('click', function () { state.deskConfigOpen = !state.deskConfigOpen; renderAdmin(); });
-    var saveQuick = $('btnDeskSaveQuick');
-    if (saveQuick) saveQuick.addEventListener('click', function () {
-      var label = ($('deskQuickLabel').value || '').trim();
-      var text = ($('deskQuickText').value || '').trim();
-      var scope = $('deskQuickScope').value;
-      if (!label || !text) { showAlert('提示', '请填写快捷标题与内容', { tone: 'warn' }); return; }
-      var row = { scope: scope, label: label, text: text, sort_order: state.quickReplies.length + 1, enabled: true };
-      if (state.deskEditQuickId) row.id = state.deskEditQuickId;
-      cloudUpsert('assistant_quick_replies', row).then(function () {
-        state.deskEditQuickId = '';
-        showToast('已保存', '快捷回复已更新');
-        refreshCloudData();
-      }).catch(function (err) { showAlert('保存失败', err.message, { tone: 'danger' }); });
-    });
-    var saveAuto = $('btnDeskSaveAuto');
-    if (saveAuto) saveAuto.addEventListener('click', function () {
-      var keyword = ($('deskAutoKeyword').value || '').trim();
-      var reply = ($('deskAutoReply').value || '').trim();
-      if (!keyword || !reply) { showAlert('提示', '请填写关键词与自动回复内容', { tone: 'warn' }); return; }
-      var row = { keyword: keyword, reply: reply, sort_order: state.autoReplies.length + 1, enabled: true };
-      if (state.deskEditAutoId) row.id = state.deskEditAutoId;
-      cloudUpsert('assistant_auto_replies', row).then(function () {
-        state.deskEditAutoId = '';
-        showToast('已保存', '关键词自动回复已生效');
-        refreshCloudData();
-      }).catch(function (err) { showAlert('保存失败', err.message, { tone: 'danger' }); });
-    });
-    Array.prototype.forEach.call(body.querySelectorAll('[data-desk-edit-quick]'), function (b) {
+  function renderDeskSubPage(sub) {
+    var meta = DESK_SUBTABS.find(function (t) { return t.id === sub; }) || DESK_SUBTABS[0];
+    var head = '<div class="desk-subpage-head"><h4>' + escapeHtml(meta.label) + '</h4><p>' + escapeHtml(meta.desc) + '</p></div>';
+    var bodyHtml = '';
+    if (sub === 'adminQuick' || sub === 'userQuick') {
+      var scope = sub === 'adminQuick' ? 'admin' : 'user';
+      var rows = state.quickReplies.filter(function (r) { return (r.scope || 'admin') === scope; });
+      bodyHtml = '<div class="desk-cfg-grid"><div class="desk-cfg-list-wrap"><div class="settings-block-head"><span>已配置（' + rows.length + '）</span></div>' +
+        '<div class="desk-cfg-list">' + (rows.length ? rows.map(function (r) {
+          return '<div class="desk-cfg-item"><div class="desk-cfg-main"><strong>' + escapeHtml(r.label) + '</strong>' +
+            '<p>' + escapeHtml(r.text) + '</p></div><div class="desk-cfg-ops">' +
+            '<button type="button" class="hm-mini-btn" data-desk-edit-quick="' + escapeHtml(r.id) + '">编辑</button>' +
+            '<button type="button" class="hm-mini-btn danger" data-desk-del-quick="' + escapeHtml(r.id) + '">删除</button></div></div>';
+        }).join('') : '<p class="hint">暂无配置，可在右侧新增。</p>') + '</div></div>' +
+        '<div class="desk-cfg-form-wrap"><div class="settings-block-head"><span>' + (state.deskEditQuickId ? '编辑' : '新增') + (scope === 'admin' ? '客服回复词' : '用户提示提问词') + '</span></div>' +
+        '<div class="desk-cfg-form"><label class="field-label">显示标题</label>' +
+        '<input type="text" id="deskQuickLabel" class="text-input" maxlength="30" placeholder="' + (scope === 'admin' ? '如：版本反馈指引' : '如：金币怎么获得？') + '" />' +
+        '<label class="field-label">点击后填入 / 发送的内容</label>' +
+        '<textarea id="deskQuickText" class="text-input" rows="4" maxlength="600" placeholder="' +
+        (scope === 'admin' ? '点击该快捷词时填入客服输入框的内容…' : '成员点击该提问词后自动发送的内容…') + '"></textarea>' +
+        '<button type="button" class="primary-btn" id="btnDeskSaveQuick">' + (state.deskEditQuickId ? '保存修改' : '添加') + '</button>' +
+        (state.deskEditQuickId ? '<button type="button" class="ghost-btn" id="btnDeskCancelQuickEdit">取消编辑</button>' : '') +
+        '</div></div></div>';
+    } else if (sub === 'autoReply') {
+      bodyHtml = '<div class="desk-cfg-grid"><div class="desk-cfg-list-wrap"><div class="settings-block-head"><span>已配置（' + state.autoReplies.length + '）</span></div>' +
+        '<div class="desk-cfg-list">' + (state.autoReplies.length ? state.autoReplies.map(function (r) {
+          return '<div class="desk-cfg-item"><div class="desk-cfg-main"><div class="desk-cfg-kw"><span class="tag-badge admin">' + escapeHtml(r.keyword) + '</span>' +
+            (r.enabled === false ? '<span class="tag-badge">已停用</span>' : '') + '</div><p>' + escapeHtml(r.reply) + '</p></div>' +
+            '<div class="desk-cfg-ops"><button type="button" class="hm-mini-btn" data-desk-edit-auto="' + escapeHtml(r.id) + '">编辑</button>' +
+            '<button type="button" class="hm-mini-btn danger" data-desk-del-auto="' + escapeHtml(r.id) + '">删除</button></div></div>';
+        }).join('') : '<p class="hint">暂无关键词自动回复。</p>') + '</div></div>' +
+        '<div class="desk-cfg-form-wrap"><div class="settings-block-head"><span>' + (state.deskEditAutoId ? '编辑' : '新增') + '关键词规则</span></div>' +
+        '<div class="desk-cfg-form"><label class="field-label">触发关键词</label>' +
+        '<input type="text" id="deskAutoKeyword" class="text-input" maxlength="30" placeholder="如：反馈、金币、申诉" />' +
+        '<label class="field-label">自动回复内容</label>' +
+        '<textarea id="deskAutoReply" class="text-input" rows="4" maxlength="600" placeholder="成员留言命中关键词后，小助手自动发送的内容…"></textarea>' +
+        '<button type="button" class="primary-btn" id="btnDeskSaveAuto">' + (state.deskEditAutoId ? '保存修改' : '添加规则') + '</button>' +
+        (state.deskEditAutoId ? '<button type="button" class="ghost-btn" id="btnDeskCancelAutoEdit">取消编辑</button>' : '') +
+        '</div></div></div>';
+    } else if (sub === 'cards') {
+      var typeNames = { notice: '官方通知', coins: '金币发放', warning: '账号提醒', showcase: '作品卡片' };
+      bodyHtml = '<div class="desk-cfg-grid"><div class="desk-cfg-list-wrap"><div class="settings-block-head"><span>卡片模板（' + state.cardTemplates.length + '）</span></div>' +
+        '<div class="desk-cfg-list">' + (state.cardTemplates.length ? state.cardTemplates.map(function (t) {
+          return '<div class="desk-cfg-item"><div class="desk-cfg-main"><div class="desk-cfg-kw"><span class="tag-badge admin">' +
+            escapeHtml(typeNames[t.cardType] || '官方通知') + '</span><strong>' + escapeHtml(t.name) + '</strong>' +
+            (t.enabled ? '' : '<span class="tag-badge">已停用</span>') + '</div>' +
+            '<p><strong>' + escapeHtml(t.title) + '</strong> · ' + escapeHtml(t.body.slice(0, 100)) + '</p>' +
+            (t.actionLabel ? '<small>按钮：' + escapeHtml(t.actionLabel) + ' → ' + escapeHtml(t.actionUrl) + '</small>' : '') +
+            '</div><div class="desk-cfg-ops"><button type="button" class="hm-mini-btn" data-card-send="' + escapeHtml(t.id) + '">发送</button>' +
+            '<button type="button" class="hm-mini-btn" data-card-edit="' + escapeHtml(t.id) + '">编辑</button>' +
+            '<button type="button" class="hm-mini-btn danger" data-card-del="' + escapeHtml(t.id) + '">删除</button></div></div>';
+        }).join('') : '<p class="hint">暂无卡片模板。</p>') + '</div></div>' +
+        '<div class="desk-cfg-form-wrap"><div class="settings-block-head"><span>' + (state.deskEditCardId ? '编辑卡片模板' : '新建卡片模板') + '</span></div>' +
+        '<div class="desk-cfg-form"><label class="field-label">模板名称（后台识别用）</label>' +
+        '<input type="text" id="cardName" class="text-input" maxlength="60" placeholder="如：金币发放通知" />' +
+        '<div class="desk-cfg-row"><div><label class="field-label">卡片类型</label><select id="cardType" class="text-input">' +
+        '<option value="notice">官方通知</option><option value="coins">金币发放</option><option value="warning">账号提醒</option><option value="showcase">作品卡片</option></select></div>' +
+        '<div><label class="field-label">强调色</label><select id="cardAccent" class="text-input">' +
+        '<option value="blue">科技蓝</option><option value="amber">暖金</option><option value="red">提醒红</option><option value="green">成功绿</option></select></div></div>' +
+        '<label class="field-label">卡片标题（支持 {{coins}}、{{name}} 变量）</label>' +
+        '<input type="text" id="cardTitle" class="text-input" maxlength="120" placeholder="恭喜你收获官方发放的 {{coins}} 个金币" />' +
+        '<label class="field-label">卡片正文</label>' +
+        '<textarea id="cardBody" class="text-input" rows="3" maxlength="1000" placeholder="补充说明…"></textarea>' +
+        '<div class="desk-cfg-row"><div><label class="field-label">按钮文案（可留空）</label><input type="text" id="cardActionLabel" class="text-input" maxlength="40" placeholder="查看我的金币" /></div>' +
+        '<div><label class="field-label">按钮跳转（nav: / conv: / https://）</label><input type="text" id="cardActionUrl" class="text-input" maxlength="600" placeholder="nav:settings" /></div></div>' +
+        '<label class="setting-row"><span><strong>启用该模板</strong></span><input type="checkbox" id="cardEnabled" checked /></label>' +
+        '<button type="button" class="primary-btn" id="btnDeskSaveCard">' + (state.deskEditCardId ? '保存修改' : '添加模板') + '</button>' +
+        (state.deskEditCardId ? '<button type="button" class="ghost-btn" id="btnDeskCancelCardEdit">取消编辑</button>' : '') +
+        '</div></div></div>' +
+        '<div class="desk-cfg-send"><div class="settings-block-head"><span>快速发送卡片到成员的小助手会话</span></div>' +
+        '<div class="inline-input"><select id="cardSendUser" class="text-input">' +
+        state.members.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml((m.code ? m.code + ' · ' : '') + m.name) + '</option>'; }).join('') +
+        '</select><input type="text" id="cardSendCoins" class="text-input" style="width:110px" placeholder="金币数（可选）" />' +
+        '<button type="button" class="primary-btn" id="btnDeskSendCardNow">发送所选模板</button></div>' +
+        '<p class="hint">先点击上方某个模板的「发送」，再选择成员与金币数确认发送；变量 {{coins}} 会自动替换为金币数。</p></div>';
+    }
+    return '<div class="desk-subpage">' + head + bodyHtml + '</div>';
+  }
+  function bindDeskSubPage(body) {
+    Array.prototype.forEach.call(body.querySelectorAll('[data-desk-sub]'), function (b) {
       b.addEventListener('click', function () {
-        var r = state.quickReplies.find(function (x) { return x.id === b.getAttribute('data-desk-edit-quick'); });
-        if (!r || !$('deskQuickLabel')) return;
-        state.deskEditQuickId = r.id;
-        $('deskQuickLabel').value = r.label; $('deskQuickText').value = r.text; $('deskQuickScope').value = r.scope;
-        showToast('已载入', '修改后点击「保存快捷回复」');
+        state.deskSubTab = b.getAttribute('data-desk-sub');
+        state.deskEditQuickId = ''; state.deskEditAutoId = ''; state.deskEditCardId = '';
+        renderAdmin();
       });
     });
-    Array.prototype.forEach.call(body.querySelectorAll('[data-desk-del-quick]'), function (b) {
-      b.addEventListener('click', function () {
-        var id = b.getAttribute('data-desk-del-quick');
+    var sub = state.deskSubTab;
+    if (sub === 'adminQuick' || sub === 'userQuick') {
+      var scope = sub === 'adminQuick' ? 'admin' : 'user';
+      var saveQuick = $('btnDeskSaveQuick');
+      if (saveQuick) saveQuick.addEventListener('click', function () {
+        var label = ($('deskQuickLabel').value || '').trim();
+        var text = ($('deskQuickText').value || '').trim();
+        if (!label || !text) { showAlert('提示', '请填写标题与内容', { tone: 'warn' }); return; }
+        var row = { scope: scope, label: label, text: text, sort_order: state.quickReplies.length + 1, enabled: true };
+        if (state.deskEditQuickId) row.id = state.deskEditQuickId;
+        cloudUpsert('assistant_quick_replies', row).then(function () {
+          state.deskEditQuickId = '';
+          showToast('已保存', (scope === 'admin' ? '客服回复词' : '用户提示提问词') + '已更新');
+          refreshCloudData();
+        }).catch(function (err) { showAlert('保存失败', err.message, { tone: 'danger' }); });
+      });
+      var cancelQ = $('btnDeskCancelQuickEdit');
+      if (cancelQ) cancelQ.addEventListener('click', function () { state.deskEditQuickId = ''; renderAdmin(); });
+      Array.prototype.forEach.call(body.querySelectorAll('[data-desk-edit-quick]'), function (b) {
+        b.addEventListener('click', function () {
+          var r = state.quickReplies.find(function (x) { return x.id === b.getAttribute('data-desk-edit-quick'); });
+          if (!r || !$('deskQuickLabel')) return;
+          state.deskEditQuickId = r.id; renderAdmin();
+        });
+      });
+      Array.prototype.forEach.call(body.querySelectorAll('[data-desk-del-quick]'), function (b) {
+        b.addEventListener('click', function () {
+          var id = b.getAttribute('data-desk-del-quick');
+          askConfirm('删除配置', '确定删除这条快捷词？', { tone: 'danger' }).then(function (ok) {
+            if (!ok || !isCloud) return;
+            api('/rest/v1/assistant_quick_replies?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: cloudHeaders() })
+              .then(function () { showToast('已删除'); refreshCloudData(); });
+          });
+        });
+      });
+    } else if (sub === 'autoReply') {
+      var saveAuto = $('btnDeskSaveAuto');
+      if (saveAuto) saveAuto.addEventListener('click', function () {
+        var keyword = ($('deskAutoKeyword').value || '').trim();
+        var reply = ($('deskAutoReply').value || '').trim();
+        if (!keyword || !reply) { showAlert('提示', '请填写关键词与自动回复内容', { tone: 'warn' }); return; }
+        var row = { keyword: keyword, reply: reply, sort_order: state.autoReplies.length + 1, enabled: true };
+        if (state.deskEditAutoId) row.id = state.deskEditAutoId;
+        cloudUpsert('assistant_auto_replies', row).then(function () {
+          state.deskEditAutoId = '';
+          showToast('已保存', '关键词自动回复已生效');
+          refreshCloudData();
+        }).catch(function (err) { showAlert('保存失败', err.message, { tone: 'danger' }); });
+      });
+      var cancelA = $('btnDeskCancelAutoEdit');
+      if (cancelA) cancelA.addEventListener('click', function () { state.deskEditAutoId = ''; renderAdmin(); });
+      Array.prototype.forEach.call(body.querySelectorAll('[data-desk-edit-auto]'), function (b) {
+        b.addEventListener('click', function () {
+          var r = state.autoReplies.find(function (x) { return x.id === b.getAttribute('data-desk-edit-auto'); });
+          if (!r) return;
+          state.deskEditAutoId = r.id; renderAdmin();
+        });
+      });
+      Array.prototype.forEach.call(body.querySelectorAll('[data-desk-del-auto]'), function (b) {
+        b.addEventListener('click', function () {
+          var id = b.getAttribute('data-desk-del-auto');
+          askConfirm('删除规则', '确定删除这条关键词自动回复？', { tone: 'danger' }).then(function (ok) {
+            if (!ok || !isCloud) return;
+            api('/rest/v1/assistant_auto_replies?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: cloudHeaders() })
+              .then(function () { showToast('已删除'); refreshCloudData(); });
+          });
+        });
+      });
+    } else if (sub === 'cards') {
+      var saveCard = $('btnDeskSaveCard');
+      if (saveCard) saveCard.addEventListener('click', function () {
+        var name = ($('cardName').value || '').trim();
+        var title = ($('cardTitle').value || '').trim();
+        var row = {
+          name: name, card_type: $('cardType').value, title: title, body: ($('cardBody').value || '').trim(),
+          accent: $('cardAccent').value, action_label: ($('cardActionLabel').value || '').trim(),
+          action_url: ($('cardActionUrl').value || '').trim(), enabled: $('cardEnabled').checked,
+          sort_order: state.cardTemplates.length + 1, created_by: state.currentUser.id
+        };
+        if (!name || !title) { showAlert('提示', '请填写模板名称与卡片标题', { tone: 'warn' }); return; }
+        if (state.deskEditCardId) row.id = state.deskEditCardId;
+        cloudUpsert('card_templates', row).then(function () {
+          state.deskEditCardId = ''; showToast('已保存', '卡片模板已更新'); refreshCloudData();
+        }).catch(function (err) { showAlert('保存失败', err.message, { tone: 'danger' }); });
+      });
+      var cancelC = $('btnDeskCancelCardEdit');
+      if (cancelC) cancelC.addEventListener('click', function () { state.deskEditCardId = ''; renderAdmin(); });
+      Array.prototype.forEach.call(body.querySelectorAll('[data-card-edit]'), function (b) {
+        b.addEventListener('click', function () {
+          var t = state.cardTemplates.find(function (x) { return x.id === b.getAttribute('data-card-edit'); });
+          if (!t) return;
+          state.deskEditCardId = t.id; renderAdmin();
+          if ($('cardName')) {
+            $('cardName').value = t.name; $('cardType').value = t.cardType; $('cardTitle').value = t.title;
+            $('cardBody').value = t.body; $('cardAccent').value = t.accent;
+            $('cardActionLabel').value = t.actionLabel; $('cardActionUrl').value = t.actionUrl;
+            $('cardEnabled').checked = t.enabled !== false;
+          }
+        });
+      });
+      Array.prototype.forEach.call(body.querySelectorAll('[data-card-del]'), function (b) {
+        b.addEventListener('click', function () {
+          var id = b.getAttribute('data-card-del');
+          askConfirm('删除模板', '确定删除这张卡片模板？已发送的消息不受影响。', { tone: 'danger' }).then(function (ok) {
+            if (!ok || !isCloud) return;
+            api('/rest/v1/card_templates?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: cloudHeaders() })
+              .then(function () { showToast('已删除'); refreshCloudData(); });
+          });
+        });
+      });
+      Array.prototype.forEach.call(body.querySelectorAll('[data-card-send]'), function (b) {
+        b.addEventListener('click', function () {
+          state.cardSendTemplateId = b.getAttribute('data-card-send');
+          showToast('已选中模板', '在下方选择成员后点击「发送所选模板」');
+          var sel = $('cardSendUser'); if (sel) sel.focus();
+        });
+      });
+      var sendNow = $('btnDeskSendCardNow');
+      if (sendNow) sendNow.addEventListener('click', function () {
+        var tplId = state.cardSendTemplateId || (state.cardTemplates[0] && state.cardTemplates[0].id);
+        var userId = $('cardSendUser') && $('cardSendUser').value;
+        var coins = ($('cardSendCoins') && $('cardSendCoins').value.trim()) || '';
+        if (!tplId || !userId) { showToast('无法发送', '请先选择模板与成员'); return; }
         if (!isCloud) return;
-        api('/rest/v1/assistant_quick_replies?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: cloudHeaders() })
-          .then(function () { showToast('已删除'); refreshCloudData(); });
+        callRpc('send_card_to_user', { p_user_id: userId, p_template_id: tplId,
+          p_vars: { coins: coins, name: (memberById(userId) || {}).name || '' } },
+          '卡片已发送', '已投递到对方的小助手会话', function () {
+            if ($('cardSendCoins')) $('cardSendCoins').value = '';
+            adminLog('发送卡片消息', (state.cardTemplates.find(function (x) { return x.id === tplId; }) || {}).name || '卡片');
+          });
       });
-    });
-    Array.prototype.forEach.call(body.querySelectorAll('[data-desk-edit-auto]'), function (b) {
-      b.addEventListener('click', function () {
-        var r = state.autoReplies.find(function (x) { return x.id === b.getAttribute('data-desk-edit-auto'); });
-        if (!r || !$('deskAutoKeyword')) return;
-        state.deskEditAutoId = r.id;
-        $('deskAutoKeyword').value = r.keyword; $('deskAutoReply').value = r.reply;
-        showToast('已载入', '修改后点击「保存自动回复」');
-      });
-    });
-    Array.prototype.forEach.call(body.querySelectorAll('[data-desk-del-auto]'), function (b) {
-      b.addEventListener('click', function () {
-        var id = b.getAttribute('data-desk-del-auto');
-        if (!isCloud) return;
-        api('/rest/v1/assistant_auto_replies?id=eq.' + encodeURIComponent(id), { method: 'DELETE', headers: cloudHeaders() })
-          .then(function () { showToast('已删除'); refreshCloudData(); });
-      });
-    });
+    }
   }
   function applyFeedbackUpdate(fb, status, reply) {
     fb.status = status; fb.reply = reply; fb.reviewedAt = nowLabel();
@@ -8120,6 +8278,7 @@
       var starred = starWorkId === w.id;
       var comments = state.ccwWorkComments[w.id] || [];
       return '<article class="showcase-card" data-work="' + escapeHtml(w.id) + '">' +
+        '<button type="button" class="showcard-more" data-wact="menu" title="更多操作" aria-label="更多操作">⋯</button>' +
         '<div class="showcase-cover" data-wact="detail">' + ccwCoverHtml(w) + '<span class="showcase-open-badge">查看作品</span></div>' +
         '<div class="showcard-body">' +
         '<div class="showcard-title" data-wact="detail">' + escapeHtml(w.title) + '</div>' +
@@ -8130,7 +8289,7 @@
         '<button type="button" class="showcard-btn' + (liked ? ' active' : '') + '" data-wact="like">' + (liked ? '♥ 已赞' : '♡ 点赞') + ' ' + w.likeCount + '</button>' +
         '<button type="button" class="showcard-btn' + (starred ? ' starred' : '') + '" data-wact="star"' + (starWorkId && !starred ? ' title="今天已 Star 过其他作品"' : '') + '>' + (starred ? '★ 今日 Star' : '☆ Star') + ' ' + w.starCount + '</button>' +
         '<button type="button" class="showcard-btn" data-wact="detail">💬 ' + comments.length + '</button>' +
-        '<a class="showcard-btn go-ccw" href="' + escapeHtml(w.url) + '" target="_blank" rel="noopener">共创世界 ↗</a>' +
+        '<button type="button" class="showcard-btn" data-wact="menu" title="更多操作">⋯</button>' +
         '</div></article>';
     }).join('');
   }
@@ -8151,23 +8310,54 @@
     var liked = ((state.ccwWorkLikes[w.id] || []).indexOf(myId) >= 0);
     var starred = starWorkId === w.id;
     var comments = state.ccwWorkComments[w.id] || [];
+    var commentById = {};
+    comments.forEach(function (c) { commentById[c.id] = c; });
+    var replyTarget = commentById[state.ccwCommentReplyTo] || null;
+    var creator = memberById(w.creatorId);
     $('ccwWorkModalTitle').textContent = w.title;
+    var infoRows = [
+      { k: '共创作者', v: w.authorName || '共创世界创作者' },
+      { k: '推荐成员', v: creator ? creator.name : '团队成员' },
+      { k: '发布时间', v: formatCloudTime(w.createdAt) || '—' },
+      { k: '作品编号', v: w.oid },
+      { k: '互动数据', v: w.likeCount + ' 点赞 · ' + w.starCount + ' Star · ' + comments.length + ' 评论' }
+    ];
     box.innerHTML = '<div class="ccw-detail-cover">' + ccwCoverHtml(w) + '</div>' +
-      '<div class="ccw-detail-head"><h4>' + escapeHtml(w.title) + '</h4>' +
-      '<span class="muted">' + (w.authorAvatar ? '<img src="' + escapeHtml(w.authorAvatar) + '" style="width:18px;height:18px;border-radius:50%;vertical-align:middle;margin-right:4px" />' : '') +
-      escapeHtml(w.authorName || '共创世界创作者') + '</span></div>' +
-      (w.recommendNote ? '<div class="showcard-note" style="margin-bottom:8px">推荐语：' + escapeHtml(w.recommendNote) + '</div>' : '') +
-      (w.description ? '<p class="ccw-detail-desc">' + escapeHtml(w.description) + '</p>' : '') +
+      '<div class="ccw-detail-head"><div class="ccw-detail-title-line"><h4>' + escapeHtml(w.title) + '</h4>' +
+      '<span class="tag-badge admin">共创推荐</span></div>' +
+      '<div class="ccw-detail-author">' + (w.authorAvatar ? '<img src="' + escapeHtml(w.authorAvatar) + '" alt="" />' : '') +
+      '<span>' + escapeHtml(w.authorName || '共创世界创作者') + '</span></div></div>' +
+      '<div class="ccw-detail-info">' + infoRows.map(function (r) {
+        return '<div class="ccw-info-item"><span>' + escapeHtml(r.k) + '</span><strong>' + escapeHtml(r.v) + '</strong></div>';
+      }).join('') + '</div>' +
+      (w.recommendNote ? '<div class="ccw-detail-note"><span>推荐语</span><div>' + escapeHtml(w.recommendNote) + '</div></div>' : '') +
+      (w.description ? '<div class="ccw-detail-section"><h5>作品简介</h5><p class="ccw-detail-desc">' + escapeHtml(w.description) + '</p></div>' : '') +
       '<div class="ccw-detail-actions">' +
       '<button type="button" class="showcard-btn' + (liked ? ' active' : '') + '" data-dact="like">' + (liked ? '♥ 已点赞' : '♡ 点赞') + ' ' + w.likeCount + '</button>' +
       '<button type="button" class="showcard-btn' + (starred ? ' starred' : '') + '" data-dact="star">' + (starred ? '★ 今日已 Star' : '☆ Star（每日限 1 个）') + ' ' + w.starCount + '</button>' +
+      '<button type="button" class="showcard-btn" data-dact="menu" title="更多操作">⋯</button>' +
       '<a class="showcard-btn go-ccw" href="' + escapeHtml(w.url) + '" target="_blank" rel="noopener">前往共创世界试玩 ↗</a>' +
       '</div><div class="ccw-detail-comments"><h5>评论与建议（' + comments.length + '）</h5>' +
-      '<div class="ccw-comment-input-row"><input id="ccwCommentInput" class="text-input" maxlength="300" placeholder="写下你的建议或想法（1–300 字）" />' +
+      (replyTarget ? '<div class="ccw-reply-hint">正在回复 <strong>@' + escapeHtml(replyTarget.authorName) + '</strong>：' +
+        escapeHtml(replyTarget.content.slice(0, 40)) + '<button type="button" id="btnCancelCcwReply">取消</button></div>' : '') +
+      '<div class="ccw-comment-input-row"><input id="ccwCommentInput" class="text-input" maxlength="300" placeholder="' +
+      (replyTarget ? '回复 @' + escapeHtml(replyTarget.authorName) + '（1–300 字）' : '写下你的建议或想法（1–300 字）') + '" />' +
       '<button type="button" class="primary-btn" id="btnSendCcwComment">发送</button></div>' +
       '<div class="ccw-comment-list">' + (comments.length ? comments.map(function (c) {
-        return '<div class="ccw-comment-item"><div class="ccw-comment-meta"><span>' + escapeHtml(c.authorName) + '</span><span>' + escapeHtml(c.time) + '</span></div>' +
-          '<div class="ccw-comment-text">' + escapeHtml(c.content) + '</div></div>';
+        var cm = memberById(c.authorId) || { id: c.authorId, name: c.authorName };
+        var cliked = ((state.ccwCommentLikes[c.id] || []).indexOf(myId) >= 0);
+        var target = c.replyTo ? commentById[c.replyTo] : null;
+        var canDel = isAdmin() || c.authorId === myId;
+        return '<div class="ccw-comment-item' + (target ? ' is-reply' : '') + '">' +
+          '<div class="ccw-comment-avatar">' + avatarHtml(cm, true) + '</div>' +
+          '<div class="ccw-comment-main"><div class="ccw-comment-meta"><strong>' + escapeHtml(c.authorName) + '</strong>' +
+          '<span>' + escapeHtml(c.time) + '</span></div>' +
+          (target ? '<div class="ccw-comment-to">回复 @' + escapeHtml(target.authorName) + '</div>' : '') +
+          '<div class="ccw-comment-text">' + escapeHtml(c.content) + '</div>' +
+          '<div class="ccw-comment-ops"><button type="button" data-cact="reply" data-cid="' + escapeHtml(c.id) + '">回复</button>' +
+          '<button type="button" class="' + (cliked ? 'active' : '') + '" data-cact="like" data-cid="' + escapeHtml(c.id) + '">' + (cliked ? '♥ 已赞' : '♡ 赞') + (c.likeCount ? ' ' + c.likeCount : '') + '</button>' +
+          (canDel ? '<button type="button" class="danger" data-cact="delete" data-cid="' + escapeHtml(c.id) + '">删除</button>' : '') +
+          '</div></div></div>';
       }).join('') : '<p class="hint" style="margin:0">还没有评论，来提第一条建议吧。</p>') + '</div></div>';
   }
   function openCcwPublishModal() {
@@ -8272,13 +8462,102 @@
     if (!text) { showToast('请输入评论', '写下你的建议或想法后再发送'); return; }
     if (Array.from(text).length > 300) { showAlert('评论过长', '评论最多 300 字', { tone: 'danger' }); return; }
     if (!isCloud) return;
-    callRpc('add_ccw_showcase_comment', { p_work_id: workId, p_content: text }, null, null, function (res) {
+    callRpc('add_ccw_showcase_comment', { p_work_id: workId, p_content: text, p_reply_to: state.ccwCommentReplyTo || null }, null, null, function (res) {
       if (!res) return;
       if (!state.ccwWorkComments[workId]) state.ccwWorkComments[workId] = [];
       state.ccwWorkComments[workId].push({ id: res.id, authorId: state.currentUser.id,
-        authorName: state.currentUser.name, content: res.content, time: formatCloudTime(res.created_at) });
+        authorName: state.currentUser.name, content: res.content, replyTo: res.reply_to || '',
+        likeCount: 0, time: formatCloudTime(res.created_at) });
+      state.ccwCommentReplyTo = '';
       renderShowcase(); renderCcwWorkModal();
     });
+  }
+  function doToggleCcwCommentLike(workId, commentId) {
+    if (!isCloud) return;
+    var list = state.ccwWorkComments[workId] || [];
+    var c = list.find(function (x) { return x.id === commentId; });
+    if (!c) return;
+    var myId = state.currentUser && state.currentUser.id;
+    var liked = ((state.ccwCommentLikes[commentId] || []).indexOf(myId) >= 0);
+    callRpc('toggle_ccw_showcase_comment_like', { p_comment_id: commentId, p_like: !liked }, null, null, function (res) {
+      if (!res) return;
+      if (res.liked) state.ccwCommentLikes[commentId] = (state.ccwCommentLikes[commentId] || []).concat([myId]);
+      else state.ccwCommentLikes[commentId] = (state.ccwCommentLikes[commentId] || []).filter(function (x) { return x !== myId; });
+      c.likeCount = res.like_count;
+      renderCcwWorkModal();
+    });
+  }
+  function doDeleteCcwComment(workId, commentId) {
+    askConfirm('删除评论', '确定删除这条评论？回复它的评论将保留并显示原有文字。', { tone: 'danger' }).then(function (ok) {
+      if (!ok || !isCloud) return;
+      callRpc('delete_ccw_showcase_comment', { p_comment_id: commentId }, '评论已删除', '', function () {
+        state.ccwWorkComments[workId] = (state.ccwWorkComments[workId] || []).filter(function (x) { return x.id !== commentId; });
+        if (state.ccwCommentReplyTo === commentId) state.ccwCommentReplyTo = '';
+        renderShowcase(); renderCcwWorkModal();
+      });
+    });
+  }
+  function doDeleteCcwWork(workId) {
+    var w = ccwWorkById(workId); if (!w) return;
+    askConfirm('删除作品', '确定从共创广场移除「' + w.title + '」？该作品的点赞、Star 与评论会一并删除。', { tone: 'danger' }).then(function (ok) {
+      if (!ok || !isCloud) return;
+      callRpc('delete_ccw_showcase', { p_work_id: workId }, '作品已删除', '', function () {
+        state.ccwWorks = state.ccwWorks.filter(function (x) { return x.id !== workId; });
+        delete state.ccwWorkComments[workId]; delete state.ccwWorkLikes[workId];
+        if (state.ccwDetailId === workId) { state.ccwDetailId = null; $('ccwWorkModal').classList.add('hidden'); }
+        $('ccwMenuModal').classList.add('hidden');
+        renderShowcase();
+      });
+    });
+  }
+  function openCcwMenuModal(workId) {
+    var w = ccwWorkById(workId); if (!w) return;
+    state.ccwMenuWorkId = workId;
+    var myId = state.currentUser && state.currentUser.id;
+    var canDelete = isAdmin() || w.creatorId === myId;
+    var items = [
+      { act: 'detail', icon: '▤', label: '查看作品详情' },
+      { act: 'forward', icon: '➦', label: '转发到聊天' },
+      { act: 'open', icon: '↗', label: '前往共创世界试玩' }
+    ];
+    if (canDelete) items.push({ act: 'delete', icon: '✕', label: '删除作品', danger: true });
+    $('ccwMenuList').innerHTML = items.map(function (it) {
+      return '<button type="button" class="ccw-menu-item' + (it.danger ? ' danger' : '') + '" data-mact="' + it.act + '">' +
+        '<span class="ccw-menu-ico">' + it.icon + '</span><span>' + it.label + '</span></button>';
+    }).join('');
+    $('ccwMenuModal').classList.remove('hidden');
+  }
+  function doCcwMenuAction(act) {
+    var workId = state.ccwMenuWorkId; if (!workId) return;
+    $('ccwMenuModal').classList.add('hidden');
+    if (act === 'detail') openCcwWorkModal(workId);
+    else if (act === 'forward') openCcwForwardModal(workId);
+    else if (act === 'delete') doDeleteCcwWork(workId);
+    else if (act === 'open') { var w = ccwWorkById(workId); if (w) window.open(w.url, '_blank', 'noopener'); }
+  }
+  function openCcwForwardModal(workId) {
+    var w = ccwWorkById(workId); if (!w) return;
+    state.ccwForwardWorkId = workId;
+    $('ccwForwardHint').textContent = '将「' + w.title + '」以可点击的作品卡片发送到任意聊天。';
+    var convs = state.conversations.filter(function (c) { return !c.isAssistant; });
+    $('ccwForwardList').innerHTML = convs.length ? convs.map(function (c) {
+      return '<button type="button" class="ccw-forward-item" data-fconv="' + escapeHtml(c.id) + '">' +
+        convAvatarHtml(c) + '<span class="ccw-forward-name">' + escapeHtml(convDisplayName(c)) + '</span>' +
+        '<small>' + (c.type === 'group' ? '群聊' : '单聊') + '</small></button>';
+    }).join('') : '<p class="hint">暂无可转发的会话</p>';
+    $('ccwForwardModal').classList.remove('hidden');
+  }
+  function doForwardCcwWork(convId) {
+    var w = ccwWorkById(state.ccwForwardWorkId); if (!w || !isCloud) return;
+    var card = { type: 'showcase', title: w.title, body: (w.recommendNote || w.description || '来自共创世界编程作品推荐广场').slice(0, 300),
+      accent: 'amber', actionLabel: '前往共创世界试玩', actionUrl: w.url, cover: w.coverCropped || w.coverUrl || '' };
+    cloudSendMessage(convId, w.title, 'card', { card: card }).then(function (msg) {
+      if (!state.messages[convId]) state.messages[convId] = [];
+      state.messages[convId].push(msg);
+      $('ccwForwardModal').classList.add('hidden');
+      renderConversations(); renderChat();
+      showToast('已转发到聊天', '作品卡片已发送至「' + convDisplayName(state.conversations.find(function (c) { return c.id === convId; }) || {}) + '」');
+    }).catch(function (err) { showAlert('转发失败', err.message, { tone: 'danger' }); });
   }
   $('btnOpenCcwPublish').addEventListener('click', openCcwPublishModal);
   $('btnFetchCcwMeta').addEventListener('click', doFetchCcwMeta);
@@ -8309,13 +8588,28 @@
     if (act === 'like') doToggleCcwLike(workId);
     else if (act === 'star') doStarCcwWork(workId);
     else if (act === 'detail') openCcwWorkModal(workId);
+    else if (act === 'menu') openCcwMenuModal(workId);
   });
   $('ccwWorkBody').addEventListener('click', function (e) {
+    var cact = e.target.closest('[data-cact]');
+    if (cact && state.ccwDetailId) {
+      var ca = cact.getAttribute('data-cact'), cid = cact.getAttribute('data-cid');
+      if (ca === 'reply') {
+        state.ccwCommentReplyTo = cid;
+        renderCcwWorkModal();
+        var ci = $('ccwCommentInput'); if (ci) ci.focus();
+      } else if (ca === 'like') doToggleCcwCommentLike(state.ccwDetailId, cid);
+      else if (ca === 'delete') doDeleteCcwComment(state.ccwDetailId, cid);
+      return;
+    }
+    if (e.target.id === 'btnCancelCcwReply') { state.ccwCommentReplyTo = ''; renderCcwWorkModal(); return; }
     var actEl = e.target.closest('[data-dact]');
     if (actEl && state.ccwDetailId) {
       var act = actEl.getAttribute('data-dact');
       if (act === 'like') doToggleCcwLike(state.ccwDetailId);
       else if (act === 'star') doStarCcwWork(state.ccwDetailId);
+      else if (act === 'forward') openCcwForwardModal(state.ccwDetailId);
+      else if (act === 'menu') openCcwMenuModal(state.ccwDetailId);
       return;
     }
     if (e.target.id === 'btnSendCcwComment' && state.ccwDetailId) doAddCcwComment(state.ccwDetailId);
@@ -8325,6 +8619,12 @@
       e.preventDefault(); doAddCcwComment(state.ccwDetailId);
     }
   });
+  $('ccwMenuList').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-mact]'); if (btn) doCcwMenuAction(btn.getAttribute('data-mact'));
+  });
+  $('ccwForwardList').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-fconv]'); if (btn) doForwardCcwWork(btn.getAttribute('data-fconv'));
+  });
 
   /* ---------------- 导航与 PWA ---------------- */
   function setNav(name) {
@@ -8333,13 +8633,12 @@
     Array.prototype.forEach.call(document.querySelectorAll('.rail-btn'), function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-nav') === name);
     });
-    ['chat', 'contacts', 'announcements', 'tasks', 'notices', 'channels', 'feedback', 'shop', 'moments', 'showcase', 'teams', 'admin', 'settings'].forEach(function (n) {
+    ['chat', 'contacts', 'announcements', 'tasks', 'notices', 'feedback', 'shop', 'moments', 'showcase', 'teams', 'admin', 'settings'].forEach(function (n) {
       var el = $('page' + n.charAt(0).toUpperCase() + n.slice(1));
       if (el) el.classList.toggle('hidden', n !== name);
     });
     if (name === 'notices') { markAllNoticesRead(); renderNotices(); }
     if (name === 'announcements') renderAnnouncementFeed();
-    if (name === 'channels') renderChannels();
     if (name === 'feedback') renderFeedbackPage();
     if (name === 'shop') renderShop();
     if (name === 'moments') renderMoments();
