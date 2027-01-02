@@ -1727,6 +1727,7 @@
     refreshMyBanStatus();
     checkVersionAnnouncementPopup();
     runDailyMessageCleanup();
+    autoSyncCcwDonation({ silent: true });
   }
   /* 版本更新公告提醒：当日查看一次即不再弹；当日累计弹出 3 次也不再弹 */
   function announcementPopupStats() {
@@ -2553,7 +2554,7 @@
     { label: '欢迎与指引', text: '你好，这里是 TeamFlow 官方客服。请问有什么可以帮你？' },
     { label: '团队认证流程', text: '团队认证需管理员发放申请编号；请在「团队」页填写编号并提交企业信息，审批通过后凭编号正式创建，并按团队任期生效。' },
     { label: '举报与申诉', text: '如需举报或申诉，请提供成员 ID、发生时间与相关消息内容，管理员会在后台受理并反馈处理结果。' },
-    { label: '金币与充值', text: '金币通过 CCW 共创作品投币榜单核准后 1:1 入账，注册与签到均不赠送金币。' },
+    { label: '金币与充值', text: '先在「我的信息」绑定共创世界账号，再给指定作品投币；系统自动读取投币榜 1:1 入账，无需管理员审批。注册与签到均不赠送金币。' },
     { label: '好友与临时对话', text: '新成员加入不会自动互加好友。可在对方个人名片发起临时对话或发送好友申请，对方通过后才成为好友。' },
     { label: '稍后人工处理', text: '已收到你的留言，管理员会尽快核对并在此回复你。' }
   ];
@@ -5263,8 +5264,8 @@
       var bind = state.ccwBindings && state.ccwBindings[me.id];
       var bindText = $('settingsCcwBindText'), bindBtn = $('btnBindCcw');
       if (bindText) bindText.textContent = bind
-        ? ('已绑定：' + (bind.ccw_name || '共创世界账号') + ' · ' + bind.ccw_uid + '（累计已核准 ' + (bind.verified_donated || 0) + ' 币）')
-        : '尚未绑定，绑定后可用于投币核验与账号展示';
+        ? ('已绑定：' + (bind.ccw_name || '共创世界账号') + ' · ' + bind.ccw_uid + '（累计已自动入账 ' + (bind.verified_donated || 0) + ' 币）')
+        : '尚未绑定，绑定后给指定作品投币即可自动 1:1 入账';
       if (bindBtn) bindBtn.textContent = bind ? '查看绑定' : '去绑定';
       var heroTitle = $('settingsHeroTitle');
       if (heroTitle) {
@@ -5429,7 +5430,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.7 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.8 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5584,7 +5585,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.1.7] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.1.8] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5605,7 +5606,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.7 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.8 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -7486,7 +7487,7 @@
           var m = state.members.find(function (x) { return x.id === v.userId; }) || { name: '成员' };
           return '<div class="ledger-row"><span>' + escapeHtml(m.name) + ' · 共创 ' + escapeHtml(v.ccwUid) + ' · 核准 ' + v.approved + ' 币 <span class="muted">' + escapeHtml(v.time) + '</span></span><span class="tag-badge">' + (v.status === 'approved' ? '已入账' : '已驳回') + '</span></div>';
         }).join('') + '</div>' : '';
-      body.innerHTML = '<p class="settings-lead">充值作品：<a href="' + CCW_DONATE_URL + '" target="_blank" rel="noopener">共创世界作品 ' + CCW_WORK_OID + '</a>。按作品投币榜单核准后 1:1 入账，系统只补累计差额，同一共创账号不可换绑重复领币。</p>' +
+      body.innerHTML = '<p class="settings-lead">充值作品：<a href="' + CCW_DONATE_URL + '" target="_blank" rel="noopener">共创世界作品 ' + CCW_WORK_OID + '</a>。成员绑定共创账号后，系统自动读取作品投币榜并 1:1 补差额入账，无需人工审批；下方仅保留自动检测不可用时的手动申报与历史记录，同一共创账号不可换绑重复领币。</p>' +
         '<div class="settings-block"><div class="settings-block-head"><span>待核验申请（' + pending.length + '）</span></div>' + pendHtml + '</div>' + doneHtml;
       bindAdminTable(body);
     } else if (tab === 'reports') {
@@ -7805,7 +7806,7 @@
     var status = $('ccwBindStatus');
     if (status) status.textContent = '正在生成专属绑定口令…';
     callRpc('create_ccw_bind_challenge', {}, '', '', function (code) {
-      if (typeof code !== 'string') { if (status) status.textContent = '获取口令失败：请在 Supabase SQL Editor 执行 v2.1.7 增量补丁后重试。'; return; }
+      if (typeof code !== 'string') { if (status) status.textContent = '获取口令失败：请在 Supabase SQL Editor 执行 v2.1.8 增量补丁后重试。'; return; }
       var codeInput = $('ccwBindCode');
       if (codeInput) codeInput.value = code;
       if (status) status.textContent = '口令已生成。请打开共创世界作品，在评论区发送包含「' + code + '」的评论，然后点击「核验并绑定」。';
@@ -7842,6 +7843,7 @@
         if (b && me) state.ccwBindings[me.id] = b;
         $('ccwBindModal').classList.add('hidden');
         renderSettingsPane();
+        autoSyncCcwDonation({ silent: true });
       });
     }).catch(function (err) {
       if (manual && status) status.textContent = '核验请求失败：' + String(err && err.message || '网络异常') + '，请稍后重试';
@@ -7866,17 +7868,102 @@
       verifyCcwBind(false);
     }, 8000);
   });
+  var ccwDonationPollTimer = null, ccwAutoSyncing = false;
+  function stopCcwDonationPoll() {
+    if (ccwDonationPollTimer) { clearInterval(ccwDonationPollTimer); ccwDonationPollTimer = null; }
+  }
+  function fetchCcwDonationTotal(ccwUid) {
+    var oid = String(ccwUid || '').toLowerCase();
+    var collected = [], page = 1;
+    function nextPage() {
+      return fetch('https://community-web.ccw.site/creation_donated_record/ranking_list?page=' + page + '&perPage=100', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ creationOid: CCW_WORK_OID })
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (j) {
+        var rows = (j && j.body && j.body.rankingList && j.body.rankingList.data) || [];
+        collected = collected.concat(rows);
+        if (rows.length >= 100 && page < 5) { page++; return nextPage(); }
+        return collected.reduce(function (sum, rec) {
+          return String(rec.donatorOid || '').toLowerCase() === oid
+            ? sum + Math.max(0, Math.round(Number(rec.bucks) || 0)) : sum;
+        }, 0);
+      });
+    }
+    return nextPage();
+  }
+  function autoSyncCcwDonation(opts) {
+    opts = opts || {};
+    if (!isCloud || !state.currentUser || ccwAutoSyncing) return Promise.resolve(null);
+    var bind = state.ccwBindings && state.ccwBindings[state.currentUser.id];
+    if (!bind) {
+      if (opts.status) opts.status.textContent = '尚未绑定共创世界账号：请先在「我的信息 → 绑定共创世界账号」完成绑定，再自动检测投币。';
+      return Promise.resolve(null);
+    }
+    ccwAutoSyncing = true;
+    if (opts.status) opts.status.textContent = '正在读取共创世界作品投币榜…';
+    return fetchCcwDonationTotal(bind.ccw_uid).then(function (total) {
+      if (opts.status) opts.status.textContent = '检测到累计投币 ' + total + ' 币，正在 1:1 同步入账…';
+      return api('/rest/v1/rpc/sync_ccw_donation_auto', {
+        method: 'POST', headers: cloudHeaders(),
+        body: JSON.stringify({ p_ccw_uid: bind.ccw_uid, p_detected_donated: total })
+      });
+    }).then(function (res) {
+      var granted = Number(res && res.granted || 0);
+      var total = Number(res && res.total || 0);
+      bind.verified_donated = Math.max(Number(bind.verified_donated || 0), total);
+      if (granted > 0) {
+        var tm = state.members.find(function (x) { return x.id === state.currentUser.id; });
+        if (tm) tm.coins = (tm.coins || 0) + granted;
+        state.wallet.coins = (state.wallet.coins || 0) + granted;
+        state.wallet.ledger.unshift({ id: uid(), delta: granted, reason: 'CCW 作品投币 1:1 自动核验', time: nowLabel() });
+        updateCoinDisplays();
+        if (!$('pageShop').classList.contains('hidden')) renderShop();
+        showToast('投币已自动入账', '检测到累计投币 ' + total + ' 币，本次 1:1 入账 ' + granted + ' 金币');
+      } else if (!opts.silent) {
+        showToast('投币已是最新', '累计已核准 ' + total + ' 币，暂无新增投币');
+      }
+      if (opts.status) {
+        opts.status.textContent = '已绑定共创账号 ' + bind.ccw_uid + ' · 榜单检测到累计投币 ' + total + ' 币，已全部 1:1 入账' +
+          (granted > 0 ? '（本次 +' + granted + ' 金币）' : '') + '。';
+      }
+      if (!$('pageSettings').classList.contains('hidden')) renderSettingsPane();
+      if (isManager() && !$('pageAdmin').classList.contains('hidden')) renderAdmin();
+      scheduleRefresh();
+      return res;
+    }).catch(function (err) {
+      var msg = String(err && err.message || err);
+      if (opts.status) opts.status.textContent = '自动检测失败：' + msg + '。可稍后重试或使用下方手动申报。';
+      if (!opts.silent) showAlert('自动检测失败', msg, { tone: 'danger' });
+      return null;
+    }).then(function (r) { ccwAutoSyncing = false; return r; });
+  }
   $('btnCcwTopup').addEventListener('click', function () {
     var bind = state.ccwBindings[state.currentUser.id];
     $('ccwUidInput').value = bind ? bind.ccw_uid : '';
     $('ccwClaimInput').value = bind && bind.verified_donated ? String(bind.verified_donated) : '';
     $('ccwNoteInput').value = '';
-    $('ccwTopupStatus').textContent = bind
-      ? ('已绑定共创 ID ' + bind.ccw_uid + '，累计已核准 ' + bind.verified_donated + ' 币；再次核验只补差额。')
-      : '';
+    $('ccwManualArea').classList.add('hidden');
+    $('ccwTopupStatus').textContent = '正在读取共创世界作品投币榜…';
     $('ccwTopupModal').classList.remove('hidden');
+    stopCcwDonationPoll();
+    autoSyncCcwDonation({ status: $('ccwTopupStatus') });
+    ccwDonationPollTimer = setInterval(function () {
+      if ($('ccwTopupModal').classList.contains('hidden')) { stopCcwDonationPoll(); return; }
+      autoSyncCcwDonation({ status: $('ccwTopupStatus'), silent: true });
+    }, 10000);
   });
-  $('btnCancelCcwTopup').addEventListener('click', function () { $('ccwTopupModal').classList.add('hidden'); });
+  $('btnAutoSyncCcwDonation').addEventListener('click', function () {
+    autoSyncCcwDonation({ status: $('ccwTopupStatus') });
+  });
+  $('btnCcwManualToggle').addEventListener('click', function () {
+    $('ccwManualArea').classList.toggle('hidden');
+  });
+  $('btnCancelCcwTopup').addEventListener('click', function () {
+    stopCcwDonationPoll(); $('ccwTopupModal').classList.add('hidden');
+  });
   $('btnSubmitCcwTopup').addEventListener('click', function () {
     var ccwUid = ($('ccwUidInput').value || '').trim().toLowerCase();
     var claimed = parseInt($('ccwClaimInput').value, 10);
@@ -9182,6 +9269,7 @@
     var el = document.getElementById(id);
     if (el) el.classList.add('hidden');
     if (id === 'ccwBindModal') stopCcwBindPoll();
+    if (id === 'ccwTopupModal') stopCcwDonationPoll();
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (btn) {
     btn.addEventListener('click', function () { closeModalById(btn.getAttribute('data-close')); });

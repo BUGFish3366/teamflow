@@ -401,7 +401,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v2.1.7 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v2.1.8 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -454,7 +454,7 @@
                 <div><h3>商场</h3></div>
                 <div class="shop-wallet">
                   <div class="wallet-coin"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.8"/><path d="M8 4.8v6.4M6.2 6.3h3.6M6.2 9.5h3.6" stroke-linecap="round"/></svg><span id="shopCoinValue">0</span><small>金币</small></div>
-                  <button type="button" class="primary-btn" id="btnCcwTopup">CCW 投币 1:1 充值</button>
+                  <button type="button" class="primary-btn" id="btnCcwTopup">CCW 投币自动入账</button>
                 </div>
               </div>
               <div class="notices-filters" id="shopTabs">
@@ -709,7 +709,7 @@
                 <div class="settings-pane hidden" data-settings-pane="about">
                   <h3>更多</h3>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.1.7</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.1.8</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                   </div>
                   <div class="settings-block">
@@ -1199,24 +1199,31 @@
     </div>
   </div>
 
-  <!-- 共创世界作品投币 1:1 核验 -->
+  <!-- 共创世界作品投币 1:1 自动检测入账 -->
   <div class="modal-backdrop hidden" id="ccwTopupModal">
-    <div class="modal-card" style="width:440px">
-      <div class="modal-header"><h3>共创世界投币 1:1 核验</h3><button type="button" class="icon-btn" data-close="ccwTopupModal" title="关闭">
+    <div class="modal-card" style="width:460px">
+      <div class="modal-header"><h3>共创世界投币 1:1 自动入账</h3><button type="button" class="icon-btn" data-close="ccwTopupModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
-      <p class="hint" style="margin-top:0">在指定共创世界作品投币后提交核验，管理员按作品投币榜单核准，投多少币即入账多少金币（1:1，只补差额，不重复发放）。同一共创账号只能绑定一个 TeamFlow 账号。</p>
+      <p class="hint" style="margin-top:0">先绑定共创世界账号，再给下面的作品投币。系统直接读取作品公开投币榜，检测到你投了多少币就 1:1 入账多少金币，<strong>无需管理员审批</strong>（只补累计差额，不重复发放）。</p>
       <div class="settings-block" style="margin:12px 0"><div class="setting-row"><span><strong>投币作品</strong><small>作品 ID：6b2fdb43d78cdf713ad1ac67</small></span><a class="primary-btn" href="https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF" target="_blank" rel="noopener">去作品投币</a></div></div>
-      <label class="field-label" for="ccwUidInput">共创世界 ID 或唯一 ID</label>
-      <input id="ccwUidInput" class="text-input" placeholder="个人主页个人档案中的共创 ID" />
-      <label class="field-label" for="ccwClaimInput">你对本作品的累计投币数</label>
-      <input id="ccwClaimInput" class="text-input" type="number" min="1" step="1" placeholder="以作品投币榜单为准" />
-      <label class="field-label" for="ccwNoteInput">核验凭据 / 备注（选填）</label>
-      <input id="ccwNoteInput" class="text-input" placeholder="投币时间、作品内截图或说明" />
-      <p class="hint" id="ccwTopupStatus"></p>
-      <div class="modal-footer">
-        <button type="button" class="ghost-btn" id="btnCancelCcwTopup">取消</button>
-        <button type="button" class="primary-btn" id="btnSubmitCcwTopup">提交核验</button>
+      <div class="ccw-bind-code-box" style="margin-bottom:10px">
+        <span class="field-label" style="margin:0">自动检测结果</span>
+        <p class="hint" id="ccwTopupStatus" style="margin:6px 0 0"></p>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <button type="button" class="ghost-btn" id="btnCancelCcwTopup">关闭</button>
+        <span style="display:flex;gap:8px"><button type="button" class="ghost-btn" id="btnCcwManualToggle">手动申报（备选）</button><button type="button" class="primary-btn" id="btnAutoSyncCcwDonation">自动检测并入账</button></span>
+      </div>
+      <div id="ccwManualArea" class="hidden" style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)">
+        <p class="hint" style="margin:0 0 8px">仅在自动检测暂不可用时手动申报，仍由管理员按榜单核准。</p>
+        <label class="field-label" for="ccwUidInput">共创世界 ID 或唯一 ID</label>
+        <input id="ccwUidInput" class="text-input" placeholder="个人主页个人档案中的共创 ID" />
+        <label class="field-label" for="ccwClaimInput">你对本作品的累计投币数</label>
+        <input id="ccwClaimInput" class="text-input" type="number" min="1" step="1" placeholder="以作品投币榜单为准" />
+        <label class="field-label" for="ccwNoteInput">核验凭据 / 备注（选填）</label>
+        <input id="ccwNoteInput" class="text-input" placeholder="投币时间、作品内截图或说明" />
+        <div class="modal-footer" style="padding-bottom:0"><button type="button" class="primary-btn" id="btnSubmitCcwTopup">提交人工核验</button></div>
       </div>
     </div>
   </div>
