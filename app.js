@@ -53,7 +53,7 @@
   var INITIAL_COINS = 0; // 金币只来自共创世界作品 1:1 投币核验入账，注册不赠送
   var LOBBY_ID = '00000000-0000-4000-8000-000000000001'; // 统一大群固定 ID，与 supabase/schema.sql 保持一致
   var ASSISTANT_NAME = 'TeamFlow 小助手';
-  var APP_VERSION = 'v2.1.14';
+  var APP_VERSION = 'v2.1.15';
   var CCW_WORK_OID = '6b2fdb43d78cdf713ad1ac67';
   var CCW_DONATE_URL = 'https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF';
   var SHOP_ITEMS = [
@@ -1565,7 +1565,7 @@
             shakeWindow(); flashWindow();
             openShakeOverlay((memberById(m.sender) || {}).name || '成员', c.id, false);
           } else {
-            desktopNotice('TeamFlow', displayNameInConv(c, memberById(m.sender)) + '：' + (m.text || '[消息]').slice(0, 60));
+            desktopNotice('TeamFlow', displayNameInConv(c, memberById(m.sender)) + '：' + (messageDisplayText(m) || '[消息]').slice(0, 60));
             if (convIsFavorite(c)) flashWindow();
           }
           if (isAtAllMessage(m) && state.activeConv !== c.id) state.atAllConvs[c.id] = true;
@@ -2362,7 +2362,7 @@
     var body = last.kind === 'poll' ? '[投票] ' + (last.meta && last.meta.poll ? last.meta.poll.title : '')
       : last.kind === 'todo' ? '[群待办] ' + (last.meta && last.meta.todoTitle ? last.meta.todoTitle : '')
       : last.kind === 'forward' ? '[合并转发] ' + (last.meta && last.meta.forward ? last.meta.forward.title : '')
-      : last.meta && last.meta.fileName ? '[文件] ' + last.meta.fileName : last.text;
+      : last.meta && last.meta.fileName ? '[文件] ' + last.meta.fileName : messageDisplayText(last);
     return prefix + body;
   }
   function renderConversations() {
@@ -2511,7 +2511,11 @@
     if (m.kind === 'redpacket' && m.meta && m.meta.packet) return renderRedPacketCard(m);
     if (m.kind === 'celebrate' && m.meta && m.meta.celebrate) return renderCelebrateCard(m);
     if (m.meta && m.meta.fileName) {
-      return '<div class="bubble file-card"><span class="file-icon">' + ico('file') + '</span><div><div class="file-name">' + escapeHtml(m.meta.fileName) + '</div><div class="file-size">' + formatBytes(m.meta.fileSize) + '</div></div></div>';
+      var furl = cloudImageUrl(m.meta.fileUrl || '');
+      var finner = '<span class="file-icon">' + ico('file') + '</span><div><div class="file-name">' + escapeHtml(m.meta.fileName) + '</div><div class="file-size">' + formatBytes(m.meta.fileSize) + '</div></div>';
+      return furl
+        ? '<div class="bubble file-card"><a href="' + escapeHtml(furl) + '" target="_blank" rel="noopener" class="file-download-link">' + finner + '</a></div>'
+        : '<div class="bubble file-card">' + finner + '</div>';
     }
     var matchCls = searchQ && (m.text || '').toLowerCase().indexOf(searchQ) >= 0 ? ' match' : '';
     var rt = messageReplyTo(m);
@@ -2986,6 +2990,7 @@
     else if (msg.kind === 'announcement') fallback = '[公告] ' + (msg.text || '');
     else if (msg.meta && msg.meta.fileName) fallback = '[文件] ' + msg.meta.fileName;
     else if (msg.meta && msg.meta.forward) fallback = '[转发] ' + ((msg.meta.forward.title || msg.text || '').slice(0, 60));
+    if (!fallback && messageHasImages(msg)) fallback = '[图片]';
     state.quote = { id: msg.id, name: displayNameInConv(currentConv(), memberById(msg.sender)), text: String(msg.text || fallback || '') };
     $('quoteBar').innerHTML = '<span>引用 ' + escapeHtml(state.quote.name) + '：' + escapeHtml(state.quote.text.slice(0, 60)) + '</span><button type="button" class="icon-btn" id="btnClearQuote" title="取消引用">×</button>';
     $('quoteBar').classList.remove('hidden');
@@ -4539,19 +4544,44 @@
     if (/@[\u4e00-\u9fa5A-Za-z0-9_]*$/.test(this.value)) showMentionPicker(); else $('mentionPopover').classList.add('hidden');
     sendTypingSignal();
   });
+  $('btnImage').addEventListener('click', function () { $('imageInput').click(); });
+  $('imageInput').addEventListener('change', function () {
+    var files = this.files ? Array.prototype.slice.call(this.files) : [];
+    this.value = '';
+    if (files.length) sendChatImages(files);
+  });
+  document.addEventListener('paste', function (e) {
+    if (!state.currentUser || $('pageChat').classList.contains('hidden')) return;
+    var t = e.target;
+    if (t && t !== $('messageInput') && /^(INPUT|TEXTAREA)$/.test(t.tagName)) return;
+    var cd = e.clipboardData || window.clipboardData;
+    if (!cd || !cd.items) return;
+    var files = [];
+    Array.prototype.forEach.call(cd.items, function (it) {
+      if (it.kind === 'file' && /^image\//.test(it.type || '')) {
+        var f = it.getAsFile();
+        if (f) files.push(f);
+      }
+    });
+    if (!files.length) return;
+    e.preventDefault();
+    sendChatImages(files);
+  });
   $('btnAttach').addEventListener('click', function () { $('fileInput').click(); });
   $('fileInput').addEventListener('change', function () {
     var file = this.files && this.files[0];
+    this.value = '';
     if (!file || !state.activeConv) return;
+    if (/^image\//.test(file.type || '')) { sendChatImages([file]); return; }
     var meta = { fileName: file.name, fileSize: file.size };
     var msg = { id: uid(), sender: state.currentUser.id, text: '[文件] ' + file.name, kind: 'text', meta: meta, time: nowLabel() };
     if (isCloud) {
       var path = 'chat/' + state.currentUser.id + '/' + state.activeConv + '/' + Date.now() + '-' + file.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, '_');
+      meta.fileUrl = 'storage:' + path.slice(5);
       api('/storage/v1/object/' + path.split('/').map(encodeURIComponent).join('/'), {
         method: 'POST', headers: Object.assign({ 'Content-Type': file.type || 'application/octet-stream' }, cloudHeaders()), body: file
       }).then(function () { appendMessage(msg); }).catch(function (err) { $('syncStatus').textContent = '上传失败：' + err.message; });
     } else appendMessage(msg);
-    this.value = '';
   });
   $('btnUrge').addEventListener('click', function () {
     var conv = currentConv(); if (!conv) return;
@@ -6586,11 +6616,62 @@
   function msgAttachmentsHtml(meta) {
     var list = meta && meta.attachments;
     if (!Array.isArray(list) || !list.length) return '';
-    return '<div class="fb-images">' + list.map(function (a) {
+    return '<div class="fb-images chat-images">' + list.map(function (a) {
       var url = cloudImageUrl(typeof a === 'string' ? a : (a.url || ''));
       if (!url) return '';
-      return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" title="' + escapeHtml(a.name || '附件') + '"><img src="' + escapeHtml(url) + '" alt="附件" onerror="this.parentNode.remove()" /></a>';
+      return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" title="' + escapeHtml(a.name || '图片') + '"><img src="' + escapeHtml(url) + '" alt="图片" loading="lazy" onerror="this.parentNode.remove()" /></a>';
     }).join('') + '</div>';
+  }
+  function messageHasImages(m) {
+    return !!(m && m.meta && Array.isArray(m.meta.attachments) && m.meta.attachments.length);
+  }
+  function messageDisplayText(m) {
+    return (m && m.text) || (messageHasImages(m) ? '[图片]' : '');
+  }
+  function chatImageExt(file) {
+    var map = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/svg+xml': 'svg', 'image/avif': 'avif' };
+    if (file && map[file.type]) return map[file.type];
+    var m = file && (file.name || '').match(/\.([a-zA-Z0-9]{1,6})$/);
+    return (m && m[1].toLowerCase()) || 'png';
+  }
+  function uploadChatImage(file) {
+    if (!isCloud || !session || !state.currentUser || !file) return Promise.resolve('');
+    var ext = chatImageExt(file);
+    var path = state.currentUser.id + '/chat/' + uid() + '.' + ext;
+    return api('/storage/v1/object/chat/' + path, {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': file.type || 'image/png', 'x-upsert': 'false' }, cloudHeaders()),
+      body: file
+    }).then(function () { return 'storage:' + path; });
+  }
+  function sendChatImages(files) {
+    var list = Array.prototype.slice.call(files || []).filter(function (f) { return /^image\//.test(f.type || ''); });
+    if (!list.length) return;
+    if (!state.currentUser || !state.activeConv) { showAlert('提示', '请先进入一个会话再发送图片', { tone: 'warn' }); return; }
+    if (!isCloud) { showAlert('提示', '图片发送需要登录云端后使用', { tone: 'warn' }); return; }
+    list = list.slice(0, 6);
+    var bad = list.find(function (f) { return f.size > 10 * 1024 * 1024; });
+    if (bad) { showAlert('图片过大', '单张图片不能超过 10 MB：' + (bad.name || '剪贴板图片'), { tone: 'warn' }); return; }
+    $('syncStatus').textContent = '图片上传中…（' + list.length + ' 张）';
+    var chain = Promise.resolve();
+    list.forEach(function (file) {
+      chain = chain.then(function () {
+        return uploadChatImage(file).then(function (url) {
+          if (!url) throw new Error('未返回图片地址');
+          var name = file.name || ('粘贴图片.' + chatImageExt(file));
+          appendMessage({
+            id: uid(), sender: state.currentUser.id, text: '', kind: 'text',
+            meta: { attachments: [{ url: url, name: name }] },
+            time: nowLabel()
+          });
+          $('syncStatus').textContent = '';
+        });
+      });
+    });
+    chain.catch(function (err) {
+      $('syncStatus').textContent = '';
+      showAlert('图片发送失败', String(err && err.message || err), { tone: 'danger' });
+    });
   }
   function sendAssistantDeskMessage(cid, text, attachments) {
     if (!isCloud || !state.currentUser || !cid) return;

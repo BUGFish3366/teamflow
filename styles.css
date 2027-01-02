@@ -1222,6 +1222,11 @@ html[data-theme="dark"] .rail-btn.active[data-nav="teams"] { background: #262d4a
 .fb-images { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .fb-images a { display: inline-block; width: 76px; height: 76px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
 .fb-images img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fb-images.chat-images a { width: auto; height: auto; max-width: 240px; max-height: 240px; border: 0; background: var(--surface-soft); transition: opacity .15s; }
+.fb-images.chat-images a:hover { opacity: .88; }
+.fb-images.chat-images img { width: auto; height: auto; max-width: 240px; max-height: 240px; object-fit: contain; border-radius: 8px; }
+.file-download-link { display: flex; color: inherit; text-decoration: none; }
+.file-download-link:hover .file-name { color: var(--brand); }
 .feedback-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); margin-bottom: 10px; }
 .tag-badge.level1 { background: #ffece8; color: #d93025; border-color: #ffccc7; }
 .tag-badge.level2 { background: #fff4e5; color: #c46b00; border-color: #ffe0b2; }
