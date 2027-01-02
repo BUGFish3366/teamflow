@@ -53,6 +53,7 @@
   var INITIAL_COINS = 0; // 金币只来自共创世界作品 1:1 投币核验入账，注册不赠送
   var LOBBY_ID = '00000000-0000-4000-8000-000000000001'; // 统一大群固定 ID，与 supabase/schema.sql 保持一致
   var ASSISTANT_NAME = 'TeamFlow 小助手';
+  var APP_VERSION = 'v2.1.10';
   var CCW_WORK_OID = '6b2fdb43d78cdf713ad1ac67';
   var CCW_DONATE_URL = 'https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF';
   var SHOP_ITEMS = [
@@ -5432,7 +5433,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.8 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow ' + APP_VERSION + ' · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5587,7 +5588,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.1.8] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / ' + APP_VERSION + '] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5608,7 +5609,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.8 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow ' + APP_VERSION + ' 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -7808,7 +7809,7 @@
     var status = $('ccwBindStatus');
     if (status) status.textContent = '正在生成专属绑定口令…';
     callRpc('create_ccw_bind_challenge', {}, '', '', function (code) {
-      if (typeof code !== 'string') { if (status) status.textContent = '获取口令失败：请在 Supabase SQL Editor 执行 v2.1.8 增量补丁后重试。'; return; }
+      if (typeof code !== 'string') { if (status) status.textContent = '获取口令失败：请确认已在 Supabase SQL Editor 执行绑定共创账号相关增量补丁后重试。'; return; }
       var codeInput = $('ccwBindCode');
       if (codeInput) codeInput.value = code;
       if (status) status.textContent = '口令已生成。请打开共创世界作品，在评论区发送包含「' + code + '」的评论，然后点击「核验并绑定」。';
