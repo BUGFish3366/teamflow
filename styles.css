@@ -299,7 +299,11 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .file-icon { width: 32px; height: 32px; border-radius: 7px; background: var(--surface-hover); color: var(--text-sub); display: flex; align-items: center; justify-content: center; }
 .file-name { font-weight: 500; font-size: 12.5px; }
 .file-size { font-size: 11px; color: var(--text-sub); }
-.quote-ref { font-size: 11px; color: var(--text-sub); border-left: 2px solid #9aa3b2; padding-left: 7px; margin-bottom: 5px; }
+.quote-ref { display: flex; align-items: flex-start; gap: 6px; font-size: 11.5px; line-height: 1.45; color: var(--text-sub); background: var(--surface-soft); border-left: 2.5px solid var(--brand); border-radius: 0 6px 6px 0; padding: 5px 8px; margin-bottom: 7px; max-width: 100%; }
+.quote-ref-arrow { flex: none; display: inline-flex; align-items: center; margin-top: 1px; color: var(--brand); }
+.quote-ref-arrow svg { width: 12px; height: 12px; }
+.quote-ref-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.quote-ref-text strong { color: var(--ink); font-weight: 600; }
 .msg-actions { display: flex; align-items: center; gap: 2px; margin-top: 3px; opacity: 0; transition: opacity .15s; }
 .msg-row:hover .msg-actions { opacity: 1; }
 .msg-row.mine .msg-actions { justify-content: flex-end; }

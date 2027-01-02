@@ -53,7 +53,7 @@
   var INITIAL_COINS = 0; // 金币只来自共创世界作品 1:1 投币核验入账，注册不赠送
   var LOBBY_ID = '00000000-0000-4000-8000-000000000001'; // 统一大群固定 ID，与 supabase/schema.sql 保持一致
   var ASSISTANT_NAME = 'TeamFlow 小助手';
-  var APP_VERSION = 'v2.1.13';
+  var APP_VERSION = 'v2.1.14';
   var CCW_WORK_OID = '6b2fdb43d78cdf713ad1ac67';
   var CCW_DONATE_URL = 'https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF';
   var SHOP_ITEMS = [
@@ -1425,7 +1425,7 @@
                 return api('/rest/v1/messages?select=*&conversation_id=eq.' + encodeURIComponent(c.id) + '&order=created_at.asc&limit=200', { headers: cloudHeaders() })
                   .then(function (rows) {
                     state.assistantMessages[c.id] = (rows || []).map(function (m) {
-                      return { id: m.id, sender: m.sender_id, text: m.content, kind: m.kind, meta: m.meta, time: formatCloudTime(m.created_at), createdAt: m.created_at };
+                      return { id: m.id, sender: m.sender_id, text: m.content, kind: m.kind, meta: m.meta, replyTo: (m.meta && m.meta.reply_to) || null, time: formatCloudTime(m.created_at), createdAt: m.created_at };
                     });
                   }).catch(function () { state.assistantMessages[c.id] = []; });
               }));
@@ -1445,7 +1445,7 @@
     return api('/rest/v1/messages?select=*&conversation_id=eq.' + encodeURIComponent(conv.id) + '&order=created_at.asc&limit=200', { headers: cloudHeaders() })
       .then(function (rows) {
         state.messages[conv.id] = (rows || []).map(function (m) {
-          return { id: m.id, sender: m.sender_id, text: m.content, kind: m.kind, meta: m.meta, time: formatCloudTime(m.created_at), createdAt: m.created_at };
+          return { id: m.id, sender: m.sender_id, text: m.content, kind: m.kind, meta: m.meta, replyTo: (m.meta && m.meta.reply_to) || null, time: formatCloudTime(m.created_at), createdAt: m.created_at };
         });
       });
   }
@@ -2494,6 +2494,11 @@
         escapeHtml(c.actionUrl || '') + '"><span>' + escapeHtml(c.actionLabel) + '</span>' + arrow + '</button></div>' : '') +
       '</div>';
   }
+  function messageReplyTo(m) {
+    var r = (m && (m.replyTo || (m.meta && m.meta.reply_to))) || null;
+    if (!r || typeof r !== 'object') return null;
+    return { id: r.id || '', name: String(r.name || '成员'), text: String(r.text || '') };
+  }
   // 统一消息主体渲染：聊天区与后台「小助手会话」共用，避免卡片/公告/投票等在后台退化成纯文本气泡
   function renderMessageBody(m, conv, mine, searchQ) {
     if (m.kind === 'announcement') return renderChatAnnouncementCard(m, conv);
@@ -2509,7 +2514,8 @@
       return '<div class="bubble file-card"><span class="file-icon">' + ico('file') + '</span><div><div class="file-name">' + escapeHtml(m.meta.fileName) + '</div><div class="file-size">' + formatBytes(m.meta.fileSize) + '</div></div></div>';
     }
     var matchCls = searchQ && (m.text || '').toLowerCase().indexOf(searchQ) >= 0 ? ' match' : '';
-    var quoteHtml = m.replyTo ? '<div class="quote-ref">↩ ' + escapeHtml(m.replyTo.name) + '：' + escapeHtml(m.replyTo.text.slice(0, 60)) + '</div>' : '';
+    var rt = messageReplyTo(m);
+    var quoteHtml = rt ? '<div class="quote-ref"><span class="quote-ref-arrow">' + ico('reply') + '</span><span class="quote-ref-text"><strong>' + escapeHtml(rt.name) + '</strong>：' + escapeHtml(rt.text.slice(0, 80)) + '</span></div>' : '';
     return '<div class="bubble' + matchCls + '">' + quoteHtml + renderTextWithMentions(m.text || '') + msgAttachmentsHtml(m.meta) + '</div>';
   }
   function handleCardAction(url) {
@@ -2975,7 +2981,12 @@
     else if (act === 'recall') recallMessage(msg, conv);
   });
   function startReply(msg) {
-    state.quote = { id: msg.id, name: displayNameInConv(currentConv(), memberById(msg.sender)), text: msg.text || (msg.meta && msg.meta.fileName) || '' };
+    var fallback = '';
+    if (msg.meta && msg.meta.card) fallback = '[卡片] ' + (msg.meta.card.title || '');
+    else if (msg.kind === 'announcement') fallback = '[公告] ' + (msg.text || '');
+    else if (msg.meta && msg.meta.fileName) fallback = '[文件] ' + msg.meta.fileName;
+    else if (msg.meta && msg.meta.forward) fallback = '[转发] ' + ((msg.meta.forward.title || msg.text || '').slice(0, 60));
+    state.quote = { id: msg.id, name: displayNameInConv(currentConv(), memberById(msg.sender)), text: String(msg.text || fallback || '') };
     $('quoteBar').innerHTML = '<span>引用 ' + escapeHtml(state.quote.name) + '：' + escapeHtml(state.quote.text.slice(0, 60)) + '</span><button type="button" class="icon-btn" id="btnClearQuote" title="取消引用">×</button>';
     $('quoteBar').classList.remove('hidden');
     $('btnClearQuote').addEventListener('click', function () { state.quote = null; $('quoteBar').classList.add('hidden'); });
@@ -4462,11 +4473,15 @@
     $('messageInput').value = '';
     $('emojiPicker').classList.add('hidden'); $('mentionPopover').classList.add('hidden');
     $('quoteBar').classList.add('hidden');
+    var rt = state.quote ? { id: state.quote.id || '', name: String(state.quote.name || '成员'), text: String(state.quote.text || '') } : null;
+    var meta = {};
+    if (rt) meta.reply_to = rt;
+    if (conv.isAssistant && isManager() && can('assistant.reply')) meta.assistant = true;
     var msg = {
       id: uid(), sender: state.currentUser.id, text: text, kind: 'text', time: nowLabel(),
-      replyTo: state.quote ? { name: state.quote.name, text: state.quote.text } : null
+      meta: Object.keys(meta).length ? meta : null,
+      replyTo: rt
     };
-    if (conv.isAssistant && isManager() && can('assistant.reply')) msg.meta = { assistant: true };
     state.quote = null;
     appendMessage(msg);
     $('syncStatus').textContent = '';
