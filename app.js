@@ -53,7 +53,7 @@
   var INITIAL_COINS = 0; // 金币只来自共创世界作品 1:1 投币核验入账，注册不赠送
   var LOBBY_ID = '00000000-0000-4000-8000-000000000001'; // 统一大群固定 ID，与 supabase/schema.sql 保持一致
   var ASSISTANT_NAME = 'TeamFlow 小助手';
-  var APP_VERSION = 'v2.1.12';
+  var APP_VERSION = 'v2.1.13';
   var CCW_WORK_OID = '6b2fdb43d78cdf713ad1ac67';
   var CCW_DONATE_URL = 'https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF';
   var SHOP_ITEMS = [
@@ -3516,8 +3516,8 @@
   }
   function upsertGroupMember(conv, userId, patch) {
     var row = Object.assign({ conversation_id: conv.id, user_id: userId }, patch || {});
-    if (isCloud) cloudUpsert('conversation_members', row).catch(function () {});
-      }
+    return isCloud ? cloudUpsert('conversation_members', row) : Promise.resolve([]);
+  }
   function syncDetailToggle() {
     var panel = $('detailPanel'), btn = $('btnToggleDetail');
     if (btn && panel) btn.classList.toggle('active', !panel.classList.contains('hidden'));
@@ -3855,10 +3855,18 @@
         if (isGroupOwner(conv) && !isMe && x.role !== '群主') {
           arr.push({ id: 'role', label: x.role === '管理员' ? '撤销管理员' : '设为管理员', icon: 'shield', run: function () {
             conv.memberRoles = conv.memberRoles || {};
-            var next = conv.memberRoles[id] === 'admin' ? 'member' : 'admin';
+            var prev = conv.memberRoles[id];
+            var next = prev === 'admin' ? 'member' : 'admin';
             conv.memberRoles[id] = next;
-            upsertGroupMember(conv, id, { role: next });
             renderGroupSettings();
+            upsertGroupMember(conv, id, { role: next }).then(function () {
+              showToast('群管理员已更新', next === 'admin' ? '已设为群管理员' : '已撤销群管理员');
+              scheduleRefresh();
+            }).catch(function (err) {
+              if (prev === undefined) delete conv.memberRoles[id]; else conv.memberRoles[id] = prev;
+              renderGroupSettings();
+              showAlert('设置群管理员失败', String(err && err.message || err), { tone: 'danger' });
+            });
           } });
         }
         if (canPokeTarget(id, conv)) arr.push({ id: 'poke', label: '戳一戳', icon: 'poke', run: function () { pokeMember(id, conv); } });
@@ -3881,10 +3889,18 @@
             renderGroupSettings();
           } else if (act === 'role') {
             conv.memberRoles = conv.memberRoles || {};
-            var next = conv.memberRoles[id] === 'admin' ? 'member' : 'admin';
+            var prevRole = conv.memberRoles[id];
+            var next = prevRole === 'admin' ? 'member' : 'admin';
             conv.memberRoles[id] = next;
-            upsertGroupMember(conv, id, { role: next });
             renderGroupSettings();
+            upsertGroupMember(conv, id, { role: next }).then(function () {
+              showToast('群管理员已更新', next === 'admin' ? '已设为群管理员' : '已撤销群管理员');
+              scheduleRefresh();
+            }).catch(function (err) {
+              if (prevRole === undefined) delete conv.memberRoles[id]; else conv.memberRoles[id] = prevRole;
+              renderGroupSettings();
+              showAlert('设置群管理员失败', String(err && err.message || err), { tone: 'danger' });
+            });
           } else if (act === 'remove') {
             askConfirm('移出群聊', '确定将 ' + memberById(id).name + ' 移出本群？', { tone: 'danger' }).then(function (ok) {
               if (!ok) return;
@@ -3947,8 +3963,8 @@
           conv.memberRoles = conv.memberRoles || {};
           conv.memberRoles[oldId] = 'member';
           conv.memberRoles[nextId] = 'owner';
-          upsertGroupMember(conv, oldId, { role: 'member' });
-          upsertGroupMember(conv, nextId, { role: 'owner' });
+          upsertGroupMember(conv, oldId, { role: 'member' }).catch(function () {});
+          upsertGroupMember(conv, nextId, { role: 'owner' }).catch(function () {});
           saveConvSettings(conv);
           appendMessage({ id: uid(), sender: myId, text: memberById(oldId).name + ' 已将群主转让给 ' + memberById(nextId).name, kind: 'system', time: nowLabel(), meta: { system_event: 'group.owner_changed' } });
         });
@@ -7673,10 +7689,23 @@
               renderAdmin(); scheduleRefresh();
             }).catch(function (err) { showAlert('操作失败', err.message, { tone: 'danger' }); });
         } else if (act === 'role' && m) {
-          m.role = m.role === 'admin' ? 'member' : 'admin';
-          cloudUpsert('profiles', { id: m.id, role: m.role }).catch(function () {});
-          adminLog('调整角色', (visibleEmail(m) || m.name) + ' → ' + m.role);
-          renderAdmin();
+          var nextRole = m.role === 'admin' ? 'member' : 'admin';
+          api('/rest/v1/rpc/admin_set_member_role', {
+            method: 'POST', headers: cloudHeaders(),
+            body: JSON.stringify({ p_user_id: m.id, p_role: nextRole })
+          }).then(function () {
+            m.role = nextRole;
+            state.auditLogs.unshift({ id: uid(), action: '调整角色',
+              detail: (visibleEmail(m) || m.name) + ' → ' + nextRole, time: nowLabel(),
+              admin: state.currentUser ? state.currentUser.name : '', adminId: state.currentUser && state.currentUser.id,
+              actorRole: 'owner', actorCode: (state.currentUser && state.currentUser.code) || '' });
+            state.auditLogs = state.auditLogs.slice(0, 100);
+            renderAdmin();
+            showToast('角色已更新', m.name + ' 现为' + (nextRole === 'admin' ? '管理员' : '普通成员'));
+          }).catch(function (err) {
+            showAlert('设置管理员失败', String(err && err.message || err), { tone: 'danger' });
+            scheduleRefresh();
+          });
         } else if (act === 'mute' && c) {
           c.slowMode = !c.slowMode;
           if (isCloud) cloudUpsert('conversations', { id: c.id, slow_mode: !!c.slowMode }).catch(function () {});
