@@ -3885,3 +3885,301 @@ create view public.public_profiles as
               then email else null end as email
   from public.profiles;
 grant select on public.public_profiles to authenticated;
+/* ============================================================
+ * TeamFlow v2.1.5 增量补丁（可重复执行，不删任何业务数据）
+ * 同一用户在同一聊群，每天（Asia/Shanghai）最多 20 次强提醒，
+ * 覆盖：强提醒消息、@全体成员、强提醒群公告，防止刷屏。
+ * 用法：Supabase 控制台 → SQL Editor → 全文粘贴后点 Run
+ * ============================================================ */
+
+create or replace function public.enforce_urge_daily_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_day_start timestamptz := ((now() at time zone 'Asia/Shanghai')::date)::timestamp at time zone 'Asia/Shanghai';
+  v_used int;
+begin
+  if new.sender_id is null or new.conversation_id is null then return new; end if;
+
+  if not (
+    coalesce((new.meta ->> 'urgent')::boolean, false)
+    or coalesce((new.meta ->> 'atAll')::boolean, false)
+    or (new.kind in ('text', 'system') and (new.content ~ '@全体成员' or new.content ~ '@所有人'))
+  ) then return new; end if;
+
+  select count(*) into v_used
+    from public.messages m
+   where m.sender_id = new.sender_id
+     and m.conversation_id = new.conversation_id
+     and m.created_at >= v_day_start
+     and m.created_at < v_day_start + interval '1 day'
+     and (
+       coalesce((m.meta ->> 'urgent')::boolean, false)
+       or coalesce((m.meta ->> 'atAll')::boolean, false)
+       or (m.kind in ('text', 'system') and (m.content ~ '@全体成员' or m.content ~ '@所有人'))
+     );
+
+  if v_used >= 20 then
+    raise exception 'URGE_DAILY_LIMIT: 你今天在该群已用满 20 次强提醒，请明天再试';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_urge_daily_limit on public.messages;
+create trigger trg_urge_daily_limit before insert on public.messages
+  for each row execute function public.enforce_urge_daily_limit();
+
+select 'TeamFlow v2.1.5 patch applied' as status;
+/* ============================================================
+ * TeamFlow v2.1.6 增量补丁（可重复执行，不删任何业务数据）
+ * 1) 账号安全告警开关与改密时间记录
+ * 2) 共创世界账号「评论口令核验」绑定所需的口令表与 RPC
+ * 用法：Supabase 控制台 → SQL Editor → 全文粘贴后点 Run
+ * ============================================================ */
+
+alter table public.profiles add column if not exists security_email_alert boolean not null default true;
+alter table public.profiles add column if not exists password_changed_at timestamptz;
+
+create table if not exists public.ccw_bind_challenges (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  code text not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+alter table public.ccw_bind_challenges enable row level security;
+drop policy if exists "ccw challenges read own" on public.ccw_bind_challenges;
+create policy "ccw challenges read own" on public.ccw_bind_challenges for select to authenticated
+  using (auth.uid() = user_id);
+
+create or replace function public.create_ccw_bind_challenge()
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_code text;
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception '请先登录'; end if;
+  if exists (select 1 from public.ccw_bindings where user_id = v_uid) then
+    raise exception '你已绑定共创世界账号，不可重复绑定';
+  end if;
+  v_code := 'TF-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
+  insert into public.ccw_bind_challenges(user_id, code, expires_at)
+  values (v_uid, v_code, now() + interval '15 minutes')
+  on conflict (user_id) do update
+    set code = excluded.code, expires_at = excluded.expires_at, created_at = now();
+  return v_code;
+end;
+$$;
+
+create or replace function public.bind_ccw_account(
+  p_code text, p_ccw_uid text, p_ccw_name text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_oid text := lower(btrim(coalesce(p_ccw_uid, '')));
+  v_name text := left(btrim(coalesce(p_ccw_name, '')), 60);
+begin
+  if v_uid is null then raise exception '请先登录'; end if;
+  if v_oid !~ '^[a-f0-9]{24}$' then raise exception '共创账号 ID 格式不正确'; end if;
+  if not exists (select 1 from public.ccw_bind_challenges
+                  where user_id = v_uid
+                    and code = upper(btrim(coalesce(p_code, '')))
+                    and expires_at > now()) then
+    raise exception '绑定口令已失效，请重新获取';
+  end if;
+  if exists (select 1 from public.ccw_bindings where ccw_uid = v_oid and user_id <> v_uid) then
+    raise exception '该共创世界账号已被其他成员绑定';
+  end if;
+  if exists (select 1 from public.ccw_bindings where user_id = v_uid) then
+    raise exception '你已绑定共创世界账号，不可换绑';
+  end if;
+  insert into public.ccw_bindings(user_id, ccw_uid, ccw_name, verified_donated, updated_at)
+  values (v_uid, v_oid, v_name, 0, now());
+  delete from public.ccw_bind_challenges where user_id = v_uid;
+  return (select to_jsonb(b) from public.ccw_bindings b where b.user_id = v_uid);
+end;
+$$;
+
+grant execute on function public.create_ccw_bind_challenge() to authenticated;
+grant execute on function public.bind_ccw_account(text, text, text) to authenticated;
+
+select 'TeamFlow v2.1.6 patch applied' as status;
+/* ============================================================
+ * TeamFlow v2.1.8 增量补丁（可重复执行，不删任何业务数据）
+ * 共创世界投币自动检测：按已绑定共创账号汇总作品投币榜，
+ * 服务端只补累计差额 1:1 入账，无需管理员审批，不重复发放。
+ * 用法：Supabase 控制台 → SQL Editor → 全文粘贴后点 Run
+ * ============================================================ */
+
+create or replace function public.sync_ccw_donation_auto(
+  p_ccw_uid text,
+  p_detected_donated integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_oid text := lower(btrim(coalesce(p_ccw_uid, '')));
+  v_total integer := coalesce(p_detected_donated, 0);
+  v_bind public.ccw_bindings%rowtype;
+  v_delta integer;
+begin
+  if v_uid is null then raise exception '请先登录'; end if;
+  if v_oid !~ '^[a-f0-9]{24}$' then raise exception '共创账号 ID 格式不正确'; end if;
+  if v_total < 0 then raise exception '投币数不能为负数'; end if;
+
+  select * into v_bind from public.ccw_bindings where user_id = v_uid for update;
+  if not found then raise exception '请先绑定共创世界账号'; end if;
+  if v_bind.ccw_uid <> v_oid then raise exception '共创账号与已绑定账号不一致'; end if;
+
+  v_delta := greatest(0, v_total - coalesce(v_bind.verified_donated, 0));
+  if v_delta = 0 then
+    return jsonb_build_object('granted', 0, 'total', coalesce(v_bind.verified_donated, 0), 'user_id', v_uid);
+  end if;
+
+  update public.ccw_bindings
+    set verified_donated = v_total, updated_at = now()
+    where user_id = v_uid;
+  update public.profiles
+    set ccw_verified_donated = greatest(coalesce(ccw_verified_donated, 0), v_total)
+    where id = v_uid;
+
+  perform public.apply_coin_delta(v_uid, v_delta, 'CCW 作品投币 1:1 自动核验');
+
+  insert into public.ccw_donation_verifications(
+    user_id, ccw_uid, claimed_donated, approved_donated, status,
+    note, created_by, reviewed_by, reviewed_at
+  ) values (
+    v_uid, v_oid, v_total, v_total, 'approved',
+    '自动读取共创世界作品投币榜入账', v_uid, v_uid, now()
+  );
+
+  return jsonb_build_object('granted', v_delta, 'total', v_total, 'user_id', v_uid);
+end;
+$$;
+
+grant execute on function public.sync_ccw_donation_auto(text, integer) to authenticated;
+
+select 'TeamFlow v2.1.8 patch applied' as status;
+/* ============================================================
+ * TeamFlow v2.1.9 增量补丁（可重复执行，不删任何业务数据）
+ * 1) 新增仅 service_role 可执行的投币入账 RPC，配合 Edge Function
+ *    sync-ccw-donation 服务端代查共创世界作品投币榜；
+ * 2) 撤销客户端对旧 RPC sync_ccw_donation_auto 的执行权限，
+ *    杜绝伪造 detected_donated 直接入账；
+ * 3) 收口 apply_coin_delta：客户端改走 client_apply_coin_delta，
+ *    普通成员不可自行调用 RPC 给自己增加金币（消费扣币不受影响）。
+ * 用法：Supabase 控制台 → SQL Editor → 全文粘贴后点 Run
+ * ============================================================ */
+
+-- 1) 服务端权威入账：仅由 Edge Function 用 service_role 调用
+create or replace function public.sync_ccw_donation_server(
+  p_user_id uuid,
+  p_detected_donated integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := p_user_id;
+  v_oid text;
+  v_total integer := greatest(0, coalesce(p_detected_donated, 0));
+  v_bind public.ccw_bindings%rowtype;
+  v_delta integer;
+  v_prev_sub text;
+begin
+  if v_uid is null then raise exception '缺少用户 ID'; end if;
+  if v_total < 0 or v_total > 10000000 then raise exception '投币数超出合理范围'; end if;
+
+  select * into v_bind from public.ccw_bindings where user_id = v_uid for update;
+  if not found then raise exception '请先绑定共创世界账号'; end if;
+  v_oid := lower(btrim(coalesce(v_bind.ccw_uid, '')));
+  if v_oid !~ '^[a-f0-9]{24}$' then raise exception '共创账号 ID 格式不正确'; end if;
+
+  v_delta := greatest(0, v_total - coalesce(v_bind.verified_donated, 0));
+  if v_delta = 0 then
+    return jsonb_build_object('granted', 0, 'total', coalesce(v_bind.verified_donated, 0), 'user_id', v_uid);
+  end if;
+
+  update public.ccw_bindings
+    set verified_donated = v_total, updated_at = now()
+    where user_id = v_uid;
+  update public.profiles
+    set ccw_verified_donated = greatest(coalesce(ccw_verified_donated, 0), v_total)
+    where id = v_uid;
+
+  -- service_role 上下文下 auth.uid() 为空，临时设置 JWT claim 以复用原子金币入账逻辑
+  v_prev_sub := current_setting('request.jwt.claim.sub', true);
+  perform set_config('request.jwt.claim.sub', v_uid::text, true);
+  perform public.apply_coin_delta(v_uid, v_delta, 'CCW 作品投币 1:1 服务端核验');
+  perform set_config('request.jwt.claim.sub', coalesce(v_prev_sub, ''), true);
+
+  insert into public.ccw_donation_verifications(
+    user_id, ccw_uid, claimed_donated, approved_donated, status,
+    note, created_by, reviewed_by, reviewed_at
+  ) values (
+    v_uid, v_oid, v_total, v_total, 'approved',
+    '服务端代查共创世界作品投币榜 1:1 入账', v_uid, v_uid, now()
+  );
+
+  return jsonb_build_object('granted', v_delta, 'total', v_total, 'user_id', v_uid);
+end;
+$$;
+
+revoke all on function public.sync_ccw_donation_server(uuid, integer) from public, anon, authenticated;
+grant execute on function public.sync_ccw_donation_server(uuid, integer) to service_role;
+
+-- 2) 旧版「客户端上报检测值」RPC 不再对浏览器开放，只保留服务端兼容
+revoke all on function public.sync_ccw_donation_auto(text, integer) from public, anon, authenticated;
+grant execute on function public.sync_ccw_donation_auto(text, integer) to service_role;
+
+-- 3) 客户端金币 RPC 收口：本人消费扣币自由，正向入账须有 user.coins 管理权限
+create or replace function public.client_apply_coin_delta(
+  p_user_id uuid,
+  p_delta integer,
+  p_reason text default ''
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception '请先登录'; end if;
+  if v_uid <> p_user_id and not public.has_permission('user.coins') then
+    raise exception 'Forbidden';
+  end if;
+  if p_delta > 0 and not public.has_permission('user.coins') then
+    raise exception '金币入账须经服务端核验';
+  end if;
+  return public.apply_coin_delta(p_user_id, p_delta, p_reason);
+end;
+$$;
+
+revoke all on function public.client_apply_coin_delta(uuid, integer, text) from public, anon;
+grant execute on function public.client_apply_coin_delta(uuid, integer, text) to authenticated;
+
+-- 原子入账函数仅供内部 security definer 函数与服务端调用
+revoke all on function public.apply_coin_delta(uuid, integer, text) from public, anon, authenticated;
+grant execute on function public.apply_coin_delta(uuid, integer, text) to service_role;
+
+select 'TeamFlow v2.1.9 patch applied' as status;

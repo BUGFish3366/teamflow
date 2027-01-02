@@ -1103,7 +1103,7 @@
     return api('/auth/v1/otp', { method: 'POST', body: JSON.stringify({ email: email, create_user: false }) });
   }
   function cloudApplyCoins(userId, delta, reason) {
-    return api('/rest/v1/rpc/apply_coin_delta', {
+    return api('/rest/v1/rpc/client_apply_coin_delta', {
       method: 'POST', headers: cloudHeaders(),
       body: JSON.stringify({ p_user_id: userId, p_delta: delta, p_reason: reason || '金币变动' })
     });
@@ -7487,7 +7487,7 @@
           var m = state.members.find(function (x) { return x.id === v.userId; }) || { name: '成员' };
           return '<div class="ledger-row"><span>' + escapeHtml(m.name) + ' · 共创 ' + escapeHtml(v.ccwUid) + ' · 核准 ' + v.approved + ' 币 <span class="muted">' + escapeHtml(v.time) + '</span></span><span class="tag-badge">' + (v.status === 'approved' ? '已入账' : '已驳回') + '</span></div>';
         }).join('') + '</div>' : '';
-      body.innerHTML = '<p class="settings-lead">充值作品：<a href="' + CCW_DONATE_URL + '" target="_blank" rel="noopener">共创世界作品 ' + CCW_WORK_OID + '</a>。成员绑定共创账号后，系统自动读取作品投币榜并 1:1 补差额入账，无需人工审批；下方仅保留自动检测不可用时的手动申报与历史记录，同一共创账号不可换绑重复领币。</p>' +
+      body.innerHTML = '<p class="settings-lead">充值作品：<a href="' + CCW_DONATE_URL + '" target="_blank" rel="noopener">共创世界作品 ' + CCW_WORK_OID + '</a>。成员绑定共创账号后，服务端自动代查作品投币榜并 1:1 补差额入账，无需人工审批；下方仅保留自动检测不可用时的手动申报与历史记录，同一共创账号不可换绑重复领币。</p>' +
         '<div class="settings-block"><div class="settings-block-head"><span>待核验申请（' + pending.length + '）</span></div>' + pendHtml + '</div>' + doneHtml;
       bindAdminTable(body);
     } else if (tab === 'reports') {
@@ -7872,27 +7872,14 @@
   function stopCcwDonationPoll() {
     if (ccwDonationPollTimer) { clearInterval(ccwDonationPollTimer); ccwDonationPollTimer = null; }
   }
-  function fetchCcwDonationTotal(ccwUid) {
-    var oid = String(ccwUid || '').toLowerCase();
-    var collected = [], page = 1;
-    function nextPage() {
-      return fetch('https://community-web.ccw.site/creation_donated_record/ranking_list?page=' + page + '&perPage=100', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ creationOid: CCW_WORK_OID })
-      }).then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
-      }).then(function (j) {
-        var rows = (j && j.body && j.body.rankingList && j.body.rankingList.data) || [];
-        collected = collected.concat(rows);
-        if (rows.length >= 100 && page < 5) { page++; return nextPage(); }
-        return collected.reduce(function (sum, rec) {
-          return String(rec.donatorOid || '').toLowerCase() === oid
-            ? sum + Math.max(0, Math.round(Number(rec.bucks) || 0)) : sum;
-        }, 0);
-      });
-    }
-    return nextPage();
+  function callCcwSyncFunction() {
+    // 只传登录态，榜单查询与金额汇总全部在服务端 Edge Function 完成，前端无法伪造投币数
+    return api('/functions/v1/sync-ccw-donation', {
+      method: 'POST', headers: cloudHeaders(), body: '{}'
+    }).then(function (res) {
+      if (!res || res.ok === false) throw new Error((res && res.error) || '服务端代查失败');
+      return res;
+    });
   }
   function autoSyncCcwDonation(opts) {
     opts = opts || {};
@@ -7903,30 +7890,25 @@
       return Promise.resolve(null);
     }
     ccwAutoSyncing = true;
-    if (opts.status) opts.status.textContent = '正在读取共创世界作品投币榜…';
-    return fetchCcwDonationTotal(bind.ccw_uid).then(function (total) {
-      if (opts.status) opts.status.textContent = '检测到累计投币 ' + total + ' 币，正在 1:1 同步入账…';
-      return api('/rest/v1/rpc/sync_ccw_donation_auto', {
-        method: 'POST', headers: cloudHeaders(),
-        body: JSON.stringify({ p_ccw_uid: bind.ccw_uid, p_detected_donated: total })
-      });
-    }).then(function (res) {
+    if (opts.status) opts.status.textContent = '服务端正在代查共创世界作品投币榜…';
+    return callCcwSyncFunction().then(function (res) {
       var granted = Number(res && res.granted || 0);
       var total = Number(res && res.total || 0);
+      var detected = Number(res && res.detected !== undefined ? res.detected : total);
       bind.verified_donated = Math.max(Number(bind.verified_donated || 0), total);
       if (granted > 0) {
         var tm = state.members.find(function (x) { return x.id === state.currentUser.id; });
         if (tm) tm.coins = (tm.coins || 0) + granted;
         state.wallet.coins = (state.wallet.coins || 0) + granted;
-        state.wallet.ledger.unshift({ id: uid(), delta: granted, reason: 'CCW 作品投币 1:1 自动核验', time: nowLabel() });
+        state.wallet.ledger.unshift({ id: uid(), delta: granted, reason: 'CCW 作品投币 1:1 服务端核验', time: nowLabel() });
         updateCoinDisplays();
         if (!$('pageShop').classList.contains('hidden')) renderShop();
-        showToast('投币已自动入账', '检测到累计投币 ' + total + ' 币，本次 1:1 入账 ' + granted + ' 金币');
+        showToast('投币已自动入账', '服务端检测到累计投币 ' + detected + ' 币，本次 1:1 入账 ' + granted + ' 金币');
       } else if (!opts.silent) {
         showToast('投币已是最新', '累计已核准 ' + total + ' 币，暂无新增投币');
       }
       if (opts.status) {
-        opts.status.textContent = '已绑定共创账号 ' + bind.ccw_uid + ' · 榜单检测到累计投币 ' + total + ' 币，已全部 1:1 入账' +
+        opts.status.textContent = '已绑定共创账号 ' + bind.ccw_uid + ' · 服务端检测到累计投币 ' + detected + ' 币，已全部 1:1 入账' +
           (granted > 0 ? '（本次 +' + granted + ' 金币）' : '') + '。';
       }
       if (!$('pageSettings').classList.contains('hidden')) renderSettingsPane();
@@ -7935,8 +7917,8 @@
       return res;
     }).catch(function (err) {
       var msg = String(err && err.message || err);
-      if (opts.status) opts.status.textContent = '自动检测失败：' + msg + '。可稍后重试或使用下方手动申报。';
-      if (!opts.silent) showAlert('自动检测失败', msg, { tone: 'danger' });
+      if (opts.status) opts.status.textContent = '服务端代查失败：' + msg + '。可稍后重试或使用下方手动申报。';
+      if (!opts.silent) showAlert('服务端代查失败', msg, { tone: 'danger' });
       return null;
     }).then(function (r) { ccwAutoSyncing = false; return r; });
   }
@@ -7946,7 +7928,7 @@
     $('ccwClaimInput').value = bind && bind.verified_donated ? String(bind.verified_donated) : '';
     $('ccwNoteInput').value = '';
     $('ccwManualArea').classList.add('hidden');
-    $('ccwTopupStatus').textContent = '正在读取共创世界作品投币榜…';
+    $('ccwTopupStatus').textContent = '服务端正在代查共创世界作品投币榜…';
     $('ccwTopupModal').classList.remove('hidden');
     stopCcwDonationPoll();
     autoSyncCcwDonation({ status: $('ccwTopupStatus') });

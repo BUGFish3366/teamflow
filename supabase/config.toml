@@ -1,0 +1,4 @@
+project_id = "xnleiiimbispbruaxwqd"
+
+[functions.sync-ccw-donation]
+verify_jwt = true
