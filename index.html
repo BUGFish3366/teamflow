@@ -183,6 +183,9 @@
                   <button type="button" class="icon-btn hidden" id="btnGroupCelebrate" title="群内庆祝">
                     <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.2 11.7 7l4.8 1.7-4.8 1.7L10 15.2 8.3 10.4 3.5 8.7 8.3 7z"/><path d="m15.8 13 .7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>
                   </button>
+                  <button type="button" class="icon-btn hidden" id="btnGroupFiles" title="群文件">
+                    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 6.2a1.4 1.4 0 0 1 1.4-1.4h3.5l1.7 2h6.4a1.4 1.4 0 0 1 1.4 1.4v7.2a1.4 1.4 0 0 1-1.4 1.4H4.2a1.4 1.4 0 0 1-1.4-1.4z"/><path d="M2.8 8.6h14.4"/></svg>
+                  </button>
                   <button type="button" class="icon-btn" id="btnShake" title="震动提醒">
                     <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.2" y="3" width="7.6" height="14" rx="1.6"/><path d="M3.4 6.2c-.9 1.1-.9 2.4 0 3.5M3.4 10.8c-.9 1.1-.9 2.4 0 3.5M16.6 6.2c.9 1.1.9 2.4 0 3.5M16.6 10.8c.9 1.1.9 2.4 0 3.5"/><path d="M9 14.6h2"/></svg>
                   </button>
@@ -405,7 +408,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v2.1.17 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v2.1.18 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -713,7 +716,7 @@
                 <div class="settings-pane hidden" data-settings-pane="about">
                   <h3>更多</h3>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.1.17</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.1.18</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                   </div>
                   <div class="settings-block">
@@ -1084,7 +1087,7 @@
         <span class="hint" id="gfUploadHint">单文件最大 50 MB，仅本群成员可见</span>
       </div>
       <div class="gf-file-list" id="gfFileList"></div>
-      <div class="gf-foot-note">免费临时存储：3 小时后自动清理全部文件；升级套餐可延长至 24 小时 / 7 天 / 30 天。</div>
+      <div class="gf-foot-note">统一大群默认最高等级（30 天，由主管理员免费调整）；其他聊群默认临时存储 3 小时，仅群主 / 群管理员可付费升级至 24 小时 / 7 天 / 30 天，到期自动清理。</div>
       <div class="modal-footer"><button type="button" class="ghost-btn" id="btnGfCloseFiles">关闭</button></div>
     </div>
   </div>
@@ -1092,20 +1095,20 @@
   <!-- 群文件存储套餐支付（仿 WPS / QQ 订购确认） -->
   <div class="modal-backdrop hidden" id="gfPlanModal">
     <div class="modal-card gf-plan-modal">
-      <div class="modal-header"><h3>订购群文件存储</h3><button type="button" class="icon-btn" data-close="gfPlanModal" title="关闭">
+      <div class="modal-header"><h3 id="gfPlanModalTitle">订购群文件存储</h3><button type="button" class="icon-btn" data-close="gfPlanModal" title="关闭">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button></div>
       <div class="gf-pay-head">
         <span class="gf-pay-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h4l2 2.5h5A2.5 2.5 0 0 1 20 10v7.5A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z"/><path d="M8 13h8"/></svg></span>
-        <div><strong id="gfPlanName">一周存储 · 文件保留 7 天</strong><small>按月订阅 · 全群成员共享 · 到期自动回到 3 小时免费档</small></div>
+        <div><strong id="gfPlanName">一周存储 · 文件保留 7 天</strong><small id="gfPlanHeadNote">按月订阅 · 全群成员共享 · 到期自动回到 3 小时免费档</small></div>
       </div>
       <div class="gf-pay-plans" id="gfPayPlans"></div>
       <label class="field-label">开通到哪个聊群</label>
       <select id="gfPlanSelect" class="text-input"></select>
       <div class="gf-pay-current" id="gfPlanCurrent"></div>
       <div class="gf-pay-amount"><span>应付金额</span><strong id="gfPlanPrice"></strong></div>
-      <div class="gf-pay-method"><div><strong>TeamFlow 金币</strong><small id="gfPlanBalance">0 金币</small></div><span class="gf-pay-method-tag">余额支付</span></div>
-      <div class="gf-pay-after">支付后余额：<b id="gfPlanAfter"></b></div>
+      <div class="gf-pay-method" id="gfPlanPayRow"><div><strong>TeamFlow 金币</strong><small id="gfPlanBalance">0 金币</small></div><span class="gf-pay-method-tag">余额支付</span></div>
+      <div class="gf-pay-after" id="gfPlanAfterRow">支付后余额：<b id="gfPlanAfter"></b></div>
       <p class="hint" id="gfPlanWarn"></p>
       <div class="modal-footer">
         <button type="button" class="ghost-btn" id="btnGfCancelPay">取消</button>

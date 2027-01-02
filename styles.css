@@ -384,6 +384,7 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .emoji-picker button, .reaction-picker button { width: 30px; height: 30px; border-radius: 6px; font-size: 17px; }
 .emoji-picker button:hover, .reaction-picker button:hover { background: var(--surface-hover); }
 .reaction-picker { display: flex; gap: 2px; padding: 6px; }
+.reaction-picker.is-anchored { position: fixed; z-index: 210; }
 .mention-popover { width: 196px; padding: 4px; max-height: 240px; overflow-y: auto; }
 .mention-item { width: 100%; text-align: left; padding: 7px 9px; border-radius: 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; background: transparent; border: 0; color: var(--ink); cursor: pointer; }
 .mention-item:hover { background: var(--brand-soft); }
