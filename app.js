@@ -53,7 +53,7 @@
   var INITIAL_COINS = 0; // 金币只来自共创世界作品 1:1 投币核验入账，注册不赠送
   var LOBBY_ID = '00000000-0000-4000-8000-000000000001'; // 统一大群固定 ID，与 supabase/schema.sql 保持一致
   var ASSISTANT_NAME = 'TeamFlow 小助手';
-  var APP_VERSION = 'v2.1.18';
+  var APP_VERSION = 'v2.1.19';
   var CCW_WORK_OID = '6b2fdb43d78cdf713ad1ac67';
   var CCW_DONATE_URL = 'https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF';
   var SHOP_ITEMS = [
@@ -137,6 +137,16 @@
   var config = DEFAULT_CLOUD_CONFIG;
   var session = readJson(SESSION_KEY, null);
   var isCloud = !!(config && config.url && config.key);
+  var ANN_PREF_KEY = 'tf_announcement_pref';
+  function loadAnnouncementPref() {
+    try {
+      var p = JSON.parse(localStorage.getItem(ANN_PREF_KEY) || '{}');
+      return { collapsed: (p && p.collapsed) || {}, closed: (p && p.closed) || {} };
+    } catch (e) { return { collapsed: {}, closed: {} }; }
+  }
+  function saveAnnouncementPref() {
+    try { localStorage.setItem(ANN_PREF_KEY, JSON.stringify(state.annPref)); } catch (e) {}
+  }
   var state = {
     currentUser: null,
     activeConv: null,
@@ -271,6 +281,8 @@
     groupFilesConvId: '',
     groupFilePlanConvId: '',
     groupFilePlanCode: 'week',
+    annPref: loadAnnouncementPref(),
+    groupEssences: {},
     feedbackBugLevel: '',
     feedbackAttachments: [],
     reportSection: 'reports',
@@ -1223,7 +1235,8 @@
           api('/rest/v1/ccw_showcase_comment_likes?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/card_templates?select=*&order=sort_order.asc', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/group_files?select=*&order=created_at.desc&limit=300', { headers: cloudHeaders() }).catch(function () { return []; }),
-          api('/rest/v1/group_file_plans?select=*', { headers: cloudHeaders() }).catch(function () { return []; })
+          api('/rest/v1/group_file_plans?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/group_essences?select=*&order=created_at.desc&limit=1000', { headers: cloudHeaders() }).catch(function () { return []; })
         ]);
       })
       .then(function (res) {
@@ -1385,6 +1398,11 @@
         });
         state.groupFilePlans = {};
         (res[40] || []).forEach(function (p) { state.groupFilePlans[p.conversation_id] = p; });
+        state.groupEssences = {};
+        (res[41] || []).forEach(function (e) {
+          if (!state.groupEssences[e.conversation_id]) state.groupEssences[e.conversation_id] = [];
+          state.groupEssences[e.conversation_id].push({ messageId: e.message_id, addedBy: e.added_by, createdAt: e.created_at });
+        });
         updateCoinDisplays();
         state.projects = (res[2] || []).map(function (p) { return { id: p.id, name: p.name, desc: p.description, color: p.color || '#3370ff' }; });
         state.todos = (res[3] || []).map(todoFromRow);
@@ -1421,6 +1439,7 @@
                       announcementAck: r.announcement_acks || [], unread: 0,
                       desc: r.description || '', allowInvite: r.allow_invite !== false,
                       muteAll: !!r.mute_all, inviteConfirm: !!r.invite_confirm,
+                      showLevelBadge: r.show_level_badge !== false,
                       memberRoles: roles, memberMute: mutes, memberTitles: titles
                     };
                   });
@@ -1563,7 +1582,7 @@
     state.refreshTimer = setTimeout(function () { state.refreshTimer = null; refreshCloudData(); }, 350);
   }
   function refreshCloudData() {
-    if (!isCloud || !state.currentUser || !session) return;
+    if (!isCloud || !state.currentUser || !session) return Promise.resolve();
     refreshMyBanStatus();
     if (!state.lastLifecycleCheck || Date.now() - state.lastLifecycleCheck > 60000) {
       state.lastLifecycleCheck = Date.now();
@@ -1571,7 +1590,7 @@
     }
     var before = {};
     state.conversations.forEach(function (c) { before[c.id] = (state.messages[c.id] || []).length; });
-    cloudBootstrap({ id: state.currentUser.id, email: state.currentUser.email }).then(function () {
+    return cloudBootstrap({ id: state.currentUser.id, email: state.currentUser.email }).then(function () {
       state.conversations.forEach(function (c) {
         var list = state.messages[c.id] || [];
         var start = before[c.id] || 0;
@@ -2417,7 +2436,7 @@
             (c.isAssistant && !isAdmin() ? '<span class="conv-kind-tag official">助手</span>' : '') + '</span>' +
             '<span class="conv-time">' + escapeHtml(last ? last.time : '') + '</span></div>' +
             '<div class="conv-top"><span class="conv-preview">' + (state.atAllConvs[c.id] ? '<span class="conv-at-tag">@全体成员</span>' : '') + escapeHtml(convPreview(c)) + '</span>' +
-            '<span class="conv-icons">' + (c.pinned ? '<span class="conv-flag" title="置顶">↑</span>' : '') +
+            '<span class="conv-icons">' + groupLevelBadgeHtml(c, 'conv') + (c.pinned ? '<span class="conv-flag" title="置顶">↑</span>' : '') +
             (c.muted ? '<span class="conv-flag" title="免打扰">' + ico('mute') + '</span>' : '') +
             (c.unread ? '<span class="unread-dot">' + c.unread + '</span>' : '') + '</span></div></div></div>';
         }).join('')
@@ -2460,17 +2479,51 @@
   }
   function renderAnnouncementBar(conv) {
     var bar = $('announcementBar');
-    if (!conv || !conv.announcement) { bar.classList.add('hidden'); $('chatPanel').classList.remove('has-announcement'); return; }
+    var reopenBtn = $('btnReopenAnnouncement');
+    if (reopenBtn) reopenBtn.classList.add('hidden');
+    if (!conv || !conv.announcement) {
+      bar.classList.add('hidden'); $('chatPanel').classList.remove('has-announcement', 'ann-collapsed'); return;
+    }
+    var cid = conv.id;
+    var closed = !!(state.annPref.closed && state.annPref.closed[cid]);
+    var collapsed = !!(state.annPref.collapsed && state.annPref.collapsed[cid]);
+    if (closed) {
+      bar.classList.add('hidden'); $('chatPanel').classList.remove('has-announcement', 'ann-collapsed');
+      if (reopenBtn) { reopenBtn.classList.remove('hidden'); reopenBtn.title = '显示群公告'; }
+      return;
+    }
     var acked = (conv.announcementAck || []).indexOf(state.currentUser.id) >= 0;
     bar.classList.remove('hidden'); $('chatPanel').classList.add('has-announcement');
-    bar.innerHTML = '<span class="announcement-text"><strong>群公告</strong>：' + renderAnnouncementRich(conv.announcement, '', true) + '</span>' +
-      '<span class="announcement-actions">' +
-      (conv.announcementUrgent && !acked ? '<button type="button" class="link-btn" id="btnAckAnnouncement">我已读</button>' : (acked ? '<span style="font-size:11px;color:#c96a00">已确认</span>' : '')) +
-      (canManageGroupSettings(conv) ? '<button type="button" class="link-btn" id="btnEditAnnouncement">编辑</button>' : '') + '</span>';
-    var ack = $('btnAckAnnouncement');
-    if (ack) ack.addEventListener('click', function () { ackGroupAnnouncement(conv, ack); });
-    var editBtn = $('btnEditAnnouncement');
-    if (editBtn) editBtn.addEventListener('click', openAnnouncement);
+    bar.classList.toggle('is-collapsed', collapsed);
+    $('chatPanel').classList.toggle('ann-collapsed', collapsed);
+    var closeBtn = '<button type="button" class="ann-bar-x" id="btnCloseAnnouncement" title="关闭群公告">×</button>';
+    if (collapsed) {
+      bar.innerHTML = '<span class="announcement-text"><strong>群公告</strong><small>已收起</small></span>' +
+        '<span class="announcement-actions"><button type="button" class="link-btn" id="btnExpandAnnouncement">展开</button>' + closeBtn + '</span>';
+    } else {
+      bar.innerHTML = '<span class="announcement-text"><strong>群公告</strong>：' + renderAnnouncementRich(conv.announcement, '', true) + '</span>' +
+        '<span class="announcement-actions">' +
+        (conv.announcementUrgent && !acked ? '<button type="button" class="link-btn" id="btnAckAnnouncement">我已读</button>' : (acked ? '<span style="font-size:11px;color:#c96a00">已确认</span>' : '')) +
+        (canManageGroupSettings(conv) ? '<button type="button" class="link-btn" id="btnEditAnnouncement">编辑</button>' : '') +
+        '<button type="button" class="link-btn" id="btnCollapseAnnouncement">收起</button>' + closeBtn + '</span>';
+      var ack = $('btnAckAnnouncement');
+      if (ack) ack.addEventListener('click', function () { ackGroupAnnouncement(conv, ack); });
+      var editBtn = $('btnEditAnnouncement');
+      if (editBtn) editBtn.addEventListener('click', openAnnouncement);
+    }
+    var collapseBtn = $('btnCollapseAnnouncement');
+    if (collapseBtn) collapseBtn.addEventListener('click', function () {
+      state.annPref.collapsed[cid] = true; saveAnnouncementPref(); renderAnnouncementBar(conv);
+    });
+    var expandBtn = $('btnExpandAnnouncement');
+    if (expandBtn) expandBtn.addEventListener('click', function () {
+      delete state.annPref.collapsed[cid]; saveAnnouncementPref(); renderAnnouncementBar(conv);
+    });
+    var closeAnnBtn = $('btnCloseAnnouncement');
+    if (closeAnnBtn) closeAnnBtn.addEventListener('click', function () {
+      state.annPref.closed[cid] = true; saveAnnouncementPref(); renderAnnouncementBar(conv);
+      showToast('群公告已关闭', '需要查看时可点击聊天右上角的小喇叭重新显示');
+    });
   }
   // 钉钉式群公告消息卡片：发布后作为一条真实消息留在聊天流中，带「确认」按钮
   function renderChatAnnouncementCard(m, conv) {
@@ -2684,6 +2737,8 @@
       if (groupBtn) groupBtn.classList.add('hidden');
       var gfBtn0 = $('btnGroupFiles');
       if (gfBtn0) gfBtn0.classList.add('hidden');
+      var reopenAnn0 = $('btnReopenAnnouncement');
+      if (reopenAnn0) reopenAnn0.classList.add('hidden');
       var moreCele = $('btnMoreCelebrate');
       if (moreCele) moreCele.classList.add('hidden');
       var gsBtn = $('btnGroupSettings');
@@ -2701,7 +2756,7 @@
     var other = conv.type === 'direct' ? memberById(conv.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || conv.memberIds[0]) : null;
     $('chatHeaderAvatar').innerHTML = conv.isAssistant ? assistantAvatar()
       : (other ? avatarWithStatus(displayMemberForConv(conv, other), true) : convAvatarHtml(conv, 'avatar', true));
-    $('chatTitle').textContent = convDisplayName(conv);
+    $('chatTitle').innerHTML = escapeHtml(convDisplayName(conv)) + groupLevelBadgeHtml(conv, 'header');
     $('chatSubtitle').textContent = conv.isAssistant
       ? ''
       : (conv.type === 'group'
@@ -2796,11 +2851,13 @@
         var metaHtml = showMeta
           ? '<div class="msg-meta"><span class="msg-sender-group">' +
             medalsHtml(conv, sender, 'msg-medal') + '<span class="msg-sender">' + escapeHtml(senderName) + '</span></span>' +
+            (conv.type === 'group' && isGroupEssence(conv.id, m.id) ? '<span class="essence-tag" title="群精华">★ 精华</span>' : '') +
             '<span>' + escapeHtml(m.time) + '</span></div>'
           : '<div class="msg-meta placeholder" aria-hidden="true">&nbsp;</div>';
-        return '<div class="msg-row' + (mine ? ' mine' : '') + (selected ? ' is-selected' : '') + grpCls + (state.animateMsgId === m.id ? ' bubble-enter' : '') + '" data-row-msg="' + escapeHtml(m.id) + '">' +
+        var essenceCls = (conv.type === 'group' && isGroupEssence(conv.id, m.id)) ? ' is-essence' : '';
+        return '<div class="msg-row' + (mine ? ' mine' : '') + (selected ? ' is-selected' : '') + essenceCls + grpCls + (state.animateMsgId === m.id ? ' bubble-enter' : '') + '" data-row-msg="' + escapeHtml(m.id) + '">' +
           selectBox + avHtml +
-          '<div class="msg-body">' + metaHtml + bubble + reactionHtml + actions + '</div></div>';
+          '<div class="msg-body">' + metaHtml + (essenceCls && !showMeta ? '<span class="essence-tag" title="群精华">★ 精华</span>' : '') + bubble + reactionHtml + actions + '</div></div>';
       }).join('');
     }
     var listEl = $('messageList');
@@ -3183,6 +3240,11 @@
     items.push({ id: 'react', label: '表情回应', icon: 'star', run: function () { startReaction(msg.id, ev); } });
     items.push({ id: 'forward', label: '转发', icon: 'forward', run: function () { openForwardModal([msg]); } });
     items.push({ id: 'multi', label: '多选消息', icon: 'check', run: function () { setMultiSelect(true); toggleSelectedMsg(msg.id); } });
+    if (conv.type === 'group' && canManageEssence(conv) && msg.kind !== 'system') {
+      var added = isGroupEssence(conv.id, msg.id);
+      items.push({ id: 'essence', label: added ? '取消群精华' : '设为群精华', icon: 'star',
+        run: function () { toggleGroupEssence(conv, [msg.id], !added); } });
+    }
     if (!mine) {
       items.push({ id: 'shake', label: '发送震动提醒', icon: 'target', run: function () { triggerShake(conv, true); } });
       if (msg.kind !== 'system') items.push({ id: 'report', label: '举报消息', icon: 'report', run: function () { openReportModal(msg, conv); } });
@@ -3367,6 +3429,14 @@
   function updateMultiBar() {
     $('multiBarLabel').textContent = '已选 ' + state.selectedMsgIds.length + ' 条消息';
     $('btnMergeForward').disabled = state.selectedMsgIds.length === 0;
+    var essBtn = $('btnMultiEssence');
+    if (essBtn) {
+      var conv = currentConv();
+      essBtn.classList.toggle('hidden', !canManageEssence(conv));
+      var allAdded = conv && state.selectedMsgIds.length > 0 && state.selectedMsgIds.every(function (id) { return isGroupEssence(conv.id, id); });
+      essBtn.textContent = allAdded ? '取消精华' : '设为精华';
+      essBtn.disabled = state.selectedMsgIds.length === 0;
+    }
   }
   function toggleSelectedMsg(msgId) {
     var idx = state.selectedMsgIds.indexOf(msgId);
@@ -3476,6 +3546,11 @@
     var msgs = (state.messages[conv.id] || []).filter(function (m) { return state.selectedMsgIds.indexOf(m.id) >= 0; });
     openForwardModal(msgs);
   });
+  $('btnMultiEssence').addEventListener('click', function () {
+    var conv = currentConv(); if (!conv || !state.selectedMsgIds.length || !canManageEssence(conv)) return;
+    var allAdded = state.selectedMsgIds.every(function (id) { return isGroupEssence(conv.id, id); });
+    toggleGroupEssence(conv, state.selectedMsgIds.slice(), !allAdded);
+  });
   function closeForwardModal() {
     $('forwardModal').classList.add('hidden');
     state.forwardSelected = {};
@@ -3511,6 +3586,7 @@
       announcement_acks: conv.announcementAck || [],
       description: conv.desc || '', allow_invite: conv.allowInvite !== false,
       mute_all: !!conv.muteAll, invite_confirm: !!conv.inviteConfirm,
+      show_level_badge: conv.showLevelBadge !== false,
       avatar_url: conv.avatarUrl || '', avatar_color: conv.avatarColor || '#3370ff'
     };
   }
@@ -3580,6 +3656,17 @@
           : '<div class="qq-announce-empty">群主暂未发布群公告</div>') +
         (latestGlobal ? '<div class="qq-global-ann"><b>全站公告</b> · ' + escapeHtml(latestGlobal.title || '公告') + '</div>' : '') +
         '</div>' +
+        (function () {
+          var ge = state.groupEssences[conv.id] || [];
+          var quota = groupEssenceQuota(conv.id);
+          var lv = groupLevelOf(conv.id);
+          var first = ge.length ? essencePreview(conv, ge[0].messageId) : null;
+          return '<div class="qq-card-section"><div class="qq-card-head"><strong>群精华</strong>' +
+            '<button type="button" class="hm-mini-btn" data-dact="groupEssence">查看</button></div>' +
+            '<div class="qq-gf-brief"><span class="tag-badge' + (ge.length ? ' admin' : '') + '">' + escapeHtml(lv.badge) + '</span>' +
+            '<small>' + ge.length + ' / ' + quota + ' 条</small></div>' +
+            '<div class="qq-gf-meta">' + (first ? escapeHtml(first.sender.name + '：' + first.text.slice(0, 46)) : '右键消息或勾选多条消息设为精华') + '</div></div>';
+        })() +
         '<div class="qq-card-section"><div class="qq-card-head"><strong>群文件</strong>' +
         '<button type="button" class="hm-mini-btn" data-dact="groupFiles">查看</button></div>' +
         '<div class="qq-gf-brief"><span class="tag-badge' + ((gfSub || isLobbyConv) ? ' admin' : '') + '">' + escapeHtml(gfPlan.name) + '</span>' +
@@ -3598,6 +3685,7 @@
         '<div class="detail-block"><div class="detail-section-title"><span>本群设置</span></div>' +
         '<label class="detail-setting"><span>置顶会话</span><input type="checkbox" data-setting="pinned"' + (conv.pinned ? ' checked' : '') + '/></label>' +
         '<label class="detail-setting"><span>消息免打扰</span><input type="checkbox" data-setting="muted"' + (conv.muted ? ' checked' : '') + '/></label>' +
+        (canManageEssence(conv) ? '<label class="detail-setting"><span>佩戴群等级头衔</span><input type="checkbox" data-setting="showLevelBadge"' + (conv.showLevelBadge !== false ? ' checked' : '') + '/></label>' : '') +
         '<button type="button" class="hm-action-btn" data-dact="groupTodo"><span>+</span>发起群待办</button></div>';
     } else {
       var otherDetail = conv.type === 'direct' ? memberById(conv.memberIds.find(function (id) { return !state.currentUser || id !== state.currentUser.id; }) || conv.memberIds[0]) : null;
@@ -3623,7 +3711,9 @@
     trimMemberBadges($('detailBody'));
     Array.prototype.forEach.call($('detailBody').querySelectorAll('[data-setting]'), function (input) {
       input.addEventListener('change', function () {
-        conv[input.getAttribute('data-setting')] = input.checked;
+        var key = input.getAttribute('data-setting');
+        if (key === 'showLevelBadge') { setGroupLevelBadge(conv, input.checked, input); return; }
+        conv[key] = input.checked;
         if (isCloud) cloudUpsert('conversations', convRow(conv)).catch(function () {});
          renderConversations(); renderChat();
       });
@@ -3636,6 +3726,7 @@
         else if (act === 'groupFiles') openGroupFilesModal(conv.id);
         else if (act === 'groupSettings') openGroupSettings();
         else if (act === 'announcement') openAnnouncement();
+        else if (act === 'groupEssence') openGroupEssenceModal(conv.id);
         else if (act === 'groupTodo') openTodoModal(true);
         else if (act === 'addFriend') sendFriendRequestTo(id, '');
         else if (act === 'poke') pokeMember(id, conv);
@@ -3742,6 +3833,11 @@
         (convIsLobby(conv) ? ' · 统一大群默认最高等级，长期有效' : (groupFilePlanOf(conv.id) ? ' · 有效期至 ' + escapeHtml(formatCloudDate(groupFilePlanOf(conv.id).paid_until)) : ' · 免费档，到期自动清理')) +
         (canUpgradeGroupFiles(conv) ? ('。<button type="button" class="link-btn" id="btnGSUpgradeFiles">' + (convIsLobby(conv) ? '免费调整档位' : '升级存储方案') + '</button>')
           : '。仅群主 / 群管理员可升级存储方案') + '</div></div>' +
+        '<div class="settings-block"><div class="settings-block-head"><span>群等级与精华</span>' +
+        (canManageEssence(conv) ? '<label class="cfg-switch-wrap" title="是否在会话列表与聊天标题右侧佩戴群等级头衔"><input type="checkbox" class="cfg-switch" id="gsLevelBadgeSwitch"' + (conv.showLevelBadge !== false ? ' checked' : '') + '/><span class="cfg-switch-text">佩戴头衔</span></label>' : '') +
+        '</div><div class="settings-lead">当前等级：<span class="group-level-badge ' + groupLevelOf(conv.id).cls + '">' + escapeHtml(groupLevelOf(conv.id).badge) + '</span>' +
+        ' · 群精华 ' + (state.groupEssences[conv.id] || []).length + ' / ' + groupEssenceQuota(conv.id) + ' 条' +
+        ' <button type="button" class="link-btn" id="btnGSGroupEssence">查看群精华</button></div></div>' +
         '<div class="settings-block"><div class="settings-block-head"><span>我在本群的群名片</span></div>' +
         '<div class="inline-input"><input id="gsMyNick" class="text-input" maxlength="16" value="' + escapeHtml(myNick) + '" placeholder="留空使用昵称"/>' +
         '<button type="button" class="ghost-btn" id="btnSaveMyNick">保存名片</button></div></div>';
@@ -3797,7 +3893,13 @@
       var upgradeGF = $('btnGSUpgradeFiles');
       if (upgradeGF) upgradeGF.addEventListener('click', function () {
         var cur = groupFileCurrentPlan(conv.id);
-        openGroupFilePlanModal(conv.id, cur.code === 'temp' ? 'week' : cur.code);
+        openGroupFilePlanModal(conv.id, convIsLobby(conv) ? cur.code : (cur.code === 'temp' ? 'week' : cur.code));
+      });
+      var openGE = $('btnGSGroupEssence');
+      if (openGE) openGE.addEventListener('click', function () { openGroupEssenceModal(conv.id); });
+      var badgeSwitch = $('gsLevelBadgeSwitch');
+      if (badgeSwitch) badgeSwitch.addEventListener('change', function () {
+        setGroupLevelBadge(conv, badgeSwitch.checked, badgeSwitch);
       });
       $('btnSaveMyNick').addEventListener('click', function () {
         var val = $('gsMyNick').value.trim();
@@ -6193,6 +6295,31 @@
     var p = groupFilePlanOf(convId);
     return p ? groupFilePlanInfo(p.plan_code) : GROUP_FILE_PLANS[0];
   }
+  var GROUP_LEVELS = [
+    { code: 'temp', badge: '普通群', cls: 'normal', quota: 20 },
+    { code: 'day', badge: '24小时群', cls: 'day', quota: 50 },
+    { code: 'week', badge: '一周群', cls: 'week', quota: 100 },
+    { code: 'month', badge: '一月群', cls: 'month', quota: 300 }
+  ];
+  function groupLevelOf(convId) {
+    var p = groupFilePlanOf(convId);
+    var code = p ? p.plan_code : 'temp';
+    return GROUP_LEVELS.find(function (x) { return x.code === code; }) || GROUP_LEVELS[0];
+  }
+  function groupEssenceQuota(convId) { return groupLevelOf(convId).quota; }
+  function groupLevelBadgeHtml(conv, pos) {
+    if (!conv || conv.type !== 'group' || conv.showLevelBadge === false) return '';
+    var lv = groupLevelOf(conv.id);
+    return '<span class="group-level-badge ' + lv.cls + (pos ? ' ' + pos : '') +
+      '" title="群等级：' + escapeHtml(lv.badge) + ' · 群精华上限 ' + lv.quota + ' 条">' + escapeHtml(lv.badge) + '</span>';
+  }
+  function isGroupEssence(convId, msgId) {
+    return (state.groupEssences[convId] || []).some(function (e) { return e.messageId === msgId; });
+  }
+  function canManageEssence(conv) {
+    if (!conv || conv.type !== 'group' || !state.currentUser) return false;
+    return isGroupOwner(conv) || ((conv.memberRoles || {})[state.currentUser.id] === 'admin') || isAdmin();
+  }
   function groupFileRemainText(iso) {
     var diff = new Date(iso).getTime() - Date.now();
     if (!isFinite(diff) || diff <= 0) return '已到期';
@@ -6401,26 +6528,151 @@
     var conv = state.conversations.find(function (c) { return c.id === convId; });
     if (!convId || !conv) return;
     var lobby = convIsLobby(conv);
+    var before = (state.groupFilePlans && state.groupFilePlans[convId]) || null;
+    var beforeKey = before ? (before.plan_code + '|' + (before.paid_until || '')) : '';
     var btn = $('btnGfConfirmPay');
     btn.disabled = true; btn.textContent = lobby ? '调整中…' : '支付处理中…';
     var rpc = lobby ? 'admin_set_lobby_file_plan' : 'purchase_group_file_plan';
     var body = lobby ? { p_plan_code: plan.code } : { p_conversation_id: convId, p_plan_code: plan.code };
-    api('/rest/v1/rpc/' + rpc, {
-      method: 'POST', headers: cloudHeaders(), body: JSON.stringify(body)
-    }).then(function (res) {
+    var afterSuccess = function (title, message) {
       closeGroupFilePlanModal();
       return refreshCloudData().then(function () {
         if (state.groupFilesConvId === convId) renderGroupFilesModal();
         if (!$('pageShop').classList.contains('hidden')) renderShop();
-        showToast(lobby ? '大群存储已调整' : '订购成功', lobby
-          ? ('已免费设为 ' + plan.name + '，文件保留 ' + plan.keep + '，对所有成员生效')
-          : ('已为「' + convDisplayName(conv) + '」开通 ' + plan.name + '，有效期 30 天，支付 ' + (res && res.cost || plan.price) + ' 金币'));
+        showToast(title, message);
       });
+    };
+    api('/rest/v1/rpc/' + rpc, {
+      method: 'POST', headers: cloudHeaders(), body: JSON.stringify(body)
+    }).then(function (res) {
+      return afterSuccess(lobby ? '大群存储已调整' : '订购成功', lobby
+        ? ('已免费设为 ' + plan.name + '，文件保留 ' + plan.keep + '，对所有成员生效')
+        : ('已为「' + convDisplayName(conv) + '」开通 ' + plan.name + '，有效期 30 天，支付 ' + (res && res.cost || plan.price) + ' 金币'));
     }).catch(function (err) {
-      showAlert(lobby ? '调整失败' : '支付失败', (err && err.message) || '请稍后重试', { tone: 'danger' });
-      renderGroupFilePlanModal();
+      // RPC 在数据库内是原子的；若仅网络/刷新异常，先复核云端，避免「已扣币却提示失败」误导重复支付
+      refreshCloudData().then(function () {
+        var after = (state.groupFilePlans && state.groupFilePlans[convId]) || null;
+        var afterKey = after ? (after.plan_code + '|' + (after.paid_until || '')) : '';
+        var committed = !!after && after.plan_code === plan.code && (lobby ? afterKey !== beforeKey : afterKey !== beforeKey);
+        if (committed) {
+          afterSuccess('支付已成功', '订单已在云端生效并扣费，无需重复支付。');
+          return;
+        }
+        showAlert(lobby ? '调整失败' : '支付失败', (err && err.message) || '请稍后重试', { tone: 'danger' });
+        renderGroupFilePlanModal();
+      }).catch(function () {
+        showAlert(lobby ? '调整失败' : '支付失败', (err && err.message) || '请稍后重试，若金币已扣除请刷新页面核实', { tone: 'danger' });
+        renderGroupFilePlanModal();
+      });
     });
   }
+  /* ---------------- 群精华与群等级头衔（v2.1.19） ---------------- */
+  function toggleGroupEssence(conv, ids, add) {
+    if (!conv || conv.type !== 'group' || !ids || !ids.length || !canManageEssence(conv)) return;
+    var targetIds = ids.filter(function (id) { return add ? !isGroupEssence(conv.id, id) : isGroupEssence(conv.id, id); });
+    if (!targetIds.length) { showToast('无需变更', add ? '所选消息已是群精华' : '所选消息均不是群精华'); return; }
+    var quota = groupEssenceQuota(conv.id);
+    var count = (state.groupEssences[conv.id] || []).length;
+    if (add && count + targetIds.length > quota) {
+      showAlert('群精华已达上限', '当前群等级「' + groupLevelOf(conv.id).badge + '」最多 ' + quota + ' 条精华（已用 ' + count + ' 条）。升级群存储等级可提升配额。', { tone: 'warn' });
+      return;
+    }
+    var chain = Promise.resolve();
+    targetIds.forEach(function (mid) {
+      chain = chain.then(function () {
+        return api('/rest/v1/rpc/toggle_group_essence', {
+          method: 'POST', headers: cloudHeaders(),
+          body: JSON.stringify({ p_conversation_id: conv.id, p_message_id: mid, p_add: !!add })
+        });
+      });
+    });
+    chain.then(function () {
+      return refreshCloudData().then(function () {
+        showToast(add ? '已设为群精华' : '已取消群精华',
+          add ? ('已添加 ' + targetIds.length + ' 条，当前 ' + ((state.groupEssences[conv.id] || []).length) + ' / ' + quota + ' 条')
+              : ('已移除 ' + targetIds.length + ' 条'));
+        if (!$('groupEssenceModal').classList.contains('hidden')) renderGroupEssenceModal();
+        if (state.multiSelect) updateMultiBar();
+      });
+    }).catch(function (err) {
+      showAlert('操作失败', (err && err.message) || '请稍后重试', { tone: 'danger' });
+      refreshCloudData();
+    });
+  }
+  function openGroupEssenceModal(convId) {
+    var conv = state.conversations.find(function (c) { return c.id === (convId || (currentConv() && currentConv().id)); });
+    if (!conv || conv.type !== 'group') return;
+    state.groupEssenceConvId = conv.id;
+    renderGroupEssenceModal();
+    $('groupEssenceModal').classList.remove('hidden');
+  }
+  function essencePreview(conv, msgId) {
+    var m = (state.messages[conv.id] || []).find(function (x) { return x.id === msgId; });
+    if (!m) return null;
+    var text = messageDisplayText(m) || (m.meta && (m.meta.fileName || (m.meta.poll && '[投票] ' + m.meta.poll.title))) || '[消息]';
+    return { msg: m, sender: memberById(m.sender), text: String(text).replace(/\s+/g, ' ').slice(0, 140) };
+  }
+  function renderGroupEssenceModal() {
+    var conv = state.conversations.find(function (c) { return c.id === state.groupEssenceConvId; });
+    if (!conv) return;
+    var list = state.groupEssences[conv.id] || [];
+    var quota = groupEssenceQuota(conv.id);
+    $('geTitle').textContent = '群精华 · ' + convDisplayName(conv);
+    $('geSub').innerHTML = '<span class="group-level-badge ' + groupLevelOf(conv.id).cls + '">' + escapeHtml(groupLevelOf(conv.id).badge) + '</span>' +
+      '已收藏 <b>' + list.length + ' / ' + quota + '</b> 条 · 升级群存储等级可提高精华上限' +
+      (canUpgradeGroupFiles(conv) ? ' <button type="button" class="link-btn" id="btnGeUpgrade">升级存储</button>' : '');
+    var upBtn = $('btnGeUpgrade');
+    if (upBtn) upBtn.addEventListener('click', function () {
+      closeModalById('groupEssenceModal');
+      openGroupFilePlanModal(conv.id, groupFileCurrentPlan(conv.id).code === 'temp' ? 'week' : groupFileCurrentPlan(conv.id).code);
+    });
+    var rows = list.map(function (e) {
+      var info = essencePreview(conv, e.messageId);
+      if (!info) return '';
+      var when = info.msg.createdAt ? formatCloudTime(info.msg.createdAt) : (info.msg.time || '');
+      return '<div class="ge-row"><div class="ge-row-main"><div class="ge-row-head"><strong>' +
+        escapeHtml(displayNameInConv(conv, info.sender)) + '</strong><span>' + escapeHtml(when) + '</span></div>' +
+        '<div class="ge-row-text">' + escapeHtml(info.text) + '</div></div>' +
+        '<div class="ge-row-actions"><button type="button" class="hm-mini-btn" data-ge-jump="' + escapeHtml(e.messageId) + '">定位</button>' +
+        (canManageEssence(conv) ? '<button type="button" class="hm-mini-btn danger" data-ge-remove="' + escapeHtml(e.messageId) + '">移除</button>' : '') +
+        '</div></div>';
+    }).filter(Boolean).join('');
+    $('geList').innerHTML = rows || '<div class="gf-empty">还没有群精华。群主 / 群管理员右键消息或勾选多条消息即可设为群精华。</div>';
+    Array.prototype.forEach.call($('geList').querySelectorAll('[data-ge-jump]'), function (b) {
+      b.addEventListener('click', function () {
+        var mid = b.getAttribute('data-ge-jump');
+        closeModalById('groupEssenceModal');
+        var row = $('messageList').querySelector('[data-row-msg="' + mid + '"]');
+        if (row) { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.classList.add('essence-flash'); setTimeout(function () { row.classList.remove('essence-flash'); }, 1600); }
+        else showToast('消息已超出本地加载范围', '该精华可能位于更早的聊天记录中');
+      });
+    });
+    Array.prototype.forEach.call($('geList').querySelectorAll('[data-ge-remove]'), function (b) {
+      b.addEventListener('click', function () { toggleGroupEssence(conv, [b.getAttribute('data-ge-remove')], false); });
+    });
+  }
+  function setGroupLevelBadge(conv, show, checkbox) {
+    if (!conv) return;
+    api('/rest/v1/rpc/admin_set_group_level_badge', {
+      method: 'POST', headers: cloudHeaders(),
+      body: JSON.stringify({ p_conversation_id: conv.id, p_show: !!show })
+    }).then(function () {
+      conv.showLevelBadge = !!show;
+      renderConversations(); renderChat();
+      if (state.detailMode === 'manage') renderGroupSettings();
+      showToast(show ? '已佩戴群等级头衔' : '已隐藏群等级头衔', convDisplayName(conv));
+    }).catch(function (err) {
+      if (checkbox) checkbox.checked = !show;
+      showAlert('设置失败', (err && err.message) || '请稍后重试', { tone: 'danger' });
+    });
+  }
+  $('btnReopenAnnouncement').addEventListener('click', function () {
+    var conv = currentConv(); if (!conv || !conv.announcement) return;
+    delete state.annPref.closed[conv.id];
+    delete state.annPref.collapsed[conv.id];
+    saveAnnouncementPref();
+    renderAnnouncementBar(conv);
+  });
   $('btnGroupFiles').addEventListener('click', function () {
     var conv = currentConv();
     if (!conv || conv.type !== 'group') return;

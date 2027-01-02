@@ -241,6 +241,12 @@ html[data-theme="dark"] .rail-btn.active[data-nav="showcase"] { background: #3e2
 .announcement-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .announcement-bar .link-btn { color: var(--text-sub); }
 .chat-panel.has-announcement .message-list { padding-top: 100px; }
+.announcement-bar.is-collapsed { width: auto; min-width: 210px; max-width: min(360px, calc(100% - 44px)); padding: 6px 10px 6px 12px; gap: 10px; }
+.announcement-bar.is-collapsed::before { content: '群公告'; }
+.announcement-bar.is-collapsed .announcement-text small { color: var(--text-faint); margin-left: 4px; }
+.announcement-bar .ann-bar-x { border: 0; background: transparent; color: var(--text-faint); font-size: 17px; line-height: 1; width: 22px; height: 22px; border-radius: 6px; cursor: pointer; padding: 0; }
+.announcement-bar .ann-bar-x:hover { background: var(--warning-soft); color: #9a6512; }
+.chat-panel.has-announcement.ann-collapsed .message-list { padding-top: 62px; }
 .message-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 20px 26px 24px; background: transparent; position: relative; z-index: 2; }
 .scroll-bottom-btn { position: absolute; right: 26px; bottom: 152px; z-index: 6; width: 36px; height: 36px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(20,32,56,.14); color: var(--brand); display: inline-flex; align-items: center; justify-content: center; }
 .scroll-bottom-btn:hover { background: var(--brand-soft); }
@@ -1248,6 +1254,7 @@ html[data-theme="dark"] .tag-badge.level3 { background: #24314d; color: #8ab4ff;
 @media (max-width: 900px) {
   .announcement-bar { top: 58px; width: calc(100% - 24px); }
   .chat-panel.has-announcement .message-list { padding-top: 112px; }
+  .chat-panel.has-announcement.ann-collapsed .message-list { padding-top: 68px; }
   .feedback-hero { flex-direction: column; align-items: flex-start; }
 }
 
@@ -1995,3 +2002,34 @@ html[data-theme="dark"] .ccw-detail-note { background: #352721; }
 .gf-pay-after { font-size: 11.5px; color: var(--text-faint); }
 .gf-pay-after b { color: var(--ink); }
 .gf-pay-btn { min-width: 150px; }
+
+/* ===== v2.1.19：群等级头衔与群精华 ===== */
+.group-level-badge { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 2px 7px; border-radius: 6px; font-size: 10px; font-weight: 600; line-height: 1.4; letter-spacing: .01em; border: 1px solid var(--line); background: var(--surface-soft); color: var(--text-sub); white-space: nowrap; vertical-align: middle; }
+.group-level-badge.normal { background: #f0f1f3; border-color: #e0e2e6; color: #6f7683; }
+.group-level-badge.day { background: #eaf3ff; border-color: #cfe2ff; color: #2f6fd0; }
+.group-level-badge.week { background: #f1ecff; border-color: #ded4ff; color: #7352cc; }
+.group-level-badge.month { background: #fff4e2; border-color: #f4dba8; color: #b67812; }
+html[data-theme="dark"] .group-level-badge.normal { background: #2c313a; border-color: #3d444f; color: #a3abb8; }
+html[data-theme="dark"] .group-level-badge.day { background: #1f2d45; border-color: #2f466b; color: #8cb8ff; }
+html[data-theme="dark"] .group-level-badge.week { background: #2b2440; border-color: #423663; color: #bda6ff; }
+html[data-theme="dark"] .group-level-badge.month { background: #3a2f1c; border-color: #594626; color: #f0c070; }
+.conv-icons .group-level-badge { padding: 1px 5px; font-size: 9.5px; }
+.chat-header-info h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chat-header-info h3 .group-level-badge { font-size: 10.5px; padding: 2px 8px; }
+.essence-tag { display: inline-flex; align-items: center; font-size: 10px; font-weight: 600; color: #b67812; background: #fff4e2; border: 1px solid #f4dba8; border-radius: 5px; padding: 1px 6px; margin: 0 6px; white-space: nowrap; }
+html[data-theme="dark"] .essence-tag { background: #3a2f1c; border-color: #594626; color: #f0c070; }
+.msg-row.is-essence > .msg-body > .bubble { box-shadow: 0 0 0 1px rgba(229, 162, 58, .32); }
+.msg-row.essence-flash > .msg-body > .bubble { animation: essence-glow 1.5s ease; }
+@keyframes essence-glow { 0%, 100% { box-shadow: 0 0 0 1px rgba(229,162,58,.32); } 45% { box-shadow: 0 0 0 3px rgba(229,162,58,.65), 0 0 18px rgba(229,162,58,.35); } }
+.ge-modal { width: min(620px, calc(100vw - 32px)); max-height: min(78vh, 720px); display: flex; flex-direction: column; }
+.ge-sub { padding: 0 20px 12px; font-size: 12px; color: var(--text-sub); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.ge-sub b { color: var(--ink); }
+.ge-list { flex: 1; min-height: 120px; overflow-y: auto; padding: 12px 20px; display: flex; flex-direction: column; gap: 9px; }
+.ge-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
+.ge-row-main { min-width: 0; flex: 1; }
+.ge-row-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; margin-bottom: 4px; }
+.ge-row-head strong { color: var(--ink); }
+.ge-row-head span { color: var(--text-faint); font-size: 10.5px; }
+.ge-row-text { font-size: 12.5px; color: var(--ink); line-height: 1.5; word-break: break-word; }
+.ge-row-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+.hm-mini-btn.danger { color: #d9534f; border-color: #f0c8c5; }
