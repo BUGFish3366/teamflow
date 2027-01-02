@@ -651,7 +651,7 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .app-window.urgent-flash { animation: qq-flash .9s ease-in-out 2; }
 @keyframes qq-flash { 0%,100% { box-shadow: var(--shadow); } 50% { box-shadow: 0 0 0 3px #8c93a0, var(--shadow); } }
 
-.shake-overlay { position: absolute; right: 18px; top: 16px; bottom: auto; z-index: 145; width: 330px; pointer-events: none; }
+.shake-overlay { position: fixed; right: 18px; top: 16px; bottom: auto; z-index: 390; width: 330px; pointer-events: none; }
 .shake-card { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 13px; background: var(--surface); border: 1px solid #cfd4dd; border-radius: 12px; box-shadow: 0 14px 40px rgba(20, 32, 56, .20); pointer-events: auto; animation: shake-in .28s ease-out; }
 @keyframes shake-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
 .shake-icon { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 11px; background: var(--surface-hover); color: #5d6470; display: flex; align-items: center; justify-content: center; animation: shake-wave .8s ease-in-out 2; }
@@ -735,7 +735,7 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 
 /* 右下角消息提示 */
 /* 右上角统一提醒卡片（与强提醒同款） */
-.toast-stack { position: absolute; right: 18px; top: 16px; bottom: auto; z-index: 140; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; max-width: 350px; }
+.toast-stack { position: fixed; right: 18px; top: 16px; bottom: auto; z-index: 400; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; max-width: 350px; }
 .toast-card { display: flex; align-items: center; gap: 12px; width: 330px; max-width: 100%; background: var(--surface); border: 1px solid #cfd4dd; border-radius: 12px; padding: 13px 14px 13px 13px; box-shadow: 0 14px 40px rgba(20, 32, 56, .20); animation: shake-in .28s ease-out; pointer-events: auto; }
 .toast-card.out { animation: toast-out .25s ease-in forwards; }
 .toast-icon { width: 46px; height: 46px; flex: 0 0 46px; border-radius: 11px; background: var(--surface-hover); color: var(--brand); display: flex; align-items: center; justify-content: center; }

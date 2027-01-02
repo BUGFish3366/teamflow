@@ -3969,7 +3969,7 @@ begin
   if exists (select 1 from public.ccw_bindings where user_id = v_uid) then
     raise exception '你已绑定共创世界账号，不可重复绑定';
   end if;
-  v_code := 'TF-' || upper(substr(encode(gen_random_bytes(4), 'hex'), 1, 6));
+  v_code := 'TF-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
   insert into public.ccw_bind_challenges(user_id, code, expires_at)
   values (v_uid, v_code, now() + interval '15 minutes')
   on conflict (user_id) do update

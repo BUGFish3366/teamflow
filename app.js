@@ -5429,7 +5429,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.6 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.7 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5584,7 +5584,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.1.6] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.1.7] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5605,7 +5605,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.6 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.7 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -7805,7 +7805,7 @@
     var status = $('ccwBindStatus');
     if (status) status.textContent = '正在生成专属绑定口令…';
     callRpc('create_ccw_bind_challenge', {}, '', '', function (code) {
-      if (typeof code !== 'string') { if (status) status.textContent = '获取口令失败，请稍后重试'; return; }
+      if (typeof code !== 'string') { if (status) status.textContent = '获取口令失败：请在 Supabase SQL Editor 执行 v2.1.7 增量补丁后重试。'; return; }
       var codeInput = $('ccwBindCode');
       if (codeInput) codeInput.value = code;
       if (status) status.textContent = '口令已生成。请打开共创世界作品，在评论区发送包含「' + code + '」的评论，然后点击「核验并绑定」。';
