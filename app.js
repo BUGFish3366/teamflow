@@ -53,7 +53,7 @@
   var INITIAL_COINS = 0; // 金币只来自共创世界作品 1:1 投币核验入账，注册不赠送
   var LOBBY_ID = '00000000-0000-4000-8000-000000000001'; // 统一大群固定 ID，与 supabase/schema.sql 保持一致
   var ASSISTANT_NAME = 'TeamFlow 小助手';
-  var APP_VERSION = 'v2.1.16';
+  var APP_VERSION = 'v2.1.17';
   var CCW_WORK_OID = '6b2fdb43d78cdf713ad1ac67';
   var CCW_DONATE_URL = 'https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF';
   var SHOP_ITEMS = [
@@ -266,6 +266,11 @@
     deskEditAutoId: '',
     deskEditCardId: '',
     cardSendTemplateId: '',
+    groupFiles: [],
+    groupFilePlans: {},
+    groupFilesConvId: '',
+    groupFilePlanConvId: '',
+    groupFilePlanCode: 'week',
     feedbackBugLevel: '',
     feedbackAttachments: [],
     reportSection: 'reports',
@@ -1111,6 +1116,12 @@
       body: JSON.stringify({ p_user_id: userId, p_delta: delta, p_reason: reason || '金币变动' })
     });
   }
+  function formatCloudDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
   function formatCloudTime(iso) {
     if (!iso) return nowLabel();
     var d = new Date(iso);
@@ -1210,7 +1221,9 @@
           api('/rest/v1/ccw_showcase_stars?select=*&order=created_at.desc&limit=500', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/ccw_showcase_comments?select=*&order=created_at.asc&limit=1000', { headers: cloudHeaders() }).catch(function () { return []; }),
           api('/rest/v1/ccw_showcase_comment_likes?select=*', { headers: cloudHeaders() }).catch(function () { return []; }),
-          api('/rest/v1/card_templates?select=*&order=sort_order.asc', { headers: cloudHeaders() }).catch(function () { return []; })
+          api('/rest/v1/card_templates?select=*&order=sort_order.asc', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/group_files?select=*&order=created_at.desc&limit=300', { headers: cloudHeaders() }).catch(function () { return []; }),
+          api('/rest/v1/group_file_plans?select=*', { headers: cloudHeaders() }).catch(function () { return []; })
         ]);
       })
       .then(function (res) {
@@ -1365,6 +1378,13 @@
             accent: t.accent || 'blue', actionLabel: t.action_label || '', actionUrl: t.action_url || '',
             enabled: t.enabled !== false, sortOrder: t.sort_order || 0 };
         });
+        state.groupFiles = (res[39] || []).map(function (f) {
+          return { id: f.id, convId: f.conversation_id, uploaderId: f.uploader_id, fileName: f.file_name,
+            fileSize: Number(f.file_size) || 0, mimeType: f.mime_type || '', storagePath: f.storage_path,
+            keepHours: f.keep_hours || 3, expiresAt: f.expires_at, createdAt: f.created_at };
+        });
+        state.groupFilePlans = {};
+        (res[40] || []).forEach(function (p) { state.groupFilePlans[p.conversation_id] = p; });
         updateCoinDisplays();
         state.projects = (res[2] || []).map(function (p) { return { id: p.id, name: p.name, desc: p.description, color: p.color || '#3370ff' }; });
         state.todos = (res[3] || []).map(todoFromRow);
@@ -3319,21 +3339,75 @@
       return { name: memberById(m.sender).name, text: text.slice(0, 120) };
     });
   }
+  function forwardTargetAvatar(conv) {
+    if (conv.isAssistant) return assistantAvatar(false);
+    if (conv.type === 'group') return convAvatarHtml(conv, 'avatar fw-avatar', true);
+    var otherId = (conv.memberIds || []).find(function (id) {
+      return !state.currentUser || id !== state.currentUser.id;
+    }) || (conv.memberIds || [])[0];
+    return avatarHtml(memberById(otherId), true);
+  }
+  function updateForwardSelectionUi() {
+    var ids = Object.keys(state.forwardSelected || {}).filter(function (k) { return state.forwardSelected[k]; });
+    var countEl = $('forwardSelectedCount');
+    if (countEl) countEl.textContent = '已选 ' + ids.length + ' 个';
+    var btn = $('btnConfirmForward');
+    if (btn) btn.disabled = ids.length === 0;
+  }
+  function renderForwardTargets(query) {
+    var q = String(query || '').trim().toLowerCase();
+    var all = state.conversations.filter(function (c) {
+      return !q || convDisplayName(c).toLowerCase().indexOf(q) >= 0;
+    });
+    var groups = [
+      { label: '聊群', list: all.filter(function (c) { return c.type === 'group' && !c.isAssistant; }) },
+      { label: '单聊与临时会话', list: all.filter(function (c) { return c.type !== 'group' && !c.isAssistant; }) },
+      { label: '官方客服会话', list: all.filter(function (c) { return !!c.isAssistant; }) }
+    ];
+    var html = '';
+    groups.forEach(function (g) {
+      if (!g.list.length) return;
+      html += '<div class="fw-group-label"><span>' + escapeHtml(g.label) + '</span><small>' + g.list.length + '</small></div>';
+      html += g.list.map(function (c) {
+        var sel = !!(state.forwardSelected && state.forwardSelected[c.id]);
+        var sub = c.isAssistant ? 'TeamFlow 小助手'
+          : (c.type === 'group' ? ((c.id === state.activeConv ? '本群 · ' : '') + (c.memberIds ? c.memberIds.length : 0) + ' 人') : '单聊');
+        return '<label class="fw-target' + (sel ? ' selected' : '') + '" data-fw-id="' + escapeHtml(c.id) + '">' +
+          '<input type="checkbox" class="fw-checkbox" value="' + escapeHtml(c.id) + '"' + (sel ? ' checked' : '') + ' />' +
+          forwardTargetAvatar(c) +
+          '<span class="fw-target-main"><strong>' + escapeHtml(convDisplayName(c)) + '</strong><small>' + escapeHtml(sub) + '</small></span>' +
+          '<span class="fw-check-mark" aria-hidden="true"></span></label>';
+      }).join('');
+    });
+    var root = $('forwardChecklist');
+    if (!html) html = '<div class="fw-empty">' + (q ? '没有匹配的会话或聊群' : '暂无可转发的会话') + '</div>';
+    root.innerHTML = html;
+    Array.prototype.forEach.call(root.querySelectorAll('.fw-target'), function (el) {
+      var cb = el.querySelector('.fw-checkbox');
+      cb.addEventListener('change', function () {
+        if (cb.checked) state.forwardSelected[cb.value] = true;
+        else delete state.forwardSelected[cb.value];
+        el.classList.toggle('selected', cb.checked);
+        updateForwardSelectionUi();
+      });
+    });
+    updateForwardSelectionUi();
+  }
   function openForwardModal(msgs) {
     if (!msgs || !msgs.length) return;
     state.forwardSource = msgs;
+    state.forwardSelected = {};
     var lines = forwardSummary(msgs);
     $('forwardModalTitle').textContent = msgs.length > 1 ? '合并转发（' + msgs.length + ' 条）' : '转发消息';
-    $('forwardPreview').textContent = msgs.length === 1
-      ? lines[0].name + '：' + lines[0].text
-      : '将把 ' + msgs.length + ' 条消息合并为一张卡片发送';
-    var targets = state.conversations.filter(function (c) { return c.id !== state.activeConv; });
-    $('forwardChecklist').innerHTML = targets.length
-      ? targets.map(function (c) {
-          return '<label class="check-item"><input type="checkbox" value="' + escapeHtml(c.id) + '" checked /><span>' + escapeHtml(convDisplayName(c)) + '</span></label>';
-        }).join('')
-      : '<div style="padding:10px;color:#8f959e;font-size:12px">暂无其他会话，请先创建一个会话再转发</div>';
+    $('forwardPreview').innerHTML = '<div class="fw-preview-label">转发内容</div><div class="fw-preview-text">' +
+      (msgs.length === 1
+        ? '<strong>' + escapeHtml(lines[0].name) + '</strong>：' + escapeHtml(lines[0].text)
+        : '将把 ' + msgs.length + ' 条消息合并为一张卡片发送') + '</div>';
+    var search = $('forwardSearch');
+    if (search) search.value = '';
+    renderForwardTargets('');
     $('forwardModal').classList.remove('hidden');
+    setTimeout(function () { if (search) search.focus(); }, 30);
   }
   function appendToConversation(convId, msg) {
     if (!state.messages[convId]) state.messages[convId] = [];
@@ -3359,10 +3433,18 @@
     var msgs = (state.messages[conv.id] || []).filter(function (m) { return state.selectedMsgIds.indexOf(m.id) >= 0; });
     openForwardModal(msgs);
   });
-  $('btnCloseForward').addEventListener('click', function () { $('forwardModal').classList.add('hidden'); });
-  $('btnCancelForward').addEventListener('click', function () { $('forwardModal').classList.add('hidden'); });
+  function closeForwardModal() {
+    $('forwardModal').classList.add('hidden');
+    state.forwardSelected = {};
+    state.forwardSource = null;
+  }
+  $('btnCloseForward').addEventListener('click', closeForwardModal);
+  $('btnCancelForward').addEventListener('click', closeForwardModal);
+  var forwardSearchInput = $('forwardSearch');
+  if (forwardSearchInput) forwardSearchInput.addEventListener('input', function () { renderForwardTargets(this.value); });
   $('btnConfirmForward').addEventListener('click', function () {
-    var ids = Array.prototype.slice.call($('forwardChecklist').querySelectorAll('input:checked')).map(function (i) { return i.value; });
+    var ids = Object.keys(state.forwardSelected || {}).filter(function (k) { return state.forwardSelected[k]; });
+    if (!ids.length) return;
     var msgs = state.forwardSource || [];
     var lines = forwardSummary(msgs);
     var title = msgs.length > 1 ? '合并转发 · ' + msgs.length + ' 条消息' : '转发：' + lines[0].text.slice(0, 28);
@@ -3373,7 +3455,7 @@
       });
     });
     setMultiSelect(false);
-    $('forwardModal').classList.add('hidden');
+    closeForwardModal();
   });
 
   /* ---------------- 会话详情 ---------------- */
@@ -3435,6 +3517,11 @@
     var isGroup = conv.type === 'group';
     var html = '';
     if (isGroup) {
+      var gfSub = groupFilePlanOf(conv.id);
+      var gfPlan = groupFileCurrentPlan(conv.id);
+      var gfNow = Date.now();
+      var gfRows = state.groupFiles.filter(function (f) { return f.convId === conv.id && new Date(f.expiresAt).getTime() > gfNow; });
+      var gfSize = gfRows.reduce(function (s, f) { return s + (f.fileSize || 0); }, 0);
       var isLobbyConv = !!(conv.isLobby || conv.is_lobby || conv.id === LOBBY_ID);
       var latestGlobal = isLobbyConv ? state.globalAnnouncements.slice().sort(function (a, b) {
         if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
@@ -3450,6 +3537,11 @@
           : '<div class="qq-announce-empty">群主暂未发布群公告</div>') +
         (latestGlobal ? '<div class="qq-global-ann"><b>全站公告</b> · ' + escapeHtml(latestGlobal.title || '公告') + '</div>' : '') +
         '</div>' +
+        '<div class="qq-card-section"><div class="qq-card-head"><strong>群文件</strong>' +
+        '<button type="button" class="hm-mini-btn" data-dact="groupFiles">查看</button></div>' +
+        '<div class="qq-gf-brief"><span class="tag-badge' + (gfSub ? ' admin' : '') + '">' + escapeHtml(gfPlan.name) + '</span>' +
+        '<small>' + (gfSub ? ('有效期至 ' + escapeHtml(formatCloudDate(gfSub.paid_until))) : '免费 3 小时 · 到期自动清理') + '</small></div>' +
+        '<div class="qq-gf-meta">' + gfRows.length + ' 个文件 · ' + formatBytes(gfSize) + ' · 可升级至 24 小时 / 7 天 / 30 天</div></div>' +
         '<div class="qq-card-section"><div class="qq-card-head"><strong>群成员（' + members.length + '）</strong>' +
         '<button type="button" class="hm-mini-btn" data-dact="invite">+ 邀请</button></div>' +
         '<div class="qq-member-list">' + members.map(function (m) {
@@ -3497,6 +3589,7 @@
         var act = btn.getAttribute('data-dact');
         var id = btn.getAttribute('data-id');
         if (act === 'invite') openInvite();
+        else if (act === 'groupFiles') openGroupFilesModal(conv.id);
         else if (act === 'groupSettings') openGroupSettings();
         else if (act === 'announcement') openAnnouncement();
         else if (act === 'groupTodo') openTodoModal(true);
@@ -3599,6 +3692,11 @@
         (canManage ? '<button type="button" class="ghost-btn" id="btnSaveGroupDesc">保存</button>' : '') + '</div>' +
         '<div class="settings-block"><div class="settings-block-head"><span>群公告</span>' + (canManage ? '<button type="button" class="hm-mini-btn" id="btnGSEditAnnouncement">编辑群公告</button>' : '') + '</div>' +
         '<div class="settings-lead">' + (conv.announcement ? renderAnnouncementRich(conv.announcement) : '暂无群公告') + '</div></div>' +
+        '<div class="settings-block"><div class="settings-block-head"><span>群文件与存储</span>' +
+        '<button type="button" class="hm-mini-btn" id="btnGSGroupFiles">打开群文件</button></div>' +
+        '<div class="settings-lead">当前方案：<strong>' + escapeHtml(groupFileCurrentPlan(conv.id).name) + '</strong>（' + escapeHtml(groupFileCurrentPlan(conv.id).keep) + '）' +
+        (groupFilePlanOf(conv.id) ? ' · 有效期至 ' + escapeHtml(formatCloudDate(groupFilePlanOf(conv.id).paid_until)) : ' · 免费档，到期自动清理') +
+        '。<button type="button" class="link-btn" id="btnGSUpgradeFiles">升级存储方案</button></div></div>' +
         '<div class="settings-block"><div class="settings-block-head"><span>我在本群的群名片</span></div>' +
         '<div class="inline-input"><input id="gsMyNick" class="text-input" maxlength="16" value="' + escapeHtml(myNick) + '" placeholder="留空使用昵称"/>' +
         '<button type="button" class="ghost-btn" id="btnSaveMyNick">保存名片</button></div></div>';
@@ -3649,6 +3747,13 @@
       if (saveDesc) saveDesc.addEventListener('click', function () { conv.desc = $('gsGroupDesc').value.trim(); saveConvSettings(conv); });
       var editAnn = $('btnGSEditAnnouncement');
       if (editAnn) editAnn.addEventListener('click', function () { openAnnouncement(); });
+      var openGF = $('btnGSGroupFiles');
+      if (openGF) openGF.addEventListener('click', function () { openGroupFilesModal(conv.id); });
+      var upgradeGF = $('btnGSUpgradeFiles');
+      if (upgradeGF) upgradeGF.addEventListener('click', function () {
+        var cur = groupFileCurrentPlan(conv.id);
+        openGroupFilePlanModal(conv.id, cur.code === 'temp' ? 'week' : cur.code);
+      });
       $('btnSaveMyNick').addEventListener('click', function () {
         var val = $('gsMyNick').value.trim();
         if (!state.groupNicknames[conv.id]) state.groupNicknames[conv.id] = {};
@@ -6010,19 +6115,278 @@
     state.celebrateTimer = setTimeout(function () { overlay.classList.add('hidden'); }, (opts.grand ? 8200 : 6200) + 1400);
   }
 
+  /* ---------------- 群文件与分级存储套餐（v2.1.17） ---------------- */
+  var GROUP_FILE_PLANS = [
+    { code: 'temp', name: '临时存储', keep: '3 小时', hours: 3, price: 0, tag: '免费', desc: '所有聊群默认开启，到期后所有文件自动清理', perks: ['单文件最大 50 MB', '全群成员可上传与下载', '3 小时后自动清理'] },
+    { code: 'day', name: '24 小时存储', keep: '24 小时', hours: 24, price: 30, tag: '实惠', desc: '适合日常文件流转与短时共享', perks: ['文件保留 24 小时', '全群成员共享空间', '按月订阅 30 天'] },
+    { code: 'week', name: '一周存储', keep: '7 天', hours: 168, price: 68, tag: '推荐', desc: '适合项目协作与资料共享', perks: ['文件保留 7 天', '全群成员共享空间', '按月订阅 30 天'] },
+    { code: 'month', name: '一月存储', keep: '30 天', hours: 720, price: 128, tag: '超值', desc: '适合长期资料归档与作品交付', perks: ['文件保留 30 天', '全群成员共享空间', '按月订阅 30 天'] }
+  ];
+  function groupFilePlanInfo(code) {
+    return GROUP_FILE_PLANS.find(function (p) { return p.code === code; }) || GROUP_FILE_PLANS[0];
+  }
+  function groupFilePlanOf(convId) {
+    var p = state.groupFilePlans && state.groupFilePlans[convId];
+    if (p && p.paid_until && new Date(p.paid_until).getTime() > Date.now()) return p;
+    return null;
+  }
+  function groupFileCurrentPlan(convId) {
+    var p = groupFilePlanOf(convId);
+    return p ? groupFilePlanInfo(p.plan_code) : GROUP_FILE_PLANS[0];
+  }
+  function groupFileRemainText(iso) {
+    var diff = new Date(iso).getTime() - Date.now();
+    if (!isFinite(diff) || diff <= 0) return '已到期';
+    var mins = Math.ceil(diff / 60000);
+    if (mins < 60) return '剩 ' + mins + ' 分钟';
+    var hours = Math.floor(mins / 60);
+    if (hours < 48) return '剩 ' + hours + ' 小时 ' + (mins % 60) + ' 分';
+    return '剩 ' + Math.ceil(hours / 24) + ' 天';
+  }
+  var lastGroupFileCleanupAt = 0;
+  function triggerGroupFileCleanup(force) {
+    if (!isCloud || !session || !session.access_token) return Promise.resolve(null);
+    if (!force && Date.now() - lastGroupFileCleanupAt < 60000) return Promise.resolve(null);
+    lastGroupFileCleanupAt = Date.now();
+    return api('/functions/v1/group-file-cleanup', {
+      method: 'POST', headers: cloudHeaders(), body: '{}'
+    }).then(function (res) {
+      if (res && res.deleted > 0) return refreshCloudData().then(function () { return res; });
+      return res;
+    }).catch(function () { return null; });
+  }
+  function groupFileIcon(name) {
+    var ext = String(name || '').split('.').pop().toLowerCase();
+    var color = 'var(--brand)';
+    if (/^(png|jpg|jpeg|gif|webp|bmp|svg)$/.test(ext)) color = '#22a06b';
+    else if (/^(zip|rar|7z|tar|gz)$/.test(ext)) color = '#e5a23a';
+    else if (/^(pdf|doc|docx|txt|md)$/.test(ext)) color = '#d34843';
+    else if (/^(mp4|mov|mp3|wav)$/.test(ext)) color = '#7c5cd6';
+    return '<span class="gf-file-ico" style="color:' + color + '">' +
+      '<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M5 2.8h6.2L15.5 7v10.2a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z"/><path d="M11 2.8V7h4.5"/><path d="M7.2 11h5.6M7.2 13.8h4"/></svg></span>';
+  }
+  function openGroupFilesModal(convId) {
+    var conv = state.conversations.find(function (c) { return c.id === convId && c.type === 'group'; });
+    if (!conv) return;
+    state.groupFilesConvId = convId;
+    $('groupFilesModal').classList.remove('hidden');
+    renderGroupFilesModal();
+    if (isCloud) {
+      refreshCloudData().then(renderGroupFilesModal);
+      triggerGroupFileCleanup().then(renderGroupFilesModal);
+    }
+  }
+  function closeGroupFilesModal() {
+    $('groupFilesModal').classList.add('hidden');
+    state.groupFilesConvId = '';
+  }
+  function renderGroupFilesModal() {
+    var convId = state.groupFilesConvId;
+    var conv = state.conversations.find(function (c) { return c.id === convId; });
+    if (!conv || $('groupFilesModal').classList.contains('hidden')) return;
+    var plan = groupFileCurrentPlan(convId);
+    var sub = groupFilePlanOf(convId);
+    var now = Date.now();
+    var files = state.groupFiles.filter(function (f) {
+      return f.convId === convId && new Date(f.expiresAt).getTime() > now;
+    });
+    var totalSize = files.reduce(function (s, f) { return s + (f.fileSize || 0); }, 0);
+    $('gfTitle').textContent = '群文件 · ' + convDisplayName(conv);
+    $('gfPlanBadge').textContent = sub ? (plan.name + ' · 有效期至 ' + formatCloudDate(sub.paid_until)) : '免费临时存储 · 3 小时';
+    $('gfSummary').textContent = files.length + ' 个文件 · ' + formatBytes(totalSize) + ' · 单文件最大 50 MB';
+    $('btnGfUpgrade').textContent = sub ? '续费 / 升级' : '升级存储';
+    var root = $('gfFileList');
+    root.innerHTML = files.length ? files.map(function (f) {
+      var url = cloudImageUrl(f.storagePath);
+      var mine = !state.currentUser || f.uploaderId === state.currentUser.id;
+      var urgent = (new Date(f.expiresAt).getTime() - now) < 3600000;
+      var uploader = memberById(f.uploaderId);
+      return '<div class="gf-file-row">' + groupFileIcon(f.fileName) +
+        '<div class="gf-file-main"><strong title="' + escapeHtml(f.fileName) + '">' + escapeHtml(f.fileName) + '</strong>' +
+        '<small>' + formatBytes(f.fileSize) + ' · ' + escapeHtml(uploader ? uploader.name : '成员') + ' · ' +
+        escapeHtml(formatCloudTime(f.createdAt)) + '</small></div>' +
+        '<span class="gf-expire' + (urgent ? ' urgent' : '') + '">' + escapeHtml(groupFileRemainText(f.expiresAt)) + '</span>' +
+        '<a class="hm-mini-btn" href="' + escapeHtml(url) + '" target="_blank" rel="noopener" download="' + escapeHtml(f.fileName) + '">下载</a>' +
+        (mine ? '<button type="button" class="hm-mini-btn danger" data-gf-del="' + escapeHtml(f.id) + '">删除</button>' : '') +
+        '</div>';
+    }).join('') : '<div class="gf-empty">暂无群文件，点击「上传文件」开始共享。<br>免费临时存储的文件将在上传 3 小时后自动清理。</div>';
+    Array.prototype.forEach.call(root.querySelectorAll('[data-gf-del]'), function (b) {
+      b.addEventListener('click', function () {
+        var f = files.find(function (x) { return x.id === b.getAttribute('data-gf-del'); });
+        if (f) deleteGroupFile(f);
+      });
+    });
+  }
+  function uploadGroupFile(file) {
+    var convId = state.groupFilesConvId;
+    if (!file || !convId || !isCloud) return;
+    if (file.size > 52428800) { showAlert('文件过大', '群文件单文件最大 50 MB', { tone: 'warn' }); return; }
+    var safeName = file.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, '_').slice(0, 100);
+    var path = state.currentUser.id + '/groupfiles/' + convId + '/' + uid() + '-' + safeName;
+    var objectUrl = '/storage/v1/object/' + path.split('/').map(encodeURIComponent).join('/');
+    var hint = $('gfUploadHint');
+    if (hint) hint.textContent = '正在上传「' + file.name + '」…';
+    api(objectUrl, {
+      method: 'POST', headers: Object.assign({ 'Content-Type': file.type || 'application/octet-stream' }, cloudHeaders()), body: file
+    }).then(function () {
+      return api('/rest/v1/rpc/register_group_file', {
+        method: 'POST', headers: cloudHeaders(),
+        body: JSON.stringify({ p_conversation_id: convId, p_file_name: file.name, p_file_size: file.size,
+          p_mime_type: file.type || 'application/octet-stream', p_storage_path: path })
+      });
+    }).then(function (res) {
+      return refreshCloudData().then(function () { renderGroupFilesModal(); return res; });
+    }).then(function (res) {
+      var p = groupFilePlanInfo(res && res.plan_code);
+      showToast('上传成功', '文件将保留 ' + p.keep + '（' + p.name + '），到期自动清理');
+    }).catch(function (err) {
+      api(objectUrl, { method: 'DELETE', headers: cloudHeaders() }).catch(function () {});
+      showAlert('上传失败', (err && err.message) || '请稍后重试', { tone: 'danger' });
+    }).then(function () { if (hint) hint.textContent = ''; });
+  }
+  function deleteGroupFile(f) {
+    askConfirm('删除群文件', '确定删除「' + f.fileName + '」？删除后立即释放存储空间。', { tone: 'danger' }).then(function (ok) {
+      if (!ok) return;
+      var objectUrl = '/storage/v1/object/' + String(f.storagePath || '').split('/').map(encodeURIComponent).join('/');
+      api('/rest/v1/group_files?id=eq.' + encodeURIComponent(f.id), { method: 'DELETE', headers: cloudHeaders() })
+        .then(function () { return api(objectUrl, { method: 'DELETE', headers: cloudHeaders() }).catch(function () {}); })
+        .then(function () { return refreshCloudData(); })
+        .then(function () { renderGroupFilesModal(); showToast('已删除'); })
+        .catch(function (err) { showAlert('删除失败', err.message, { tone: 'danger' }); });
+    });
+  }
+  function openGroupFilePlanModal(convId, planCode) {
+    var groups = state.conversations.filter(function (c) { return c.type === 'group' && !c.isAssistant; });
+    state.groupFilePlanConvId = convId || (groups[0] && groups[0].id) || '';
+    state.groupFilePlanCode = groupFilePlanInfo(planCode || 'week').code;
+    renderGroupFilePlanModal();
+    $('gfPlanModal').classList.remove('hidden');
+  }
+  function closeGroupFilePlanModal() { $('gfPlanModal').classList.add('hidden'); }
+  function renderGroupFilePlanModal() {
+    var plan = groupFilePlanInfo(state.groupFilePlanCode);
+    var plansRoot = $('gfPayPlans');
+    if (plansRoot) {
+      plansRoot.innerHTML = GROUP_FILE_PLANS.slice(1).map(function (p) {
+        return '<button type="button" class="gf-pay-plan' + (p.code === plan.code ? ' active' : '') +
+          '" data-gf-plan="' + p.code + '"><b>' + escapeHtml(p.keep) + '</b><span>' + p.price + ' 金币/月</span></button>';
+      }).join('');
+      Array.prototype.forEach.call(plansRoot.querySelectorAll('[data-gf-plan]'), function (b) {
+        b.addEventListener('click', function () {
+          state.groupFilePlanCode = b.getAttribute('data-gf-plan');
+          renderGroupFilePlanModal();
+        });
+      });
+    }
+    var groups = state.conversations.filter(function (c) { return c.type === 'group' && !c.isAssistant; });
+    if (!state.groupFilePlanConvId && groups.length) state.groupFilePlanConvId = groups[0].id;
+    var conv = groups.find(function (c) { return c.id === state.groupFilePlanConvId; });
+    var coins = Number(state.wallet && state.wallet.coins || 0);
+    var current = conv ? groupFileCurrentPlan(conv.id) : GROUP_FILE_PLANS[0];
+    var sel = $('gfPlanSelect');
+    if (sel) {
+      sel.innerHTML = groups.map(function (c) {
+        return '<option value="' + escapeHtml(c.id) + '"' + (c.id === state.groupFilePlanConvId ? ' selected' : '') + '>' + escapeHtml(convDisplayName(c)) + '</option>';
+      }).join('');
+      sel.disabled = !!state.groupFilesConvId;
+    }
+    $('gfPlanCurrent').textContent = conv ? ('当前：' + current.name + '（' + current.keep + '）') : '请选择一个聊群';
+    $('gfPlanPrice').innerHTML = drawSvg(ICONS.coin, 17) + ' ' + plan.price;
+    $('gfPlanBalance').textContent = coins + ' 金币';
+    $('gfPlanAfter').textContent = Math.max(0, coins - plan.price) + ' 金币';
+    $('gfPlanName').textContent = plan.name + ' · 文件保留 ' + plan.keep;
+    var btn = $('btnGfConfirmPay');
+    btn.textContent = '确认支付 ' + plan.price + ' 金币';
+    btn.disabled = !conv || coins < plan.price;
+    $('gfPlanWarn').textContent = (!conv) ? '请先选择一个聊群' : (coins < plan.price ? ('金币不足，还差 ' + (plan.price - coins) + ' 金币，可在「CCW 投币自动入账」获取') : '');
+  }
+  function confirmGroupFilePlanPay() {
+    var convId = state.groupFilePlanConvId;
+    var plan = groupFilePlanInfo(state.groupFilePlanCode);
+    if (!convId || plan.price <= 0) return;
+    var conv = state.conversations.find(function (c) { return c.id === convId; });
+    var btn = $('btnGfConfirmPay');
+    btn.disabled = true; btn.textContent = '支付处理中…';
+    api('/rest/v1/rpc/purchase_group_file_plan', {
+      method: 'POST', headers: cloudHeaders(),
+      body: JSON.stringify({ p_conversation_id: convId, p_plan_code: plan.code })
+    }).then(function (res) {
+      closeGroupFilePlanModal();
+      return refreshCloudData().then(function () {
+        if (state.groupFilesConvId === convId) renderGroupFilesModal();
+        if (!$('pageShop').classList.contains('hidden')) renderShop();
+        showToast('订购成功', '已为「' + (conv ? convDisplayName(conv) : '聊群') + '」开通 ' + plan.name + '，有效期 30 天，支付 ' + (res && res.cost || plan.price) + ' 金币');
+      });
+    }).catch(function (err) {
+      showAlert('支付失败', (err && err.message) || '请稍后重试', { tone: 'danger' });
+      renderGroupFilePlanModal();
+    });
+  }
+  $('btnGfCloseFiles').addEventListener('click', closeGroupFilesModal);
+  $('btnGfUpgrade').addEventListener('click', function () {
+    var convId = state.groupFilesConvId;
+    if (!convId) return;
+    var cur = groupFileCurrentPlan(convId);
+    openGroupFilePlanModal(convId, cur.code === 'temp' ? 'week' : cur.code);
+  });
+  $('btnGfUpload').addEventListener('click', function () { $('gfFileInput').click(); });
+  $('gfFileInput').addEventListener('change', function () {
+    var file = this.files && this.files[0]; this.value = '';
+    if (file) uploadGroupFile(file);
+  });
+  $('btnGfCancelPay').addEventListener('click', closeGroupFilePlanModal);
+  $('btnGfConfirmPay').addEventListener('click', confirmGroupFilePlanPay);
+  $('gfPlanSelect').addEventListener('change', function () {
+    state.groupFilePlanConvId = this.value;
+    renderGroupFilePlanModal();
+  });
+  // 登录后定时触发服务端到期清理（免费档 3 小时后物理删除文件对象与记录）
+  setInterval(function () { if (isCloud && session && session.access_token) triggerGroupFileCleanup(); }, 300000);
+
   function renderShop() {
     updateCoinDisplays();
     $('shopTabs').classList.add('hidden');
     $('coinLedger').classList.add('hidden');
     $('shopGrid').classList.remove('hidden');
-    $('shopGrid').innerHTML = '<div class="vip-coming"><div class="vip-coming-art">' +
-      '<svg viewBox="0 0 120 120" fill="none" aria-hidden="true">' +
-      '<circle cx="60" cy="60" r="52" fill="var(--brand-soft)"/>' +
-      '<path d="M36 44h48l-4 44H40z" fill="var(--brand)" opacity=".88"/>' +
-      '<path d="M48 44v-6a12 12 0 0 1 24 0v6" stroke="var(--brand-dark)" stroke-width="5" stroke-linecap="round"/>' +
-      '<circle cx="60" cy="66" r="7" fill="#ffd166"/>' +
-      '</svg></div><span class="tag-badge admin">即将上线</span>' +
-      '<h4>商场</h4><p>下个版本开放</p></div>';
+    triggerGroupFileCleanup();
+    var groups = state.conversations.filter(function (c) { return c.type === 'group' && !c.isAssistant; });
+    var planCards = GROUP_FILE_PLANS.slice(1).map(function (p) {
+      return '<div class="gf-plan-card' + (p.code === 'week' ? ' featured' : '') + '">' +
+        '<span class="gf-plan-tag">' + escapeHtml(p.tag) + '</span>' +
+        '<h4>' + escapeHtml(p.name) + '</h4><div class="gf-plan-keep">文件保留 <b>' + escapeHtml(p.keep) + '</b></div>' +
+        '<div class="gf-plan-price">' + drawSvg(ICONS.coin, 16) + '<b>' + p.price + '</b><small>金币 / 30 天</small></div>' +
+        '<p>' + escapeHtml(p.desc) + '</p><ul>' + p.perks.map(function (k) {
+          return '<li>' + escapeHtml(k) + '</li>';
+        }).join('') + '</ul>' +
+        '<button type="button" class="' + (p.code === 'week' ? 'primary-btn' : 'ghost-btn') + '" data-gf-buy="' + p.code + '">选择套餐</button></div>';
+    }).join('');
+    var mineRows = groups.map(function (c) {
+      var plan = groupFileCurrentPlan(c.id);
+      var sub = groupFilePlanOf(c.id);
+      return '<div class="gf-mine-row"><div><strong>' + escapeHtml(convDisplayName(c)) + '</strong>' +
+        '<small>' + escapeHtml(plan.name) + (sub ? ' · 有效期至 ' + escapeHtml(formatCloudDate(sub.paid_until)) : ' · 免费 3 小时档') + '</small></div>' +
+        '<button type="button" class="hm-mini-btn" data-gf-renew="' + escapeHtml(c.id) + '">' + (sub ? '续费 / 升级' : '开通存储') + '</button></div>';
+    }).join('');
+    $('shopGrid').innerHTML =
+      '<div class="gf-shop-intro"><span class="tag-badge admin">群文件存储</span><h4>让重要文件在群里多留一会儿</h4>' +
+      '<p>所有聊群默认免费使用「临时存储」，文件保留 3 小时后自动清理。升级按月订阅、全群共享，付费一次全群成员都能上传与下载；到期自动回到 3 小时免费档。</p></div>' +
+      '<div class="gf-plan-grid">' + planCards + '</div>' +
+      '<div class="gf-mine-block"><div class="settings-block-head"><span>我的聊群存储</span></div>' +
+      (mineRows || '<p class="hint">暂无聊群，加入聊群后可开通存储套餐</p>') + '</div>';
+    Array.prototype.forEach.call($('shopGrid').querySelectorAll('[data-gf-buy]'), function (b) {
+      b.addEventListener('click', function () {
+        state.groupFilesConvId = '';
+        openGroupFilePlanModal('', b.getAttribute('data-gf-buy'));
+      });
+    });
+    Array.prototype.forEach.call($('shopGrid').querySelectorAll('[data-gf-renew]'), function (b) {
+      b.addEventListener('click', function () {
+        state.groupFilesConvId = '';
+        var cur = groupFileCurrentPlan(b.getAttribute('data-gf-renew'));
+        openGroupFilePlanModal(b.getAttribute('data-gf-renew'), cur.code === 'temp' ? 'week' : cur.code);
+      });
+    });
     return;
     var tab = state.shopTab;
     Array.prototype.forEach.call(document.querySelectorAll('[data-stab]'), function (b) {
