@@ -4809,7 +4809,11 @@
         ? '<button type="button" class="link-btn" data-aedit="' + escapeHtml(a.id) + '">编辑</button>' +
           '<button type="button" class="link-btn" data-apin="' + escapeHtml(a.id) + '">' + (a.pinned ? '取消置顶' : '置顶') + '</button>' +
           '<button type="button" class="link-btn" data-adel="' + escapeHtml(a.id) + '">删除</button>'
-        : (a.urgent && !acked ? '<button type="button" class="primary-btn" data-aack="' + escapeHtml(a.id) + '">确认已读</button>' : '');
+        : '';
+      var ackBtn = a.urgent
+        ? (acked ? '<span class="ann-acked-tag">✓ 我已确认</span>'
+          : '<button type="button" class="ann-ack-btn" data-aack="' + escapeHtml(a.id) + '">确认已读</button>')
+        : '';
       var replies = state.announcementComments[a.id] || [];
       var replyHtml = replies.length ? replies.map(function (r) {
         return '<div class="ann-reply">' + avatarHtml({ id: r.authorId || '', name: r.authorName || '成',
@@ -4827,7 +4831,7 @@
         '<div class="ann-card-content">' + renderAnnouncementRich(a.content) + '</div>' +
         '<div class="ann-card-meta"><span>管理员发布 · ' + escapeHtml(announcementTimeLabel(a)) + '</span>' +
         (a.urgent ? '<span>已确认 ' + ackCount + '/' + Math.max(1, state.members.length) + ' 人</span>' : '') +
-        '<span>' + replies.length + ' 条回复</span></div></div>' +
+        '<span>' + replies.length + ' 条回复</span>' + ackBtn + '</div></div>' +
         '<div class="ann-card-actions">' + adminBtns + '</div></div>' +
         '<div class="ann-card-replies"><div class="ann-reply-title">回复讨论</div>' +
         (replyHtml ? '<div class="ann-reply-list">' + replyHtml + '</div>' : '') +
@@ -5187,7 +5191,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.2 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.3 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5342,7 +5346,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.1.2] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.1.3] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5363,7 +5367,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.2 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.3 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });

@@ -543,6 +543,9 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .ann-card-title { font-size: 14.5px; font-weight: 600; color: var(--ink); }
 .ann-card-content { margin-top: 8px; font-size: 12.5px; line-height: 1.7; color: var(--text-sub); white-space: pre-wrap; word-break: break-word; }
 .ann-card-meta { margin-top: 8px; font-size: 11px; color: var(--text-faint); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ann-card-meta .ann-ack-btn { min-height: 25px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; margin-left: auto; }
+.ann-card-meta .ann-ack-btn:hover { filter: brightness(1.06); }
+.ann-card-meta .ann-acked-tag { margin-left: auto; font-size: 11px; color: #c96a00; font-weight: 600; }
 .ann-card-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ann-card-replies { border-top: 1px solid var(--line); background: var(--surface-soft); padding: 11px 18px 13px; }
 .ann-reply-title { font-size: 11px; color: var(--text-faint); margin-bottom: 8px; }
