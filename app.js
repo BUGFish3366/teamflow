@@ -53,7 +53,7 @@
   var INITIAL_COINS = 0; // 金币只来自共创世界作品 1:1 投币核验入账，注册不赠送
   var LOBBY_ID = '00000000-0000-4000-8000-000000000001'; // 统一大群固定 ID，与 supabase/schema.sql 保持一致
   var ASSISTANT_NAME = 'TeamFlow 小助手';
-  var APP_VERSION = 'v2.1.11';
+  var APP_VERSION = 'v2.1.12';
   var CCW_WORK_OID = '6b2fdb43d78cdf713ad1ac67';
   var CCW_DONATE_URL = 'https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF';
   var SHOP_ITEMS = [
@@ -787,12 +787,12 @@
     if (!settings.shakeEnabled && !outgoing && convId !== 'preview') return;
     var overlay = $('shakeOverlay');
     shakeReplyConv = convId || null;
-    $('shakeOverlayTitle').textContent = outgoing ? '震动提醒已发送' : '窗口震动提醒';
+    $('shakeOverlayTitle').textContent = outgoing ? '震动提醒已发送' : '收到窗口震动提醒';
     var conv = state.conversations.find(function (c) { return c.id === convId; });
     var convName = conv ? convDisplayName(conv) : '当前会话';
     $('shakeOverlayBody').textContent = convId === 'preview'
       ? '这是震动提醒的专属提示界面，可在设置中调整强度与开关。'
-      : (outgoing ? '已向「' + convName + '」发送窗口震动提醒。' : fromName + ' 在「' + convName + '」向你发送了震动提醒。');
+      : (outgoing ? '已向「' + convName + '」发送窗口震动提醒。' : (fromName || '成员') + ' 在「' + convName + '」向你发送了震动提醒。');
     $('btnShakeReply').classList.toggle('hidden', !!outgoing || convId === 'preview');
     overlay.classList.remove('hidden');
     if (shakeOverlayTimer) clearTimeout(shakeOverlayTimer);
@@ -1560,12 +1560,13 @@
           if (!state.currentUser || m.sender === state.currentUser.id) return;
           if (state.activeConv === c.id) markBubbleEnter(m.id);
           playBeep();
-          desktopNotice('TeamFlow', displayNameInConv(c, memberById(m.sender)) + '：' + (m.text || '[消息]').slice(0, 60));
           if (m.meta && m.meta.system_event === 'conversation.shake') {
+            desktopNotice('TeamFlow', shakeSystemText(m, c).slice(0, 60));
             shakeWindow(); flashWindow();
-            openShakeOverlay(memberById(m.sender).name, c.id, false);
-          } else if (convIsFavorite(c)) {
-            flashWindow();
+            openShakeOverlay((memberById(m.sender) || {}).name || '成员', c.id, false);
+          } else {
+            desktopNotice('TeamFlow', displayNameInConv(c, memberById(m.sender)) + '：' + (m.text || '[消息]').slice(0, 60));
+            if (convIsFavorite(c)) flashWindow();
           }
           if (isAtAllMessage(m) && state.activeConv !== c.id) state.atAllConvs[c.id] = true;
         });
@@ -2353,7 +2354,7 @@
     var list = state.messages[conv.id] || [];
     var last = list[list.length - 1];
     if (!last) return '暂无消息';
-    if (last.kind === 'system') return last.text;
+    if (last.kind === 'system') return last.meta && last.meta.system_event === 'conversation.shake' ? shakeSystemText(last, conv) : last.text;
     if (last.kind === 'announcement') return '[群公告] ' + announcementPlainOf((last.meta && last.meta.announcement) || last.text).slice(0, 40);
     if (last.kind === 'card') return '[卡片] ' + ((last.meta && last.meta.card && last.meta.card.title) || last.text || '').slice(0, 48);
     var sender = memberById(last.sender).name;
@@ -2724,7 +2725,8 @@
         }
         if (m.kind === 'system') {
           var urgentCls = m.meta && m.meta.urgent ? ' urgent' : '';
-          return '<div class="system-msg' + urgentCls + '"><span>' + renderTextWithMentions(m.text) + '</span></div>';
+          var sysText = m.meta && m.meta.system_event === 'conversation.shake' ? shakeSystemText(m, conv) : m.text;
+          return '<div class="system-msg' + urgentCls + '"><span>' + renderTextWithMentions(sysText) + '</span></div>';
         }
         var sender = memberById(m.sender);
         var senderName = displayNameInConv(conv, sender);
@@ -4201,13 +4203,28 @@
       });
     });
   }
+  // 震动提醒按当前登录者视角渲染，不直接显示写入时的第一人称文本（兼容历史消息）
+  function shakeSystemText(m, conv) {
+    var c = conv || (m.convId && state.conversations.find(function (x) { return x.id === m.convId; })) || currentConv();
+    var convName = convDisplayName(c);
+    var mine = !!(state.currentUser && m.sender === state.currentUser.id);
+    var actor = memberById(m.sender);
+    var actorName = (actor && actor.name) || '成员';
+    var isReply = !!(m.meta && m.meta.shakeReply) || /回应了窗口震动提醒/.test(String(m.text || ''));
+    if (isReply) return mine ? '你回应了窗口震动提醒' : actorName + ' 回应了窗口震动提醒';
+    return mine ? '你向「' + convName + '」发送了窗口震动提醒' : actorName + ' 向「' + convName + '」发送了窗口震动提醒';
+  }
   function triggerShake(conv, isReply) {
     if (!conv || !state.currentUser) return;
     shakeWindow();
-    var text = isReply ? '你回应了窗口震动提醒' : '你向「' + convDisplayName(conv) + '」发送了窗口震动提醒';
-    appendMessage({ id: uid(), sender: state.currentUser.id, text: text, kind: 'system', meta: { system_event: 'conversation.shake' }, time: nowLabel() });
-    pushNotice({ type: 'urge', title: '震动提醒', body: text, convId: conv.id, urgent: true });
-    openShakeOverlay(state.currentUser.name, conv.id, true);
+    var actorName = state.currentUser.name || '成员';
+    var convName = convDisplayName(conv);
+    var stored = isReply ? actorName + ' 回应了窗口震动提醒' : actorName + ' 向「' + convName + '」发送了窗口震动提醒';
+    var mineText = isReply ? '你回应了窗口震动提醒' : '你向「' + convName + '」发送了窗口震动提醒';
+    appendMessage({ id: uid(), sender: state.currentUser.id, text: stored, kind: 'system',
+      meta: { system_event: 'conversation.shake', shakeReply: !!isReply }, time: nowLabel() });
+    pushNotice({ type: 'urge', title: '震动提醒', body: mineText, convId: conv.id, urgent: true });
+    openShakeOverlay(actorName, conv.id, true);
   }
   $('btnShake').addEventListener('click', function () { triggerShake(currentConv(), false); });
   function removeMember(targetId) {
