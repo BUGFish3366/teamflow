@@ -53,7 +53,7 @@
   var INITIAL_COINS = 0; // 金币只来自共创世界作品 1:1 投币核验入账，注册不赠送
   var LOBBY_ID = '00000000-0000-4000-8000-000000000001'; // 统一大群固定 ID，与 supabase/schema.sql 保持一致
   var ASSISTANT_NAME = 'TeamFlow 小助手';
-  var APP_VERSION = 'v2.1.15';
+  var APP_VERSION = 'v2.1.16';
   var CCW_WORK_OID = '6b2fdb43d78cdf713ad1ac67';
   var CCW_DONATE_URL = 'https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF';
   var SHOP_ITEMS = [
@@ -2605,9 +2605,11 @@
     if (!bar) return;
     if (!conv || !conv.isAssistant) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
     var scope = isAdmin() ? 'admin' : 'user';
-    var items = state.quickReplies.filter(function (r) { return r.scope === scope && r.enabled; })
+    var configured = state.quickReplies.filter(function (r) { return r.scope === scope; });
+    var items = configured.filter(function (r) { return r.enabled !== false; })
       .map(function (r) { return { label: r.label, text: r.text }; });
-    if (!items.length) items = (scope === 'admin' ? ASSISTANT_ADMIN_QUICK : ASSISTANT_USER_QUICK);
+    if (!configured.length) items = (scope === 'admin' ? ASSISTANT_ADMIN_QUICK : ASSISTANT_USER_QUICK);
+    if (!items.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
     bar.classList.remove('hidden');
     bar.innerHTML = '<span class="quick-reply-label">' + (isAdmin() ? '客服快捷回复' : '常见问题') + '</span>' +
       items.map(function (it, i) {
@@ -6807,11 +6809,7 @@
           : '<div class="desk-msg-meta placeholder" aria-hidden="true">&nbsp;</div>') +
         renderMessageBody(m, activeDesk, false, '') + '</div></div>';
     }).join('');
-    var adminQuick = state.quickReplies.filter(function (r) { return r.scope === 'admin' && r.enabled; });
-    if (!adminQuick.length) adminQuick = ASSISTANT_ADMIN_QUICK.map(function (x, i) { return { id: '', label: x.label, text: x.text }; });
-    var quickHtml = adminQuick.map(function (it, i) {
-      return '<button type="button" class="quick-reply-chip" data-desk-qi="' + i + '" title="点击填入输入框，可修改后发送">' + escapeHtml(it.label) + '</button>';
-    }).join('');
+    var quickHtml = deskQuickBarHtml();
     var attachPreview = state.deskAttachments.map(function (a, i) {
       return '<div class="fb-attach-thumb"><img src="' + escapeHtml(a.preview || cloudImageUrl(a.url)) + '" alt="附件" /><button type="button" data-desk-rm="' + i + '">×</button></div>';
     }).join('');
@@ -6876,13 +6874,7 @@
         renderAdmin(); updateBadges();
       });
     });
-    Array.prototype.forEach.call(body.querySelectorAll('[data-desk-qi]'), function (b) {
-      b.addEventListener('click', function () {
-        var it = adminQuick[Number(b.getAttribute('data-desk-qi'))];
-        var inp = $('deskReplyInput');
-        if (it && inp) { inp.value = it.text; if (state.deskConvId) state.deskDrafts[state.deskConvId] = it.text; inp.focus(); }
-      });
-    });
+    bindDeskQuickBar(body);
     var emojiBtn = $('btnDeskEmoji'), emojiBox = $('deskEmojiPicker');
     if (emojiBtn && emojiBox) {
       emojiBox.innerHTML = emojis.map(function (e) { return '<button type="button">' + e + '</button>'; }).join('');
@@ -6952,6 +6944,74 @@
         escapeHtml(t.label) + '</button>';
     }).join('') + '</div>';
   }
+  function cfgToggleSwitch(table, id, enabled) {
+    return '<label class="cfg-switch-wrap" title="' + (enabled ? '点击停用该条配置' : '点击启用该条配置') + '">' +
+      '<input type="checkbox" class="cfg-switch" data-cfg-table="' + escapeHtml(table) + '"' +
+      ' data-cfg-id="' + escapeHtml(id) + '"' + (enabled ? ' checked' : '') + ' />' +
+      '<span class="cfg-switch-text">' + (enabled ? '启用' : '停用') + '</span></label>';
+  }
+  function toggleDeskConfig(table, id, enabled, checkbox) {
+    if (!isCloud || !state.currentUser) {
+      checkbox.checked = !enabled;
+      showAlert('切换失败', '需要登录云端后才能修改启用状态', { tone: 'danger' });
+      return;
+    }
+    api('/rest/v1/' + encodeURIComponent(table) + '?id=eq.' + encodeURIComponent(id), {
+      method: 'PATCH', headers: cloudHeaders(),
+      body: JSON.stringify({ enabled: enabled })
+    }).then(function () {
+      var list = table === 'assistant_quick_replies' ? state.quickReplies : state.autoReplies;
+      var row = list.find(function (x) { return x.id === id; });
+      if (row) row.enabled = enabled;
+      var item = checkbox.closest('.desk-cfg-item');
+      if (item) item.classList.toggle('is-disabled', !enabled);
+      var txt = checkbox.parentNode.querySelector('.cfg-switch-text');
+      if (txt) txt.textContent = enabled ? '启用' : '停用';
+      checkbox.title = enabled ? '点击停用该条配置' : '点击启用该条配置';
+      var head = document.querySelector('.desk-subpage .desk-cfg-list-wrap .settings-block-head span');
+      if (head && state.deskSubTab !== 'cards') {
+        var rows = table === 'assistant_quick_replies'
+          ? state.quickReplies.filter(function (r) { return (r.scope || 'admin') === (state.deskSubTab === 'userQuick' ? 'user' : 'admin'); })
+          : state.autoReplies;
+        var on = rows.filter(function (r) { return r.enabled !== false; }).length;
+        head.textContent = '已配置（' + rows.length + '）· 已启用（' + on + '）';
+      }
+      renderQuickReplies(currentConv());
+      refreshDeskQuickBar();
+      showToast(enabled ? '已启用' : '已停用', (table === 'assistant_quick_replies' ? '快捷词' : '关键词自动回复') + (enabled ? '已生效' : '已暂停，配置仍保留'));
+    }).catch(function (err) {
+      checkbox.checked = !enabled;
+      showAlert('切换失败', (err && err.message) || '写入云端失败', { tone: 'danger' });
+    });
+  }
+  function currentDeskAdminQuick() {
+    var configured = state.quickReplies.filter(function (r) { return r.scope === 'admin'; });
+    if (!configured.length) return ASSISTANT_ADMIN_QUICK.map(function (x) { return { id: '', label: x.label, text: x.text }; });
+    return configured.filter(function (r) { return r.enabled !== false; });
+  }
+  function deskQuickBarHtml() {
+    var items = currentDeskAdminQuick();
+    if (!items.length) return '<span class="hint">已停用全部客服回复词</span>';
+    return items.map(function (it, i) {
+      return '<button type="button" class="quick-reply-chip" data-desk-qi="' + i + '" title="点击填入输入框，可修改后发送">' + escapeHtml(it.label) + '</button>';
+    }).join('');
+  }
+  function bindDeskQuickBar(root) {
+    var items = currentDeskAdminQuick();
+    Array.prototype.forEach.call(root.querySelectorAll('[data-desk-qi]'), function (b) {
+      b.addEventListener('click', function () {
+        var it = items[Number(b.getAttribute('data-desk-qi'))];
+        var inp = $('deskReplyInput');
+        if (it && inp) { inp.value = it.text; if (state.deskConvId) state.deskDrafts[state.deskConvId] = it.text; inp.focus(); }
+      });
+    });
+  }
+  function refreshDeskQuickBar() {
+    var bar = document.querySelector('#pageAdmin .quick-reply-bar');
+    if (!bar) return;
+    bar.innerHTML = '<span class="quick-reply-label">客服快捷回复</span>' + deskQuickBarHtml();
+    bindDeskQuickBar(bar);
+  }
   function renderDeskSubPage(sub) {
     var meta = DESK_SUBTABS.find(function (t) { return t.id === sub; }) || DESK_SUBTABS[0];
     var headHelp = sub === 'cards' ? ' <button type="button" class="help-dot-btn" id="btnCardHelp" title="如何创建卡片消息？点击查看帮助" aria-label="卡片配置帮助">?</button>' : '';
@@ -6960,10 +7020,12 @@
     if (sub === 'adminQuick' || sub === 'userQuick') {
       var scope = sub === 'adminQuick' ? 'admin' : 'user';
       var rows = state.quickReplies.filter(function (r) { return (r.scope || 'admin') === scope; });
-      bodyHtml = '<div class="desk-cfg-grid"><div class="desk-cfg-list-wrap"><div class="settings-block-head"><span>已配置（' + rows.length + '）</span></div>' +
+      var enabledCount = rows.filter(function (r) { return r.enabled !== false; }).length;
+      bodyHtml = '<div class="desk-cfg-grid"><div class="desk-cfg-list-wrap"><div class="settings-block-head"><span>已配置（' + rows.length + '）· 已启用（' + enabledCount + '）</span></div>' +
         '<div class="desk-cfg-list">' + (rows.length ? rows.map(function (r) {
-          return '<div class="desk-cfg-item"><div class="desk-cfg-main"><strong>' + escapeHtml(r.label) + '</strong>' +
+          return '<div class="desk-cfg-item' + (r.enabled === false ? ' is-disabled' : '') + '"><div class="desk-cfg-main"><strong>' + escapeHtml(r.label) + '</strong>' +
             '<p>' + escapeHtml(r.text) + '</p></div><div class="desk-cfg-ops">' +
+            cfgToggleSwitch('assistant_quick_replies', r.id, r.enabled !== false) +
             '<button type="button" class="hm-mini-btn" data-desk-edit-quick="' + escapeHtml(r.id) + '">编辑</button>' +
             '<button type="button" class="hm-mini-btn danger" data-desk-del-quick="' + escapeHtml(r.id) + '">删除</button></div></div>';
         }).join('') : '<p class="hint">暂无配置，可在右侧新增。</p>') + '</div></div>' +
@@ -6977,11 +7039,12 @@
         (state.deskEditQuickId ? '<button type="button" class="ghost-btn" id="btnDeskCancelQuickEdit">取消编辑</button>' : '') +
         '</div></div></div>';
     } else if (sub === 'autoReply') {
-      bodyHtml = '<div class="desk-cfg-grid"><div class="desk-cfg-list-wrap"><div class="settings-block-head"><span>已配置（' + state.autoReplies.length + '）</span></div>' +
+      var autoEnabledCount = state.autoReplies.filter(function (r) { return r.enabled !== false; }).length;
+      bodyHtml = '<div class="desk-cfg-grid"><div class="desk-cfg-list-wrap"><div class="settings-block-head"><span>已配置（' + state.autoReplies.length + '）· 已启用（' + autoEnabledCount + '）</span></div>' +
         '<div class="desk-cfg-list">' + (state.autoReplies.length ? state.autoReplies.map(function (r) {
-          return '<div class="desk-cfg-item"><div class="desk-cfg-main"><div class="desk-cfg-kw"><span class="tag-badge admin">' + escapeHtml(r.keyword) + '</span>' +
-            (r.enabled === false ? '<span class="tag-badge">已停用</span>' : '') + '</div><p>' + escapeHtml(r.reply) + '</p></div>' +
-            '<div class="desk-cfg-ops"><button type="button" class="hm-mini-btn" data-desk-edit-auto="' + escapeHtml(r.id) + '">编辑</button>' +
+          return '<div class="desk-cfg-item' + (r.enabled === false ? ' is-disabled' : '') + '"><div class="desk-cfg-main"><div class="desk-cfg-kw"><span class="tag-badge admin">' + escapeHtml(r.keyword) + '</span></div><p>' + escapeHtml(r.reply) + '</p></div>' +
+            '<div class="desk-cfg-ops">' + cfgToggleSwitch('assistant_auto_replies', r.id, r.enabled !== false) +
+            '<button type="button" class="hm-mini-btn" data-desk-edit-auto="' + escapeHtml(r.id) + '">编辑</button>' +
             '<button type="button" class="hm-mini-btn danger" data-desk-del-auto="' + escapeHtml(r.id) + '">删除</button></div></div>';
         }).join('') : '<p class="hint">暂无关键词自动回复。</p>') + '</div></div>' +
         '<div class="desk-cfg-form-wrap"><div class="settings-block-head"><span>' + (state.deskEditAutoId ? '编辑' : '新增') + '关键词规则</span></div>' +
@@ -7096,6 +7159,11 @@
         renderAdmin();
       });
     });
+    Array.prototype.forEach.call(body.querySelectorAll('[data-cfg-table]'), function (cb) {
+      cb.addEventListener('change', function () {
+        toggleDeskConfig(cb.getAttribute('data-cfg-table'), cb.getAttribute('data-cfg-id'), cb.checked, cb);
+      });
+    });
     var sub = state.deskSubTab;
     if (sub === 'adminQuick' || sub === 'userQuick') {
       var scope = sub === 'adminQuick' ? 'admin' : 'user';
@@ -7104,7 +7172,10 @@
         var label = ($('deskQuickLabel').value || '').trim();
         var text = ($('deskQuickText').value || '').trim();
         if (!label || !text) { showAlert('提示', '请填写标题与内容', { tone: 'warn' }); return; }
-        var row = { scope: scope, label: label, text: text, sort_order: state.quickReplies.length + 1, enabled: true };
+        var editingQuick = state.deskEditQuickId
+          ? state.quickReplies.find(function (x) { return x.id === state.deskEditQuickId; }) : null;
+        var row = { scope: scope, label: label, text: text, sort_order: state.quickReplies.length + 1,
+          enabled: editingQuick ? editingQuick.enabled !== false : true };
         if (state.deskEditQuickId) row.id = state.deskEditQuickId;
         cloudUpsert('assistant_quick_replies', row).then(function () {
           state.deskEditQuickId = '';
@@ -7139,7 +7210,10 @@
         var keyword = ($('deskAutoKeyword').value || '').trim();
         var reply = ($('deskAutoReply').value || '').trim();
         if (!keyword || !reply) { showAlert('提示', '请填写关键词与自动回复内容', { tone: 'warn' }); return; }
-        var row = { keyword: keyword, reply: reply, sort_order: state.autoReplies.length + 1, enabled: true };
+        var editingAuto = state.deskEditAutoId
+          ? state.autoReplies.find(function (x) { return x.id === state.deskEditAutoId; }) : null;
+        var row = { keyword: keyword, reply: reply, sort_order: state.autoReplies.length + 1,
+          enabled: editingAuto ? editingAuto.enabled !== false : true };
         if (state.deskEditAutoId) row.id = state.deskEditAutoId;
         cloudUpsert('assistant_auto_replies', row).then(function () {
           state.deskEditAutoId = '';
