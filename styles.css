@@ -293,6 +293,7 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .bubble { padding: 9px 12px; border-radius: 9px; background: var(--bubble); border: 1px solid var(--bubble-border); line-height: 1.6; white-space: pre-wrap; word-break: break-word; font-size: var(--bubble-size); position: relative; }
 .msg-row.mine .bubble { background: var(--bubble-mine); border-color: var(--bubble-mine-border); }
 .bubble .mention { color: var(--brand); font-weight: 500; }
+.bubble .mention-me, .system-msg .mention-me { display: inline-block; padding: 1px 5px; margin: 0 1px; border-radius: 4px; background: var(--brand); color: #fff; font-weight: 600; box-shadow: 0 1px 2px rgba(51,112,255,.22); }
 .bubble.match { outline: 2px solid #9aa3b2; }
 .bubble.file-card { display: flex; align-items: center; gap: 10px; min-width: 200px; }
 .file-icon { width: 32px; height: 32px; border-radius: 7px; background: var(--surface-hover); color: var(--text-sub); display: flex; align-items: center; justify-content: center; }
@@ -379,9 +380,13 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .emoji-picker button, .reaction-picker button { width: 30px; height: 30px; border-radius: 6px; font-size: 17px; }
 .emoji-picker button:hover, .reaction-picker button:hover { background: var(--surface-hover); }
 .reaction-picker { display: flex; gap: 2px; padding: 6px; }
-.mention-popover { width: 176px; padding: 4px; }
-.mention-item { width: 100%; text-align: left; padding: 7px 9px; border-radius: 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.mention-popover { width: 196px; padding: 4px; max-height: 240px; overflow-y: auto; }
+.mention-item { width: 100%; text-align: left; padding: 7px 9px; border-radius: 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; background: transparent; border: 0; color: var(--ink); cursor: pointer; }
 .mention-item:hover { background: var(--brand-soft); }
+.mention-item.at-all { font-weight: 600; color: var(--brand); }
+.mention-item.at-all:hover { background: var(--brand-soft); }
+.mention-all-ico { width: 22px; height: 22px; flex: 0 0 22px; border-radius: 6px; background: var(--brand-soft); color: var(--brand); display: inline-flex; align-items: center; justify-content: center; }
+.mention-divider { height: 1px; background: var(--line); margin: 4px 6px; }
 
 /* 详情栏 */
 .detail-panel { width: 244px; flex: 0 0 244px; border-left: 1px solid var(--line); background: var(--panel-bg); overflow-y: auto; transition: width .18s ease, flex-basis .18s ease; }
@@ -759,14 +764,24 @@ html[data-theme="dark"] .tag-badge.success { background: #1c3a26; color: #6ee08a
 .fb-admin-card .inline-input { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .fb-admin-card .inline-input .text-input { min-height: 30px; height: 30px; padding: 5px 10px; font-size: 12px; }
 .fb-admin-actions .hm-mini-btn,
+.fb-admin-actions .fb-save-btn,
+.fb-admin-actions .fb-seen-btn,
 .fb-admin-card .inline-input .primary-btn,
-.fb-admin-card .inline-input .ghost-btn {
+.fb-admin-card .inline-input .ghost-btn,
+.fb-mark-all {
   display: inline-flex; align-items: center; justify-content: center;
   height: 30px; min-height: 30px; padding: 0 12px;
   border-radius: 8px; border: 1px solid transparent;
   font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap;
 }
-.fb-admin-card .inline-input .ghost-btn { border-color: var(--line); }
+.fb-admin-card .inline-input .ghost-btn,
+.fb-admin-actions .fb-seen-btn,
+.fb-mark-all { border-color: var(--line); background: var(--surface); color: var(--ink); }
+.fb-admin-actions .fb-save-btn { border-color: var(--brand); background: var(--brand); color: #fff; }
+.fb-admin-actions .fb-save-btn:hover { filter: brightness(1.07); }
+.fb-admin-actions .fb-seen-btn:hover,
+.fb-mark-all:hover:not(:disabled) { background: var(--surface-hover); }
+.fb-admin-actions .fb-seen-btn.is-done { background: var(--surface-soft); color: var(--text-faint); }
 .report-rail-block select.text-input { height: 30px; min-height: 30px; padding-top: 4px; padding-bottom: 4px; font-size: 12px; }
 .report-rail-block .hm-mini-btn { height: 30px; min-height: 30px; padding: 0 12px; font-size: 12px; }
 
@@ -1819,8 +1834,9 @@ html[data-theme="dark"] .ccw-detail-note { background: #352721; }
 .fb-pending-dot { width: 6px; height: 6px; border-radius: 50%; background: #e0524d; display: inline-block; flex: 0 0 6px; box-shadow: 0 0 0 2px rgba(224,82,77,.14); }
 .fb-mark-all { margin-left: auto; }
 .fb-mark-all:disabled { opacity: .45; cursor: default; }
-.fb-unseen-dot { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 5px; background: rgba(224,82,77,.12); color: #d14944; font-size: 10px; font-weight: 600; }
-.fb-seen-tag { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 5px; background: var(--surface-hover); color: var(--text-faint); font-size: 10px; }
+.fb-seen-pill { display: inline-flex; align-items: center; justify-content: center; padding: 2px 8px; border: 1px solid rgba(224,82,77,.28); border-radius: 6px; background: rgba(224,82,77,.09); color: #d14944; font-size: 10.5px; font-weight: 600; line-height: 1.4; cursor: pointer; }
+.fb-seen-pill:hover { background: rgba(224,82,77,.16); }
+.fb-seen-pill.is-done { border-color: var(--line); background: var(--surface-hover); color: var(--text-faint); font-weight: 500; }
 .fb-receipt-block { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .fb-receipt-block .field-label { font-size: 11.5px; }
 .fb-phrase-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
@@ -1828,3 +1844,4 @@ html[data-theme="dark"] .ccw-detail-note { background: #352721; }
 .fb-phrase-chip { padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-soft); color: var(--text-sub); font-size: 11px; cursor: pointer; }
 .fb-phrase-chip:hover { border-color: var(--text-faint); color: var(--ink); background: var(--surface-hover); }
 .fb-seen-foot { margin-top: 8px; font-size: 11.5px; }
+.composer-more button.quota-full { opacity: .46; }

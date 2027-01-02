@@ -288,6 +288,32 @@
   function isAtAllMessage(m) {
     return !!m && (/@全体成员|@所有人/.test(m.text || '') || !!(m.meta && m.meta.atAll));
   }
+  var URGE_DAILY_LIMIT = 20;
+  function isUrgeMessage(m) {
+    return !!m && (!!(m.meta && (m.meta.urgent === true || m.meta.atAll === true)) || /@全体成员|@所有人/.test(m.text || ''));
+  }
+  function localDateKeyOf(v) {
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function urgeUsedToday(convId) {
+    var myId = state.currentUser && state.currentUser.id;
+    var day = todayDateKey();
+    return (state.messages[convId] || []).filter(function (m) {
+      if (m.sender !== myId || !isUrgeMessage(m)) return false;
+      var created = m.createdAt || m.created_at;
+      return !created || localDateKeyOf(created) === day;
+    }).length;
+  }
+  function checkUrgeQuota(convId) {
+    var used = urgeUsedToday(convId);
+    if (used >= URGE_DAILY_LIMIT) {
+      showAlert('强提醒已达上限', '同一聊群每人每天最多使用 ' + URGE_DAILY_LIMIT + ' 次强提醒（含 @全体成员、强提醒消息与强提醒群公告），以免刷屏。请明天再试。', { tone: 'warn' });
+      return false;
+    }
+    return true;
+  }
   // 客服席位只在具体的小助手会话上下文里成立，不能按管理员角色全局封禁个人账号
   function isAssistantSeatId(id, convOverride) {
     if (!id) return false;
@@ -455,8 +481,19 @@
   function formatBytes(n) {
     return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   }
+  function mentionTargetsMe(name) {
+    var n = String(name || '').trim().toLowerCase();
+    if (!n) return false;
+    if (n === '全体成员' || n === '所有人' || n === 'all' || n === 'everyone') return true;
+    var me = state.currentUser;
+    if (!me) return false;
+    return n === String(me.name || '').toLowerCase() || n === String(me.code || '').toLowerCase();
+  }
   function renderTextWithMentions(text) {
-    return escapeHtml(text).replace(/(@[\u4e00-\u9fa5A-Za-z0-9_]{1,12})/g, '<span class="mention">$1</span>');
+    return escapeHtml(text).replace(/(@[\u4e00-\u9fa5A-Za-z0-9_]{1,12})/g, function (token) {
+      var cls = mentionTargetsMe(token.slice(1)) ? 'mention mention-me' : 'mention';
+      return '<span class="' + cls + '">' + token + '</span>';
+    });
   }
   function termActive(endIso) { return !endIso || new Date(endIso).getTime() > Date.now(); }
   function isAdmin() { return !!(state.currentUser && state.currentUser.role === 'admin' && termActive(state.currentUser.adminTermEnd)); }
@@ -2105,7 +2142,10 @@
         scheduleRefresh();
         return res;
       }).catch(function (err) {
-        showAlert('操作失败', String(err && err.message || err), { tone: 'danger' });
+        var msg = String(err && err.message || err);
+        var isLimit = msg.indexOf('URGE_DAILY_LIMIT') >= 0;
+        if (isLimit) msg = '你今天在该群已用满 ' + URGE_DAILY_LIMIT + ' 次强提醒（含 @全体成员与强提醒群公告），请明天再试。';
+        showAlert(isLimit ? '强提醒已达上限' : '操作失败', msg, { tone: isLimit ? 'warn' : 'danger' });
         return null;
       });
   }
@@ -2606,6 +2646,12 @@
       ? conv.memberIds.length + ' 位成员' + (conv.muteAll ? ' · 全员禁言' : '') + (conv.slowMode ? ' · 慢速模式' : '') + (conv.muted ? ' · 免打扰' : '')
       : (conv.isTemp ? '临时对话' + (other && isFriend(other.id) ? ' · 已添加好友' : '')
       : (other ? ((STATUS_LABELS[statusOf(other)] || '在线') + ' · ' + (isFriend(other.id) ? '好友' : '非好友') + (other.bio ? ' · ' + other.bio : '')) : '')));
+    var urgeBtn = $('btnUrge');
+    if (urgeBtn) {
+      var urgeLeft = conv.type === 'group' ? Math.max(0, URGE_DAILY_LIMIT - urgeUsedToday(conv.id)) : URGE_DAILY_LIMIT;
+      urgeBtn.title = '今日强提醒剩余 ' + urgeLeft + '/' + URGE_DAILY_LIMIT + ' 次';
+      urgeBtn.classList.toggle('quota-full', urgeLeft <= 0);
+    }
     // 表情与附件在所有会话保留；@、红包、礼物、投票、接龙、更多（群待办/强提醒/庆祝）仅群聊可用
     var isGroupConv = conv.type === 'group';
     ['btnMention', 'btnRedPacket', 'btnGift', 'btnPoll', 'btnChain', 'btnComposerMore'].forEach(function (bid) {
@@ -2651,7 +2697,7 @@
         }
         if (m.kind === 'system') {
           var urgentCls = m.meta && m.meta.urgent ? ' urgent' : '';
-          return '<div class="system-msg' + urgentCls + '"><span>' + escapeHtml(m.text) + '</span></div>';
+          return '<div class="system-msg' + urgentCls + '"><span>' + renderTextWithMentions(m.text) + '</span></div>';
         }
         if (m.kind === 'announcement') return renderChatAnnouncementCard(m, conv);
         if (m.kind === 'card' || (m.meta && m.meta.card)) return renderChatCardMessage(m);
@@ -3858,7 +3904,7 @@
       });
       var atBtn = $('btnGSAtAll');
       if (atBtn) atBtn.addEventListener('click', function () {
-        if (!canManage) return;
+        if (!canManage || !checkUrgeQuota(conv.id)) return;
         appendMessage({ id: uid(), sender: myId, text: '@全体成员 请注意群通知', kind: 'system', meta: { urgent: true }, time: nowLabel() });
         conv.memberIds.forEach(function (id) {
           if (id !== myId) pushNotice({ type: 'mention', title: '群内 @全体成员', body: '「' + convDisplayName(conv) + '」@了全体成员', convId: conv.id, urgent: true }, id);
@@ -4318,7 +4364,14 @@
       api('/rest/v1/messages', {
         method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, cloudHeaders()),
         body: JSON.stringify({ id: msg.id, conversation_id: conv.id, sender_id: msg.sender, content: msg.text, kind: msg.kind, meta: msg.meta || null })
-      }).catch(function (err) { $('syncStatus').textContent = '同步失败：' + err.message; });
+      }).catch(function (err) {
+        var em = String(err && err.message || '');
+        if (em.indexOf('URGE_DAILY_LIMIT') >= 0) {
+          state.messages[conv.id] = state.messages[conv.id].filter(function (x) { return x.id !== msg.id; });
+          renderChat();
+          showAlert('强提醒已达上限', '你今天在该群已用满 ' + URGE_DAILY_LIMIT + ' 次强提醒，请明天再试。', { tone: 'warn' });
+        } else $('syncStatus').textContent = '同步失败：' + em;
+      });
     }
     if (msg.kind !== 'system' && msg.kind !== 'announcement') {
       if (conv.type === 'group' && isAtAllMessage(msg)) {
@@ -4360,6 +4413,7 @@
       $('syncStatus').textContent = '慢速模式：请 10 秒后再发';
       return;
     }
+    if (conv.type === 'group' && isAtAllMessage({ text: text }) && !checkUrgeQuota(conv.id)) return;
     state.lastSendAt = Date.now();
     $('messageInput').value = '';
     $('emojiPicker').classList.add('hidden'); $('mentionPopover').classList.add('hidden');
@@ -4399,10 +4453,19 @@
   $('btnEmoji').addEventListener('click', function () { $('mentionPopover').classList.add('hidden'); $('reactionPicker').classList.add('hidden'); $('emojiPicker').classList.toggle('hidden'); });
   function showMentionPicker() {
     var conv = currentConv(); if (!conv) return;
-    var list = conv.memberIds.map(memberById).filter(function (m) { return !state.currentUser || m.id !== state.currentUser.id; });
-    $('mentionPopover').innerHTML = list.length
+    var list = conv.memberIds.map(memberById).filter(function (m) { return m && (!state.currentUser || m.id !== state.currentUser.id); });
+    var canAtAll = conv.type === 'group';
+    var html = '';
+    if (canAtAll) {
+      html += '<button type="button" class="mention-item at-all" data-name="全体成员">' +
+        '<span class="mention-all-ico"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.3"/><path d="M10 6.2v4.2M10 13.8h.1"/></svg></span>' +
+        '<span>@全体成员</span></button>';
+      if (list.length) html += '<div class="mention-divider"></div>';
+    }
+    html += list.length
       ? list.map(function (m) { return '<button type="button" class="mention-item" data-name="' + escapeHtml(m.name) + '">' + avatarHtml(m, true) + '<span>' + escapeHtml(m.name) + '</span></button>'; }).join('')
-      : '<div style="padding:10px;color:#8f959e;font-size:12px">会话中暂无其他成员</div>';
+      : (canAtAll ? '' : '<div style="padding:10px;color:#8f959e;font-size:12px">会话中暂无其他成员</div>');
+    $('mentionPopover').innerHTML = html;
     $('mentionPopover').classList.remove('hidden'); $('emojiPicker').classList.add('hidden');
     Array.prototype.forEach.call(document.querySelectorAll('.mention-item'), function (btn) {
       btn.addEventListener('click', function () {
@@ -4433,6 +4496,7 @@
   });
   $('btnUrge').addEventListener('click', function () {
     var conv = currentConv(); if (!conv) return;
+    if (!checkUrgeQuota(conv.id)) return;
     appendMessage({ id: uid(), sender: state.currentUser.id, text: '强提醒：请大家留意这条消息', kind: 'system', meta: { urgent: true, system_event: 'conversation.urge' }, time: nowLabel() });
     conv.memberIds.forEach(function (id) {
       pushNotice({ type: 'urge', title: '强提醒', body: state.currentUser.name + ' 在「' + convDisplayName(conv) + '」发起了强提醒', convId: conv.id, urgent: true }, id);
@@ -4620,6 +4684,7 @@
     var text = $('announcementInput').value.trim();
     var content = text ? groupAnnComposer.encode() : '';
     var urgent = $('announcementUrgent').checked, pinned = $('announcementPinned').checked;
+    if (urgent && !checkUrgeQuota(conv.id)) return;
     var btn = $('btnConfirmAnnouncement');
     btn.disabled = true;
     function finish(r) {
@@ -5298,7 +5363,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.4 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.5 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5453,7 +5518,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.1.4] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.1.5] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5474,7 +5539,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.4 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.5 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -7014,7 +7079,9 @@
       var opts = Object.keys(FEEDBACK_STATUS).map(function (k) {
         return '<option value="' + k + '"' + (f.status === k ? ' selected' : '') + '>' + FEEDBACK_STATUS[k] + '</option>';
       }).join('');
-      var seenTag = f.seenAt ? '<span class="fb-seen-tag">✓ 已读</span>' : '<span class="fb-unseen-dot" title="尚未标记已读">未读</span>';
+      var seenTag = f.seenAt
+        ? '<button type="button" class="fb-seen-pill is-done" data-adm="fb-seen" data-id="' + escapeHtml(f.id) + '" title="已标记已读">✓ 已读</button>'
+        : '<button type="button" class="fb-seen-pill" data-adm="fb-seen" data-id="' + escapeHtml(f.id) + '" title="点击标为已读（仅消左侧红点）">标为已读</button>';
       var phrases = FEEDBACK_QUICK_PHRASES.map(function (ph, pi) {
         return '<button type="button" class="fb-phrase-chip" data-fb-phrase="' + pi + '" data-fb-id="' + escapeHtml(f.id) + '" title="' + escapeHtml(ph.text) + '">' + escapeHtml(ph.label) + '</button>';
       }).join('');
@@ -7033,26 +7100,27 @@
         (f.reply ? '<div class="result-note">此前回复：' + escapeHtml(f.reply) + '</div>' : '') +
         '<div class="fb-admin-actions"><label class="field-label" style="margin:0">处理状态</label>' +
         '<select class="text-input fb-status-select" data-fb-status="' + escapeHtml(f.id) + '">' + opts + '</select>' +
-        '<button type="button" class="hm-mini-btn" data-adm="fb-status" data-id="' + escapeHtml(f.id) + '">保存状态</button>' +
-        '<button type="button" class="hm-mini-btn" data-adm="fb-seen" data-id="' + escapeHtml(f.id) + '">' + (f.seenAt ? '✓ 已读' : '已读') + '</button></div>' +
+        '<button type="button" class="fb-save-btn" data-adm="fb-status" data-id="' + escapeHtml(f.id) + '">保存状态</button>' +
+        '<button type="button" class="fb-seen-btn' + (f.seenAt ? ' is-done' : '') + '" data-adm="fb-seen" data-id="' + escapeHtml(f.id) + '">' + (f.seenAt ? '✓ 已读' : '标为已读') + '</button></div>' +
         '<div class="fb-receipt-block"><label class="field-label" style="margin:0">受理回执（填写后同步给提交者）</label>' +
         '<div class="inline-input" style="margin-top:6px"><input type="text" class="text-input" data-fb-reply="' + escapeHtml(f.id) + '" placeholder="填写受理回复（同步给反馈者）…" />' +
         '<button type="button" class="primary-btn" data-adm="fb-reply" data-id="' + escapeHtml(f.id) + '">回复</button>' +
         '<button type="button" class="ghost-btn" data-adm="fb-reply-done" data-id="' + escapeHtml(f.id) + '">回复并标为已处理</button></div>' +
         '<div class="fb-phrase-row"><span class="hint">常用话术</span>' + phrases + '</div>' +
-        '<button type="button" class="link-btn fb-seen-foot" data-adm="fb-seen" data-id="' + escapeHtml(f.id) + '">' +
+        '<button type="button" class="ghost-btn fb-seen-foot" data-adm="fb-seen" data-id="' + escapeHtml(f.id) + '">' +
         (f.seenAt ? '✓ 已标记已读' : '标为已读（仅消除左侧红点，不通知提交者）') + '</button></div></div>';
     }).join('') : '<div class="admin-empty">当前筛选下暂无反馈</div>';
     var unseenOpen = state.feedbacks.filter(function (f) { return f.type !== 'appeal' && f.status === 'open' && !f.seenAt; }).length;
     body.innerHTML = '<p class="settings-lead">集中受理成员在「版本反馈」中提交的建议、想法与 Bug 分级报告；处理状态与管理员回复会实时同步给反馈者。处罚申诉请前往「举报审批 → 举报申诉」。<br>' +
-      '<strong>「已读」只消除左侧栏红点，不会通知提交者，也不改变处理状态；状态栏的红点代表仍有未处理反馈。</strong></p>' +
+      '<strong>「已读」只消除左侧栏红点，不会通知提交者，也不改变处理状态；「全部」仅在有未读反馈时显示红点，「待处理」的红点代表仍有未处理反馈。</strong></p>' +
       '<div class="notices-filters admin-fb-filters">' +
       [['all', '全部'], ['open', '待处理'], ['processing', '处理中'], ['resolved', '已处理'], ['ignored', '不作处理']].map(function (p) {
-        var pendingDot = (p[0] === 'all' || p[0] === 'open' || p[0] === 'processing') && statusCounts[p[0]] > 0
-          ? '<em class="fb-pending-dot" title="仍有未处理反馈"></em>' : '';
+        var pendingDot = (p[0] === 'all' && unseenOpen > 0)
+          ? '<em class="fb-pending-dot" title="仍有未读反馈"></em>'
+          : ((p[0] === 'open' && statusCounts.open > 0) ? '<em class="fb-pending-dot" title="仍有未处理反馈"></em>' : '');
         return '<button type="button" class="filter-chip' + (state.adminFeedbackFilter === p[0] ? ' active' : '') + '" data-fbfilter="' + p[0] + '">' + p[1] + ' <span class="muted">' + statusCounts[p[0]] + '</span>' + pendingDot + '</button>';
       }).join('') +
-      '<button type="button" class="hm-mini-btn fb-mark-all" data-adm="fb-seen-all"' + (unseenOpen ? '' : ' disabled') + '>全部标为已读' + (unseenOpen ? '（' + unseenOpen + '）' : '') + '</button></div>' + cards;
+      '<button type="button" class="ghost-btn fb-mark-all" data-adm="fb-seen-all"' + (unseenOpen ? '' : ' disabled') + '>全部标为已读' + (unseenOpen ? '（' + unseenOpen + '）' : '') + '</button></div>' + cards;
     Array.prototype.forEach.call(body.querySelectorAll('[data-fbfilter]'), function (b) {
       b.addEventListener('click', function () { state.adminFeedbackFilter = b.getAttribute('data-fbfilter'); renderAdmin(); });
     });
