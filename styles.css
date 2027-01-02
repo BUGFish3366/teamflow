@@ -1812,3 +1812,19 @@ html[data-theme="dark"] .ccw-detail-note { background: #352721; }
 .card-help-preset strong { font-size: 12.5px; color: var(--ink); }
 .card-help-preset small { font-size: 10.5px; color: var(--text-faint); word-break: break-all; }
 @media (max-width: 620px) { .card-help-kv { grid-template-columns: 1fr; gap: 2px; } .card-help-presets { grid-template-columns: 1fr; } }
+
+/* ===== v2.1.4：反馈已读 / 受理回执固定话术 ===== */
+.admin-fb-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.admin-fb-filters .filter-chip { flex: 0 0 auto; position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.fb-pending-dot { width: 6px; height: 6px; border-radius: 50%; background: #e0524d; display: inline-block; flex: 0 0 6px; box-shadow: 0 0 0 2px rgba(224,82,77,.14); }
+.fb-mark-all { margin-left: auto; }
+.fb-mark-all:disabled { opacity: .45; cursor: default; }
+.fb-unseen-dot { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 5px; background: rgba(224,82,77,.12); color: #d14944; font-size: 10px; font-weight: 600; }
+.fb-seen-tag { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 5px; background: var(--surface-hover); color: var(--text-faint); font-size: 10px; }
+.fb-receipt-block { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.fb-receipt-block .field-label { font-size: 11.5px; }
+.fb-phrase-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.fb-phrase-row .hint { font-size: 10.5px; margin: 0; }
+.fb-phrase-chip { padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-soft); color: var(--text-sub); font-size: 11px; cursor: pointer; }
+.fb-phrase-chip:hover { border-color: var(--text-faint); color: var(--ink); background: var(--surface-hover); }
+.fb-seen-foot { margin-top: 8px; font-size: 11.5px; }

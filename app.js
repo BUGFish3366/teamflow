@@ -660,7 +660,78 @@
   function memberByKey(key) {
     var k = String(key || '').trim().toLowerCase();
     if (!k) return null;
-    return state.members.find(function (m) { return (m.code || '').toLowerCase() === k || (m.email || '').toLowerCase() === k; }) || null;
+    return state.members.find(function (m) {
+      return (m.code || '').toLowerCase() === k || ((canSeeMemberEmail(m) || isManager()) && (m.email || '').toLowerCase() === k);
+    }) || null;
+  }
+  /* 邮箱可见性：两个成员级开关，小助手会话内始终可见 */
+  function canSeeMemberEmail(member, context) {
+    if (!member) return false;
+    var me = state.currentUser;
+    if (me && member.id === me.id) return true;
+    if (context === 'assistant') return true;
+    if (member.showEmailToAdmin === false) return false;
+    if (isManager()) return true;
+    return member.showEmailToOthers !== false;
+  }
+  function visibleEmail(member, context) {
+    return canSeeMemberEmail(member, context) ? (member.email || '') : '';
+  }
+  function emailText(member, context, fallback) {
+    return visibleEmail(member, context) || (fallback === undefined ? '—' : fallback);
+  }
+  /* 轮询刷新时通用保留所有正在输入的文本框、下拉选择与光标，避免 12s 刷新清空草稿 */
+  function isDraftField(el) {
+    if (!el || !el.tagName) return false;
+    var t = el.tagName.toLowerCase();
+    if (t === 'textarea') return true;
+    if (t === 'input') return ['text', 'number', 'search', 'email', 'url', 'tel', 'password'].indexOf((el.type || 'text').toLowerCase()) >= 0;
+    return t === 'select';
+  }
+  function draftFieldKey(el) {
+    if (el.id) return 'id:' + el.id;
+    var attrs = [];
+    Array.prototype.forEach.call(el.attributes, function (a) {
+      if (a.name.indexOf('data-') === 0) attrs.push(a.name + '=' + a.value);
+    });
+    var scopeEl = el.closest ? (el.closest('[id]') || document.body) : document.body;
+    return 'scope:' + (scopeEl.id || 'body') + ':' + el.tagName + '[' + attrs.sort().join('|') + ']';
+  }
+  function captureUiDraftSnapshot() {
+    var snap = { values: {}, focusKey: '', selStart: null, selEnd: null };
+    var ae = document.activeElement;
+    if (ae && isDraftField(ae)) {
+      snap.focusKey = draftFieldKey(ae);
+      try { snap.selStart = ae.selectionStart; snap.selEnd = ae.selectionEnd; } catch (e) {}
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('input, textarea, select'), function (el) {
+      if (!isDraftField(el)) return;
+      if (el.closest && el.closest('.hidden')) return;
+      snap.values[draftFieldKey(el)] = el.value;
+    });
+    return snap;
+  }
+  function restoreUiDraftSnapshot(snap) {
+    if (!snap) return;
+    var focusEl = null;
+    Array.prototype.forEach.call(document.querySelectorAll('input, textarea, select'), function (el) {
+      if (!isDraftField(el)) return;
+      var key = draftFieldKey(el);
+      if (!Object.prototype.hasOwnProperty.call(snap.values, key)) return;
+      var val = snap.values[key];
+      if (el.value !== val) {
+        if (el.tagName.toLowerCase() === 'select') {
+          var ok = Array.prototype.some.call(el.options, function (o) { return o.value === val; });
+          if (!ok) return;
+        }
+        el.value = val;
+      }
+      if (snap.focusKey === key) focusEl = el;
+    });
+    if (focusEl && focusEl.getClientRects().length > 0) {
+      focusEl.focus();
+      if (snap.selStart !== null) { try { focusEl.setSelectionRange(snap.selStart, snap.selEnd); } catch (e) {} }
+    }
   }
   var shakeOverlayTimer = null;
   var shakeReplyConv = null;
@@ -1043,7 +1114,7 @@
           });
       })
       .then(function (profile) {
-        state.currentUser = { id: profile.id, code: profile.member_code || '', name: profile.display_name, email: email, group: profile.group_name, bio: profile.bio, color: profile.color || '#3370ff', status: profile.online_status || 'online', role: profile.role || 'member', coins: profile.coins || 0, banned: !!profile.is_banned, title: profile.member_title || '', createdAt: profile.created_at, lastLogin: profile.last_login_at, chatBackground: profile.chat_background || '', avatarUrl: profile.avatar_url || '', adminTermStart: profile.admin_term_start || '', adminTermEnd: profile.admin_term_end || null };
+        state.currentUser = { id: profile.id, code: profile.member_code || '', name: profile.display_name, email: email, group: profile.group_name, bio: profile.bio, color: profile.color || '#3370ff', status: profile.online_status || 'online', role: profile.role || 'member', coins: profile.coins || 0, banned: !!profile.is_banned, title: profile.member_title || '', createdAt: profile.created_at, lastLogin: profile.last_login_at, chatBackground: profile.chat_background || '', avatarUrl: profile.avatar_url || '', adminTermStart: profile.admin_term_start || '', adminTermEnd: profile.admin_term_end || null, showEmailToOthers: profile.show_email_to_others !== false, showEmailToAdmin: profile.show_email_to_admin !== false };
         state.activeChatBg = profile.chat_background || '';
         applyChatBackground();
         state.status = state.currentUser.status;
@@ -1111,12 +1182,12 @@
         state.myPermissions = mineGrant ? (mineGrant.permissions || []) : [];
         if (isManager() && res[7] && res[7].length) {
           state.members = res[7].map(function (p) {
-            return { id: p.id, code: p.member_code || '', name: p.display_name, email: p.email, group: p.group_name, bio: p.bio, color: p.color || '#3370ff', status: p.online_status || 'online', role: p.role || 'member', coins: p.coins || 0, banned: !!p.is_banned, title: p.member_title || '', avatarUrl: p.avatar_url || '', createdAt: p.created_at, lastLogin: p.last_login_at };
+            return { id: p.id, code: p.member_code || '', name: p.display_name, email: p.email, group: p.group_name, bio: p.bio, color: p.color || '#3370ff', status: p.online_status || 'online', role: p.role || 'member', coins: p.coins || 0, banned: !!p.is_banned, title: p.member_title || '', avatarUrl: p.avatar_url || '', createdAt: p.created_at, lastLogin: p.last_login_at, showEmailToOthers: p.show_email_to_others !== false, showEmailToAdmin: p.show_email_to_admin !== false };
           });
           state.auditLogs = (res[8] || []).map(function (l) { return { id: l.id, action: l.action, detail: l.detail || '', time: formatCloudTime(l.created_at), admin: l.admin_id || '', adminId: l.admin_id || '', actorRole: l.actor_role || 'owner', actorCode: l.actor_code || '' }; });
         } else {
           state.members = profiles.map(function (p) {
-            return { id: p.id, code: p.member_code || '', name: p.display_name, group: p.group_name, bio: p.bio, color: p.color || '#3370ff', status: p.online_status || 'online', title: p.member_title || '', avatarUrl: p.avatar_url || '' };
+            return { id: p.id, code: p.member_code || '', name: p.display_name, email: p.email || '', group: p.group_name, bio: p.bio, color: p.color || '#3370ff', status: p.online_status || 'online', title: p.member_title || '', avatarUrl: p.avatar_url || '', showEmailToOthers: p.show_email_to_others !== false, showEmailToAdmin: p.show_email_to_admin !== false };
           });
           var selfIdx = state.members.findIndex(function (m) { return m.id === state.currentUser.id; });
           if (selfIdx >= 0) state.members[selfIdx] = Object.assign({}, state.currentUser);
@@ -1195,7 +1266,7 @@
             status: f.status || 'open', reply: f.reply || '', time: formatCloudTime(f.created_at),
             feedbackType: f.feedback_type || '版本建议', bugLevel: f.bug_level || '',
             clientInfo: f.client_info || '', attachments: Array.isArray(att) ? att : [],
-            reviewedAt: formatCloudTime(f.reviewed_at) };
+            reviewedAt: formatCloudTime(f.reviewed_at), seenAt: f.seen_at || '' };
         });
         state.bans = (res[25] || []).map(function (b) {
           return { id: b.id, userId: b.user_id, name: (memberById(b.user_id) || {}).name || '成员',
@@ -1478,6 +1549,7 @@
       if (state.activeConv) markConvRead(state.activeConv);
       if (isManager() && can('assistant.reply') && state.adminTab === 'assistant' &&
           !$('pageAdmin').classList.contains('hidden') && state.deskConvId) markConvRead(state.deskConvId);
+      var draftSnap = captureUiDraftSnapshot();
       updateStatusIndicator();
       renderConversations(); renderDepartments(); renderMembers(state.activeDept);
       renderProjects(); renderTodos(); renderNotices(); renderAnnouncementFeed(); renderChat(); updateBadges(); checkNewAdminPending();
@@ -1489,6 +1561,7 @@
       if (!$('pageTeams').classList.contains('hidden')) renderTeams();
       if (!$('pageFeedback').classList.contains('hidden')) renderFeedbackPage();
       if (!$('pageSettings').classList.contains('hidden')) renderSettingsPane();
+      restoreUiDraftSnapshot(draftSnap);
       syncRealtimeChannel();
     }).catch(function () { $('syncStatus').textContent = '同步重试中…'; });
   }
@@ -1725,7 +1798,7 @@
       reports: can('report.handle')
         ? state.reports.filter(function (r) { return r.status !== 'resolved'; }).length +
           state.feedbacks.filter(function (f) { return f.type === 'appeal' && f.status === 'open'; }).length : 0,
-      feedbacks: can('report.handle') ? state.feedbacks.filter(function (f) { return f.type !== 'appeal' && f.status === 'open'; }).length : 0,
+      feedbacks: can('report.handle') ? state.feedbacks.filter(function (f) { return f.type !== 'appeal' && f.status === 'open' && !f.seenAt; }).length : 0,
       teams: can('team.approve') ? state.teams.filter(function (t) { return t.status === 'pending' || t.status === 'on_hold'; }).length : 0,
       ccw: can('ccw.approve') ? state.ccwVerifications.filter(function (v) { return v.status === 'pending'; }).length : 0,
       assistant: can('assistant.reply') ? state.assistantConvs.reduce(function (sum, c) {
@@ -1739,7 +1812,8 @@
     state.reports.forEach(function (r) { if (r.status !== 'resolved') snap.reports.push(r.id); });
     state.feedbacks.forEach(function (f) {
       if (f.status !== 'open') return;
-      if (f.type === 'appeal') snap.reports.push(f.id); else snap.feedbacks.push(f.id);
+      if (f.type === 'appeal') snap.reports.push(f.id);
+      else if (!f.seenAt) snap.feedbacks.push(f.id);
     });
     state.teams.forEach(function (t) { if (t.status === 'pending' || t.status === 'on_hold') snap.teams.push(t.id); });
     state.ccwVerifications.forEach(function (v) { if (v.status === 'pending') snap.ccw.push(v.id); });
@@ -2201,7 +2275,7 @@
     if (state.activeDept === '__blocked') { renderBlocked(q); return; }
     var section = state.activeDept === '__friends' ? null : state.activeDept;
     var list = friendMemberList().filter(function (m) {
-      if (q) return ((m.name || '') + (m.code || '') + (m.contactGroup || '') + (m.bio || '') + (m.email || '')).toLowerCase().indexOf(q) >= 0;
+      if (q) return ((m.name || '') + (m.code || '') + (m.contactGroup || '') + (m.bio || '') + (canSeeMemberEmail(m) ? (m.email || '') : '')).toLowerCase().indexOf(q) >= 0;
       return !section || (m.contactGroup || '未分组') === section;
     });
     $('departmentTitle').textContent = q ? '好友搜索结果' : (section || '我的好友');
@@ -3667,7 +3741,7 @@
     } else if (tab === 'members') {
       var q = (state.groupMemberQuery || '').toLowerCase();
       var list = conv.memberIds.map(function (id) { return { m: memberById(id), role: groupRoleLabel(conv, id), muted: isMemberMuted(conv, id) }; })
-        .filter(function (x) { return !q || (x.m.name || '').toLowerCase().indexOf(q) >= 0 || (x.m.code || '').toLowerCase().indexOf(q) >= 0 || (x.m.email || '').toLowerCase().indexOf(q) >= 0; })
+        .filter(function (x) { return !q || (x.m.name || '').toLowerCase().indexOf(q) >= 0 || (x.m.code || '').toLowerCase().indexOf(q) >= 0 || ((canSeeMemberEmail(x.m) || isManager()) && (x.m.email || '').toLowerCase().indexOf(q) >= 0); })
         .sort(function (a, b) { return groupRoleRank(conv, a.m.id) - groupRoleRank(conv, b.m.id); });
       root.innerHTML = '<div class="inline-input member-search-row" style="margin-bottom:8px"><input id="gsMemberSearch" class="text-input" placeholder="搜索群成员" value="' + escapeHtml(state.groupMemberQuery || '') + '"/>' +
         '<button type="button" class="primary-btn" id="btnGSInvite">+ 邀请成员</button></div>' +
@@ -3977,6 +4051,7 @@
       '<div class="phc-id"><strong>' + escapeHtml(m.name) + '</strong>' +
       '<small>ID ' + escapeHtml(m.code || '—') + '</small></div></div>' +
       (m.title ? '<div class="phc-title">' + escapeHtml(m.title) + '</div>' : '') +
+      (visibleEmail(m) ? '<div class="phc-bio">' + escapeHtml(visibleEmail(m)) + '</div>' : '') +
       (m.bio ? '<div class="phc-bio">' + escapeHtml(m.bio) + '</div>' : '') +
       '<div class="phc-status">' + escapeHtml(STATUS_LABELS[statusOf(m)] || '在线') +
       (id === (state.currentUser && state.currentUser.id) ? ' · 我的分组：' + escapeHtml(state.currentUser.group || '未分组')
@@ -4026,6 +4101,7 @@
       '<div class="pv-main"><div class="pv-name">' + escapeHtml(m.name) +
       (m.title ? '<span class="pv-title-badge">' + escapeHtml(m.title) + '</span>' : '') + '</div>' +
       '<div class="pv-code">成员 ID：' + escapeHtml(m.code || '—') + ' · ' + escapeHtml(STATUS_LABELS[statusOf(m)] || '在线') +
+      (visibleEmail(m) ? ' · ' + escapeHtml(visibleEmail(m)) : '') +
       (self ? '' : ' · ' + (isBlockedByMe(id) ? '已屏蔽' : (isFriend(id) ? '我的好友' : '非好友'))) + '</div>' +
       (m.bio ? '<div class="pv-bio">' + escapeHtml(m.bio) + '</div>' : '') + '</div></div>' +
       '<div class="pv-stats"><div><strong>' + myMoments.length + '</strong><span>动态</span></div>' +
@@ -4980,7 +5056,7 @@
     var checks = [
       ['setCtrlEnter', 'ctrlEnter'], ['setSound', 'sound'], ['setReadReceipt', 'readReceipt'],
       ['setDesktopNotify', 'desktopNotify'], ['setShakeEnabled', 'shakeEnabled'],
-      ['setStatusVisible', 'statusVisible'], ['setEmailFindable', 'emailFindable']
+      ['setStatusVisible', 'statusVisible']
     ];
     checks.forEach(function (pair) {
       var el = $(pair[0]);
@@ -5010,7 +5086,35 @@
       shakeWindow(); openShakeOverlay('', 'preview', false);
       settings.shakeEnabled = prev;
     });
+    bindEmailVisibilitySettings();
     applySettings();
+  }
+  function bindEmailVisibilitySettings() {
+    var pairs = [
+      ['setShowEmailOthers', 'showEmailToOthers', 'show_email_to_others'],
+      ['setShowEmailAdmin', 'showEmailToAdmin', 'show_email_to_admin']
+    ];
+    pairs.forEach(function (p) {
+      var el = $(p[0]); if (!el) return;
+      el.checked = state.currentUser ? state.currentUser[p[1]] !== false : true;
+      el.addEventListener('change', function () {
+        var next = this.checked;
+        if (!isCloud || !state.currentUser) { saveSettings(); return; }
+        var patch = {}; patch[p[2]] = next;
+        cloudUpsert('profiles', Object.assign({ id: state.currentUser.id }, patch)).then(function () {
+          state.currentUser[p[1]] = next;
+          var idx = state.members.findIndex(function (m) { return m.id === state.currentUser.id; });
+          if (idx >= 0) { state.members[idx][p[1]] = next; state.members[idx].email = state.currentUser.email; }
+          showToast('已保存', next ? '邮箱展示已开启' : '邮箱展示已关闭');
+          renderSettingsPane(); renderMembers(state.activeDept);
+          if (!$('pageAdmin').classList.contains('hidden')) renderAdmin();
+          updateBadges();
+        }).catch(function (err) {
+          el.checked = !next;
+          showAlert('保存失败', err.message || '邮箱展示设置未能同步', { tone: 'danger' });
+        });
+      });
+    });
   }
   /* 设置分区切换与动态内容 */
   function renderSettingsPane() {
@@ -5031,6 +5135,9 @@
       $('settingsMemberTitle').textContent = me.title === '官方' ? '官方' : '暂无';
       var pwdEmail = $('settingsPwdEmail');
       if (pwdEmail && !pwdEmail.value && me.email) pwdEmail.value = me.email;
+      var seo = $('setShowEmailOthers'), sea = $('setShowEmailAdmin');
+      if (seo) seo.checked = me.showEmailToOthers !== false;
+      if (sea) sea.checked = me.showEmailToAdmin !== false;
       var heroTitle = $('settingsHeroTitle');
       if (heroTitle) {
         heroTitle.classList.toggle('hidden', me.title !== '官方');
@@ -5191,7 +5298,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.3 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.4 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5346,7 +5453,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.1.3] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.1.4] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5367,7 +5474,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.3 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.4 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -6078,7 +6185,7 @@
         '<span class="report-reason-tag large">' + (ban ? '封禁中' : '已受处罚') + '</span></div>' +
         '<div class="report-info-grid"><div class="report-info-cell"><span>申诉人</span><div class="report-person">' +
         avatarHtml(u) + '<div><strong>' + escapeHtml(u.name) + '</strong><small>' + escapeHtml(u.code || '—') +
-        (u.email ? ' · ' + escapeHtml(u.email) : '') + '</small></div></div></div>' +
+        (visibleEmail(u) ? ' · ' + escapeHtml(visibleEmail(u)) : '') + '</small></div></div></div>' +
         '<div class="report-info-cell"><span>处罚记录</span><strong>' + (ban ? escapeHtml(ban.reason || '账号封禁') : '历史处罚或限制') + '</strong></div>' +
         '<div class="report-info-cell"><span>提交环境</span><strong>' + escapeHtml(selected.clientInfo || '—') + '</strong></div>' +
         '<div class="report-info-cell"><span>当前状态</span><strong>' + escapeHtml(FEEDBACK_STATUS[selected.status] || '待处理') + '</strong></div></div>' +
@@ -6443,7 +6550,7 @@
       '<div class="desk-conv-list">' + (convRowsHtml || '<p class="hint">暂无客服会话，可输入成员 ID 建立</p>') + '</div></div>' +
       '<div class="desk-pane">' + (activeMember
         ? '<div class="desk-pane-head">' + avatarHtml(activeMember, true) +
-          '<div><strong>' + escapeHtml(activeMember.name) + '</strong><small>' + escapeHtml((activeMember.code || '') + (activeMember.email ? ' · ' + activeMember.email : '')) + '</small></div>' +
+          '<div><strong>' + escapeHtml(activeMember.name) + '</strong><small>' + escapeHtml((activeMember.code || '') + (visibleEmail(activeMember, 'assistant') ? ' · ' + visibleEmail(activeMember, 'assistant') : '')) + '</small></div>' +
           '<span class="tag-badge admin">以 ' + escapeHtml(ASSISTANT_NAME) + ' 身份回复</span></div>' +
           '<div class="desk-messages">' + (deskMsgHtml || '<p class="hint">还没有消息，发送第一条客服消息或使用快捷回复</p>') + '</div>' +
           '<div class="quick-reply-bar"><span class="quick-reply-label">客服快捷回复</span>' + quickHtml + '</div>' +
@@ -6721,6 +6828,8 @@
         if (state.deskEditQuickId) row.id = state.deskEditQuickId;
         cloudUpsert('assistant_quick_replies', row).then(function () {
           state.deskEditQuickId = '';
+          if ($('deskQuickLabel')) $('deskQuickLabel').value = '';
+          if ($('deskQuickText')) $('deskQuickText').value = '';
           showToast('已保存', (scope === 'admin' ? '客服回复词' : '用户提示提问词') + '已更新');
           refreshCloudData();
         }).catch(function (err) { showAlert('保存失败', err.message, { tone: 'danger' }); });
@@ -6754,6 +6863,8 @@
         if (state.deskEditAutoId) row.id = state.deskEditAutoId;
         cloudUpsert('assistant_auto_replies', row).then(function () {
           state.deskEditAutoId = '';
+          if ($('deskAutoKeyword')) $('deskAutoKeyword').value = '';
+          if ($('deskAutoReply')) $('deskAutoReply').value = '';
           showToast('已保存', '关键词自动回复已生效');
           refreshCloudData();
         }).catch(function (err) { showAlert('保存失败', err.message, { tone: 'danger' }); });
@@ -6796,7 +6907,9 @@
         if (!name || !title) { showAlert('提示', '请填写模板名称与卡片标题', { tone: 'warn' }); return; }
         if (state.deskEditCardId) row.id = state.deskEditCardId;
         cloudUpsert('card_templates', row).then(function () {
-          state.deskEditCardId = ''; showToast('已保存', '卡片模板已更新'); refreshCloudData();
+          state.deskEditCardId = '';
+          ['cardName', 'cardTitle', 'cardBody', 'cardActionLabel', 'cardActionUrl'].forEach(function (k) { if ($(k)) $(k).value = ''; });
+          showToast('已保存', '卡片模板已更新'); refreshCloudData();
         }).catch(function (err) { showAlert('保存失败', err.message, { tone: 'danger' }); });
       });
       var cancelC = $('btnDeskCancelCardEdit');
@@ -6847,14 +6960,40 @@
       });
     }
   }
+  function markFeedbackSeen(ids) {
+    if (!isCloud || !can('report.handle')) return;
+    var nowIso = new Date().toISOString();
+    var targets = state.feedbacks.filter(function (f) {
+      return f.type !== 'appeal' && !f.seenAt && (!ids || ids.indexOf(f.id) >= 0) && (ids || f.status === 'open');
+    });
+    if (!targets.length) return;
+    targets.forEach(function (f) { f.seenAt = nowIso; });
+    updateBadges();
+    targets.forEach(function (f) {
+      api('/rest/v1/feedbacks?id=eq.' + encodeURIComponent(f.id), {
+        method: 'PATCH', headers: cloudHeaders(), body: JSON.stringify({ seen_at: nowIso })
+      }).catch(function () { showToast('同步失败', '已读标记未能保存到云端', { tone: 'warn' }); });
+    });
+    if ($('adminBody') && !$('pageAdmin').classList.contains('hidden') && state.adminTab === 'feedbacks') renderAdmin();
+  }
+  var FEEDBACK_QUICK_PHRASES = [
+    { label: '已收到，核实中', text: '已收到你的反馈，我们正在核实，请耐心等待。' },
+    { label: '确认问题，将修复', text: '问题已确认，我们会在后续版本中修复，感谢反馈。' },
+    { label: '建议已记录', text: '感谢建议，已记录并纳入版本规划。' },
+    { label: '暂不处理', text: '经评估暂不采纳 / 暂不处理，感谢你的理解与支持。' },
+    { label: '已处理完成', text: '已处理完成，如仍有疑问可在「版本反馈」中继续留言。' }
+  ];
   function applyFeedbackUpdate(fb, status, reply) {
+    var statusChanged = fb.status !== status;
     fb.status = status; fb.reply = reply; fb.reviewedAt = nowLabel();
-    cloudUpsert('feedbacks', { id: fb.id, status: status, reply: reply, reviewed_by: state.currentUser.id, reviewed_at: new Date().toISOString() })
+    if (!fb.seenAt) fb.seenAt = new Date().toISOString();
+    cloudUpsert('feedbacks', { id: fb.id, status: status, reply: reply, seen_at: fb.seenAt, reviewed_by: state.currentUser.id, reviewed_at: new Date().toISOString() })
       .catch(function () { showAlert('操作失败', '状态同步失败，请稍后重试', { tone: 'danger' }); });
-    if (reply) pushNotice({ type: 'feedback', title: fb.type === 'appeal' ? '申诉受理结果' : '反馈受理结果',
+    if (statusChanged || reply) pushNotice({ type: 'feedback', title: fb.type === 'appeal' ? '申诉受理结果' : '反馈受理结果',
       body: '「' + fb.subject + '」当前状态：' + FEEDBACK_STATUS[status] + (reply ? ' · ' + reply : '') }, fb.userId);
     adminLog(fb.type === 'appeal' ? '受理举报申诉' : '更新反馈状态', fb.subject + ' · ' + FEEDBACK_STATUS[status] + (reply ? ' · ' + reply : ''));
-    showToast('已同步', '状态「' + FEEDBACK_STATUS[status] + '」与回复已同步给提交者');
+    showToast('已同步', '状态「' + FEEDBACK_STATUS[status] + '」' + ((statusChanged || reply) ? '与回复已同步给提交者' : '已保存'));
+    updateBadges();
     renderAdmin();
     if (!$('pageFeedback').classList.contains('hidden')) renderFeedbackPage();
   }
@@ -6875,37 +7014,64 @@
       var opts = Object.keys(FEEDBACK_STATUS).map(function (k) {
         return '<option value="' + k + '"' + (f.status === k ? ' selected' : '') + '>' + FEEDBACK_STATUS[k] + '</option>';
       }).join('');
+      var seenTag = f.seenAt ? '<span class="fb-seen-tag">✓ 已读</span>' : '<span class="fb-unseen-dot" title="尚未标记已读">未读</span>';
+      var phrases = FEEDBACK_QUICK_PHRASES.map(function (ph, pi) {
+        return '<button type="button" class="fb-phrase-chip" data-fb-phrase="' + pi + '" data-fb-id="' + escapeHtml(f.id) + '" title="' + escapeHtml(ph.text) + '">' + escapeHtml(ph.label) + '</button>';
+      }).join('');
       return '<div class="fb-admin-card">' +
         '<div class="fb-admin-head"><div class="fb-admin-tags">' +
-        feedbackStatusBadge(f.status) +
+        feedbackStatusBadge(f.status) + seenTag +
         '<span class="tag-badge">' + escapeHtml(f.feedbackType || '版本建议') + '</span>' + bugTag +
         '<strong>' + escapeHtml(f.subject) + '</strong></div>' +
         '<span class="muted">' + escapeHtml(f.time) + '</span></div>' +
         '<div class="fb-admin-person">' + avatarHtml(u, true) +
         '<div><strong>' + escapeHtml(u.name) + '</strong><small>' +
-        (u.code ? escapeHtml(u.code) + ' · ' : '') + escapeHtml(u.email || '—') + '</small></div></div>' +
+        (u.code ? escapeHtml(u.code) + ' · ' : '') + escapeHtml(emailText(u, 'feedback', '邮箱已隐藏')) + '</small></div></div>' +
         '<div class="fb-admin-body">' + escapeHtml(f.content) + '</div>' +
         (f.clientInfo ? '<div class="fb-env-box"><span>电脑版本信息</span><strong>' + escapeHtml(f.clientInfo) + '</strong></div>' : '') +
         feedbackImagesHtml(f.attachments) +
         (f.reply ? '<div class="result-note">此前回复：' + escapeHtml(f.reply) + '</div>' : '') +
         '<div class="fb-admin-actions"><label class="field-label" style="margin:0">处理状态</label>' +
         '<select class="text-input fb-status-select" data-fb-status="' + escapeHtml(f.id) + '">' + opts + '</select>' +
-        '<button type="button" class="hm-mini-btn" data-adm="fb-status" data-id="' + escapeHtml(f.id) + '">保存状态</button></div>' +
-        '<div class="inline-input" style="margin-top:8px"><input type="text" class="text-input" data-fb-reply="' + escapeHtml(f.id) + '" placeholder="填写受理回复（同步给反馈者）…" />' +
+        '<button type="button" class="hm-mini-btn" data-adm="fb-status" data-id="' + escapeHtml(f.id) + '">保存状态</button>' +
+        '<button type="button" class="hm-mini-btn" data-adm="fb-seen" data-id="' + escapeHtml(f.id) + '">' + (f.seenAt ? '✓ 已读' : '已读') + '</button></div>' +
+        '<div class="fb-receipt-block"><label class="field-label" style="margin:0">受理回执（填写后同步给提交者）</label>' +
+        '<div class="inline-input" style="margin-top:6px"><input type="text" class="text-input" data-fb-reply="' + escapeHtml(f.id) + '" placeholder="填写受理回复（同步给反馈者）…" />' +
         '<button type="button" class="primary-btn" data-adm="fb-reply" data-id="' + escapeHtml(f.id) + '">回复</button>' +
-        '<button type="button" class="ghost-btn" data-adm="fb-reply-done" data-id="' + escapeHtml(f.id) + '">回复并标为已处理</button></div></div>';
+        '<button type="button" class="ghost-btn" data-adm="fb-reply-done" data-id="' + escapeHtml(f.id) + '">回复并标为已处理</button></div>' +
+        '<div class="fb-phrase-row"><span class="hint">常用话术</span>' + phrases + '</div>' +
+        '<button type="button" class="link-btn fb-seen-foot" data-adm="fb-seen" data-id="' + escapeHtml(f.id) + '">' +
+        (f.seenAt ? '✓ 已标记已读' : '标为已读（仅消除左侧红点，不通知提交者）') + '</button></div></div>';
     }).join('') : '<div class="admin-empty">当前筛选下暂无反馈</div>';
-    body.innerHTML = '<p class="settings-lead">集中受理成员在「版本反馈」中提交的建议、想法与 Bug 分级报告；处理状态与管理员回复会实时同步给反馈者。处罚申诉请前往「举报审批 → 举报申诉」。</p>' +
+    var unseenOpen = state.feedbacks.filter(function (f) { return f.type !== 'appeal' && f.status === 'open' && !f.seenAt; }).length;
+    body.innerHTML = '<p class="settings-lead">集中受理成员在「版本反馈」中提交的建议、想法与 Bug 分级报告；处理状态与管理员回复会实时同步给反馈者。处罚申诉请前往「举报审批 → 举报申诉」。<br>' +
+      '<strong>「已读」只消除左侧栏红点，不会通知提交者，也不改变处理状态；状态栏的红点代表仍有未处理反馈。</strong></p>' +
       '<div class="notices-filters admin-fb-filters">' +
       [['all', '全部'], ['open', '待处理'], ['processing', '处理中'], ['resolved', '已处理'], ['ignored', '不作处理']].map(function (p) {
-        return '<button type="button" class="filter-chip' + (state.adminFeedbackFilter === p[0] ? ' active' : '') + '" data-fbfilter="' + p[0] + '">' + p[1] + ' <span class="muted">' + statusCounts[p[0]] + '</span></button>';
-      }).join('') + '</div>' + cards;
+        var pendingDot = (p[0] === 'all' || p[0] === 'open' || p[0] === 'processing') && statusCounts[p[0]] > 0
+          ? '<em class="fb-pending-dot" title="仍有未处理反馈"></em>' : '';
+        return '<button type="button" class="filter-chip' + (state.adminFeedbackFilter === p[0] ? ' active' : '') + '" data-fbfilter="' + p[0] + '">' + p[1] + ' <span class="muted">' + statusCounts[p[0]] + '</span>' + pendingDot + '</button>';
+      }).join('') +
+      '<button type="button" class="hm-mini-btn fb-mark-all" data-adm="fb-seen-all"' + (unseenOpen ? '' : ' disabled') + '>全部标为已读' + (unseenOpen ? '（' + unseenOpen + '）' : '') + '</button></div>' + cards;
     Array.prototype.forEach.call(body.querySelectorAll('[data-fbfilter]'), function (b) {
       b.addEventListener('click', function () { state.adminFeedbackFilter = b.getAttribute('data-fbfilter'); renderAdmin(); });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll('[data-fb-phrase]'), function (b) {
+      b.addEventListener('click', function () {
+        var ph = FEEDBACK_QUICK_PHRASES[Number(b.getAttribute('data-fb-phrase'))];
+        var inp = body.querySelector('[data-fb-reply="' + b.getAttribute('data-fb-id') + '"]');
+        if (ph && inp) { inp.value = ph.text; inp.focus(); }
+      });
     });
     bindAdminTable(body);
   }
   function renderAdmin() {
+    if (!isManager()) return;
+    var snap = captureUiDraftSnapshot();
+    renderAdminInner();
+    restoreUiDraftSnapshot(snap);
+  }
+  function renderAdminInner() {
     if (!isManager()) return;
     var tab = state.adminTab;
     var tabPerm = {
@@ -6962,7 +7128,7 @@
         if (found) {
           var on = found.title === '官方';
           box.innerHTML = '<div class="ledger-row"><span>' + avatarHtml(found, true) + ' <strong>' + escapeHtml(found.name) + '</strong>' +
-            ' <span class="muted">' + escapeHtml(found.code || '') + (found.email ? ' · ' + escapeHtml(found.email) : '') + '</span>' +
+            ' <span class="muted">' + escapeHtml(found.code || '') + (visibleEmail(found) ? ' · ' + escapeHtml(visibleEmail(found)) : '') + '</span>' +
             (on ? ' <span class="medal-badge official">官方</span>' : '') + '</span>' +
             '<button type="button" class="hm-mini-btn" data-adm="' + (on ? 'revoke-official' : 'grant-official') +
             '" data-id="' + escapeHtml(found.code || found.email || found.id) + '">' + (on ? '撤销「官方」' : '授予「官方」') + '</button></div>';
@@ -7055,7 +7221,7 @@
               : '—';
             return '<tr><td>' + teamAvatarHtml(t, 'team-avatar-mini') + ' <strong>' + escapeHtml(t.name) + '</strong></td>' +
               '<td>' + escapeHtml(owner.name) + '<br><small class="member-code">' + escapeHtml(owner.code || '') + '</small>' +
-              (owner.email ? '<br><small class="muted">' + escapeHtml(owner.email) + '</small>' : '') + '</td>' +
+              (visibleEmail(owner) ? '<br><small class="muted">' + escapeHtml(visibleEmail(owner)) + '</small>' : '') + '</td>' +
               '<td>' + detail + '</td><td>' + windowHtml + '</td>' +
               '<td>' + teamStatusHtml(t) + (t.code ? '<br><small class="team-code-text">' + escapeHtml(t.code) + '</small>' : '') +
               (t.badgeTitle ? '<br><small class="muted">' + escapeHtml(t.badgeTitle) + '</small>' : '') + '</td>' +
@@ -7107,7 +7273,7 @@
       var rows = state.members.map(function (m) {
         var banCls = m.banned ? ' tag-badge banned' : '';
         var roleCls = m.role === 'admin' ? ' tag-badge admin' : '';
-        return '<tr><td><span class="member-code">' + escapeHtml(m.code || '—') + '</span></td><td>' + escapeHtml(m.name) + '</td><td>' + escapeHtml(m.email || '—') + '</td>' +
+        return '<tr><td><span class="member-code">' + escapeHtml(m.code || '—') + '</span></td><td>' + escapeHtml(m.name) + '</td><td>' + escapeHtml(emailText(m)) + '</td>' +
           '<td><span class="tag-badge' + roleCls + '">' + (m.role === 'admin' ? '管理员' : '成员') + '</span>' +
           (m.banned ? ' <span class="tag-badge' + banCls + '">已封禁</span>' : '') + '</td>' +
           '<td>' + (m.coins || 0) + '</td><td>' + escapeHtml(m.createdAt || '—') + '</td><td>' + escapeHtml(m.lastLogin || '—') + '</td>' +
@@ -7174,7 +7340,7 @@
         pending.map(function (v) {
           var m = state.members.find(function (x) { return x.id === v.userId; }) || { name: '成员', email: '' };
           var bind = state.ccwBindings[v.userId];
-          return '<tr><td>' + escapeHtml(m.name) + '<br><small class="muted">' + escapeHtml(m.email || '') + '</small></td>' +
+          return '<tr><td>' + escapeHtml(m.name) + (visibleEmail(m) ? '<br><small class="muted">' + escapeHtml(visibleEmail(m)) + '</small>' : '') + '</td>' +
             '<td>' + escapeHtml(v.ccwUid) + (bind ? '<br><small class="muted">已核准 ' + bind.verified_donated + '</small>' : '') + '</td>' +
             '<td>' + v.claimed + '</td>' +
             '<td>' + escapeHtml(v.note || '—') + '<br><small class="muted">' + escapeHtml(v.time) + '</small></td>' +
@@ -7194,7 +7360,9 @@
     } else if (tab === 'bans') {
       var bansHtml = state.bans.length ? '<table class="admin-table"><thead><tr><th>成员</th><th>封禁原因</th><th>时间</th><th>状态</th></tr></thead><tbody>' +
         state.bans.map(function (b) {
-          return '<tr><td>' + escapeHtml(b.name) + (b.email ? '<br><small class="muted">' + escapeHtml(b.email) + '</small>' : '') + '</td>' +
+          var bm = memberById(b.userId);
+          var bMail = bm ? visibleEmail(bm) : (b.email || '');
+          return '<tr><td>' + escapeHtml(b.name) + (bMail ? '<br><small class="muted">' + escapeHtml(bMail) + '</small>' : '') + '</td>' +
             '<td>' + escapeHtml(b.reason || '违规封禁') + '</td><td>' + escapeHtml(b.time || '—') + '</td>' +
             '<td><span class="tag-badge banned">封禁记录</span></td></tr>';
         }).join('') + '</tbody></table>' : '<div class="admin-empty">暂无封禁记录</div>';
@@ -7223,6 +7391,7 @@
           'approve-ccw': 'ccw.approve', 'reject-ccw': 'ccw.approve',
           resolve: 'report.handle', 'r-delete': 'report.handle', 'r-warn': 'report.handle', 'r-ban': 'report.handle',
           'fb-reply': 'report.handle', 'fb-reply-done': 'report.handle', 'fb-status': 'report.handle',
+          'fb-seen': 'report.handle', 'fb-seen-all': 'report.handle',
           'appeal-status': 'report.handle', 'appeal-reply': 'report.handle', 'team-review': 'team.approve',
           'grant-official': 'official.title', 'revoke-official': 'official.title',
           'grant-assistant-official': 'official.title', 'revoke-assistant-official': 'official.title' }[act];
@@ -7243,6 +7412,8 @@
           return;
         }
         if (act === 'team-review') { openTeamApproveModal(id); return; }
+        if (act === 'fb-seen-all') { markFeedbackSeen(null); return; }
+        if (act === 'fb-seen') { markFeedbackSeen([id]); return; }
         if (act === 'fb-status' || act === 'appeal-status') {
           var fbs = state.feedbacks.find(function (x) { return x.id === id; });
           var sel = root.querySelector('[data-fb-status="' + id + '"]');
@@ -7257,13 +7428,14 @@
           var reply = replyInput ? replyInput.value.trim() : '';
           if (!fb) return;
           if (!reply) { showAlert('提示', '请填写受理回复', { tone: 'warn' }); return; }
+          if (replyInput) replyInput.value = '';
           var targetStatus = act === 'fb-reply-done' ? 'resolved' : (act === 'appeal-reply' ? 'resolved' : (fb.status === 'open' ? 'processing' : fb.status));
           applyFeedbackUpdate(fb, targetStatus, reply);
           return;
         }
         if (act === 'coin') {
           state.adminTarget = id;
-          $('adminCoinTarget').textContent = m ? (m.name + '（' + (m.email || '') + '）· 当前 ' + (m.coins || 0) + ' 金币') : '';
+          $('adminCoinTarget').textContent = m ? (m.name + (visibleEmail(m) ? '（' + visibleEmail(m) + '）' : '') + ' · 当前 ' + (m.coins || 0) + ' 金币') : '';
           $('adminCoinDelta').value = ''; $('adminCoinReason').value = '';
           $('adminCoinModal').classList.remove('hidden');
         } else if (act === 'grant-assistant-official' || act === 'revoke-assistant-official') {
@@ -7302,7 +7474,7 @@
           if (!v0) return;
           var mm = state.members.find(function (x) { return x.id === v0.userId; });
           state.ccwApproveTarget = v0.id;
-          $('ccwApproveTarget').textContent = (mm ? (mm.name + '（' + (mm.email || '') + '）') : '成员') + ' · 共创 ID ' + v0.ccwUid + ' · 申报 ' + v0.claimed + ' 币';
+          $('ccwApproveTarget').textContent = (mm ? (mm.name + (visibleEmail(mm) ? '（' + visibleEmail(mm) + '）' : '')) : '成员') + ' · 共创 ID ' + v0.ccwUid + ' · 申报 ' + v0.claimed + ' 币';
           $('ccwApproveAmount').value = String(v0.claimed);
           $('ccwApproveNote').value = '';
           $('ccwApproveModal').classList.remove('hidden');
@@ -7324,15 +7496,15 @@
             body: JSON.stringify({ p_user_id: m.id, p_banned: nextBanned, p_reason: banNote }) })
             .then(function () {
               m.banned = nextBanned;
-              if (nextBanned) state.bans.unshift({ id: uid(), userId: m.id, name: m.name, email: m.email, reason: banNote, time: nowLabel() });
-              adminLog(nextBanned ? '封禁账号' : '解封账号', m.email || m.name);
+              if (nextBanned) state.bans.unshift({ id: uid(), userId: m.id, name: m.name, email: visibleEmail(m), reason: banNote, time: nowLabel() });
+              adminLog(nextBanned ? '封禁账号' : '解封账号', visibleEmail(m) || m.name);
               showToast(nextBanned ? '已封禁账号' : '已解封账号', m.name + (nextBanned ? ' · 对方登录后即显示封禁说明与申诉入口' : ''));
               renderAdmin(); scheduleRefresh();
             }).catch(function (err) { showAlert('操作失败', err.message, { tone: 'danger' }); });
         } else if (act === 'role' && m) {
           m.role = m.role === 'admin' ? 'member' : 'admin';
           cloudUpsert('profiles', { id: m.id, role: m.role }).catch(function () {});
-          adminLog('调整角色', (m.email || m.name) + ' → ' + m.role);
+          adminLog('调整角色', (visibleEmail(m) || m.name) + ' → ' + m.role);
           renderAdmin();
         } else if (act === 'mute' && c) {
           c.slowMode = !c.slowMode;
@@ -7389,8 +7561,8 @@
               body: JSON.stringify({ p_user_id: target.id, p_banned: true, p_reason: banReason }) })
               .then(function () {
                 target.banned = true;
-                state.bans.unshift({ id: uid(), userId: target.id, name: target.name, email: target.email, reason: banReason, time: nowLabel() });
-                adminLog('封禁账号', (target.email || target.name) + ' · ' + banReason);
+                state.bans.unshift({ id: uid(), userId: target.id, name: target.name, email: visibleEmail(target), reason: banReason, time: nowLabel() });
+                adminLog('封禁账号', (visibleEmail(target) || target.name) + ' · ' + banReason);
                 showToast('账号已封禁', target.name + ' 登录后即显示封禁说明与申诉入口');
                 scheduleRefresh();
               }).catch(function (err) { showAlert('操作失败', err.message, { tone: 'danger' }); });
@@ -7467,7 +7639,7 @@
     if (!delta) return;
     adjustCoins(target.id, delta, reason);
     adminLog(state.coinMode === 'set' ? '设定金币' : '调整金币',
-      (target.email || target.name) + ' ' + (delta > 0 ? '+' : '') + delta + ' → ' + (target.coins || 0) + ' · ' + reason);
+      (visibleEmail(target) || target.name) + ' ' + (delta > 0 ? '+' : '') + delta + ' → ' + (target.coins || 0) + ' · ' + reason);
     $('adminCoinModal').classList.add('hidden'); renderAdmin();
   });
   $('btnCcwTopup').addEventListener('click', function () {
@@ -7527,7 +7699,11 @@
     }).catch(function (err) { showAlert('操作失败', '核准失败：' + err.message, { tone: 'danger' }); });
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-atab]'), function (btn) {
-    btn.addEventListener('click', function () { state.adminTab = btn.getAttribute('data-atab'); renderAdmin(); });
+    btn.addEventListener('click', function () {
+      state.adminTab = btn.getAttribute('data-atab');
+      if (state.adminTab === 'feedbacks') markFeedbackSeen(null);
+      renderAdmin(); updateBadges();
+    });
   });
 
   /* ---------------- 团队（企业认证板块） ---------------- */
@@ -8760,7 +8936,7 @@
     if (name === 'shop') renderShop();
     if (name === 'moments') renderMoments();
     if (name === 'teams') renderTeams();
-    if (name === 'admin') renderAdmin();
+    if (name === 'admin') { if (state.adminTab === 'feedbacks') markFeedbackSeen(null); renderAdmin(); updateBadges(); }
     if (name === 'showcase') renderShowcase();
     if (name === 'settings') renderSettingsPane();
     if (name === 'tasks') { renderProjects(); renderTodos(); }
