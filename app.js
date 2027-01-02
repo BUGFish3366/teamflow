@@ -985,7 +985,9 @@
           if (r.status === 401 && !retried && session && session.refresh_token) {
             return cloudRefreshSession().then(function () { return attempt(true); });
           }
-          if (!r.ok) throw new Error((data && (data.msg || data.message || data.error_description)) || ('请求失败 ' + r.status));
+          var errText = data && (data.msg || data.message || data.error_description ||
+            (typeof data.error === 'string' ? data.error : (data.error && data.error.message)));
+          if (!r.ok) throw new Error(errText || ('请求失败 ' + r.status));
           return data;
         }); });
     };
