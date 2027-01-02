@@ -53,7 +53,7 @@
   var INITIAL_COINS = 0; // 金币只来自共创世界作品 1:1 投币核验入账，注册不赠送
   var LOBBY_ID = '00000000-0000-4000-8000-000000000001'; // 统一大群固定 ID，与 supabase/schema.sql 保持一致
   var ASSISTANT_NAME = 'TeamFlow 小助手';
-  var APP_VERSION = 'v2.1.10';
+  var APP_VERSION = 'v2.1.11';
   var CCW_WORK_OID = '6b2fdb43d78cdf713ad1ac67';
   var CCW_DONATE_URL = 'https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF';
   var SHOP_ITEMS = [
@@ -2479,15 +2479,37 @@
     var c = (m.meta && m.meta.card) || {};
     var accent = ['blue', 'amber', 'red', 'green'].indexOf(c.accent) >= 0 ? c.accent : 'blue';
     var typeLabel = { coins: '官方金币通知', warning: '账号提醒', showcase: '共创作品卡片', notice: '官方卡片' }[c.type] || '官方卡片';
-    return '<div class="tf-card-msg-wrap"><div class="tf-card-msg accent-' + accent + '">' +
-      '<div class="tf-card-head"><span class="tf-card-ico">' + (c.type === 'coins' ? '✦' : c.type === 'warning' ? '!' : '▤') + '</span>' +
+    var iconName = c.type === 'coins' ? 'coin' : c.type === 'warning' ? 'shield' : c.type === 'showcase' ? 'star' : 'megaphone';
+    var arrow = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>';
+    return '<div class="tf-card-msg accent-' + accent + '">' +
+      '<div class="tf-card-head"><span class="tf-card-ico">' + ico(iconName) + '</span>' +
       '<strong>' + escapeHtml(typeLabel) + '</strong><span class="tf-card-time">' + escapeHtml(m.time || '') + '</span></div>' +
+      '<div class="tf-card-main">' +
       (c.cover ? '<div class="tf-card-cover"><img src="' + escapeHtml(c.cover) + '" alt="" /></div>' : '') +
       '<div class="tf-card-title">' + escapeHtml(c.title || m.text || '卡片消息') + '</div>' +
       (c.body ? '<div class="tf-card-body">' + escapeHtml(c.body) + '</div>' : '') +
+      '</div>' +
       (c.actionLabel ? '<div class="tf-card-foot"><button type="button" class="tf-card-action" data-card-url="' +
-        escapeHtml(c.actionUrl || '') + '">' + escapeHtml(c.actionLabel) + ' →</button></div>' : '') +
-      '</div></div>';
+        escapeHtml(c.actionUrl || '') + '"><span>' + escapeHtml(c.actionLabel) + '</span>' + arrow + '</button></div>' : '') +
+      '</div>';
+  }
+  // 统一消息主体渲染：聊天区与后台「小助手会话」共用，避免卡片/公告/投票等在后台退化成纯文本气泡
+  function renderMessageBody(m, conv, mine, searchQ) {
+    if (m.kind === 'announcement') return renderChatAnnouncementCard(m, conv);
+    if (m.kind === 'card' || (m.meta && m.meta.card)) return renderChatCardMessage(m);
+    if (m.kind === 'poll' && m.meta && m.meta.poll) return renderPollCard(m, mine);
+    if (m.kind === 'chain' && m.meta && m.meta.chain) return renderChainCard(m);
+    if (m.kind === 'todo' && m.meta && m.meta.todoId) return renderTodoCard(m);
+    if (m.kind === 'forward' && m.meta && m.meta.forward) return renderForwardCard(m);
+    if (m.kind === 'gift' && m.meta && m.meta.gift) return renderGiftCard(m);
+    if (m.kind === 'redpacket' && m.meta && m.meta.packet) return renderRedPacketCard(m);
+    if (m.kind === 'celebrate' && m.meta && m.meta.celebrate) return renderCelebrateCard(m);
+    if (m.meta && m.meta.fileName) {
+      return '<div class="bubble file-card"><span class="file-icon">' + ico('file') + '</span><div><div class="file-name">' + escapeHtml(m.meta.fileName) + '</div><div class="file-size">' + formatBytes(m.meta.fileSize) + '</div></div></div>';
+    }
+    var matchCls = searchQ && (m.text || '').toLowerCase().indexOf(searchQ) >= 0 ? ' match' : '';
+    var quoteHtml = m.replyTo ? '<div class="quote-ref">↩ ' + escapeHtml(m.replyTo.name) + '：' + escapeHtml(m.replyTo.text.slice(0, 60)) + '</div>' : '';
+    return '<div class="bubble' + matchCls + '">' + quoteHtml + renderTextWithMentions(m.text || '') + msgAttachmentsHtml(m.meta) + '</div>';
   }
   function handleCardAction(url) {
     if (!url) return;
@@ -2704,25 +2726,9 @@
           var urgentCls = m.meta && m.meta.urgent ? ' urgent' : '';
           return '<div class="system-msg' + urgentCls + '"><span>' + renderTextWithMentions(m.text) + '</span></div>';
         }
-        if (m.kind === 'announcement') return renderChatAnnouncementCard(m, conv);
-        if (m.kind === 'card' || (m.meta && m.meta.card)) return renderChatCardMessage(m);
         var sender = memberById(m.sender);
         var senderName = displayNameInConv(conv, sender);
-        var matchCls = searchQ && (m.text || '').toLowerCase().indexOf(searchQ) >= 0 ? ' match' : '';
-        var bubble = '';
-        if (m.kind === 'poll' && m.meta && m.meta.poll) bubble = renderPollCard(m, mine);
-        else if (m.kind === 'chain' && m.meta && m.meta.chain) bubble = renderChainCard(m);
-        else if (m.kind === 'todo' && m.meta && m.meta.todoId) bubble = renderTodoCard(m);
-        else if (m.kind === 'forward' && m.meta && m.meta.forward) bubble = renderForwardCard(m);
-        else if (m.kind === 'gift' && m.meta && m.meta.gift) bubble = renderGiftCard(m);
-        else if (m.kind === 'redpacket' && m.meta && m.meta.packet) bubble = renderRedPacketCard(m);
-        else if (m.kind === 'celebrate' && m.meta && m.meta.celebrate) bubble = renderCelebrateCard(m);
-        else if (m.meta && m.meta.fileName) {
-          bubble = '<div class="bubble file-card"><span class="file-icon">' + ico('file') + '</span><div><div class="file-name">' + escapeHtml(m.meta.fileName) + '</div><div class="file-size">' + formatBytes(m.meta.fileSize) + '</div></div></div>';
-        } else {
-          var quoteHtml = m.replyTo ? '<div class="quote-ref">↩ ' + escapeHtml(m.replyTo.name) + '：' + escapeHtml(m.replyTo.text.slice(0, 60)) + '</div>' : '';
-          bubble = '<div class="bubble' + matchCls + '">' + quoteHtml + renderTextWithMentions(m.text) + msgAttachmentsHtml(m.meta) + '</div>';
-        }
+        var bubble = renderMessageBody(m, conv, mine, searchQ);
         var reactions = m.reactions || {};
         var reactionHtml = Object.keys(reactions).length
           ? '<div class="reaction-chips">' + Object.keys(reactions).map(function (e) {
@@ -6648,7 +6654,11 @@
         '<span class="desk-conv-name">' + avatarHtml(m, true) + '<span class="desk-conv-text"><strong>' + escapeHtml(m.name) + '</strong>' +
         (m.code ? '<small>' + escapeHtml(m.code) + '</small>' : '') + '</span>' +
         (unread ? '<em class="unread-dot">' + unread + '</em>' : '') + '</span>' +
-        '<span class="desk-conv-preview">' + escapeHtml(last ? ((last.text || '[' + last.kind + ']').slice(0, 42)) : '暂无消息') + '</span></button>';
+        '<span class="desk-conv-preview">' + escapeHtml(last
+          ? (last.kind === 'card' || (last.meta && last.meta.card)
+            ? '[卡片] ' + ((last.meta && last.meta.card && last.meta.card.title) || last.text || '')
+            : (last.text || '[' + last.kind + ']')).slice(0, 42)
+          : '暂无消息') + '</span></button>';
     }).join('');
     var deskMsgs = activeDesk ? (state.assistantMessages[activeDesk.id] || []) : [];
     var activeMember = activeDesk ? memberOfDeskConv(activeDesk) : null;
@@ -6666,7 +6676,7 @@
         '<div class="desk-msg">' + (showMeta ? '<div class="desk-msg-meta">' + badge +
           '<strong>' + escapeHtml(who) + '</strong><span>' + escapeHtml(m.time || '') + '</span></div>'
           : '<div class="desk-msg-meta placeholder" aria-hidden="true">&nbsp;</div>') +
-        '<div class="bubble">' + renderTextWithMentions(m.text || '') + msgAttachmentsHtml(m.meta) + '</div></div></div>';
+        renderMessageBody(m, activeDesk, false, '') + '</div></div>';
     }).join('');
     var adminQuick = state.quickReplies.filter(function (r) { return r.scope === 'admin' && r.enabled; });
     if (!adminQuick.length) adminQuick = ASSISTANT_ADMIN_QUICK.map(function (x, i) { return { id: '', label: x.label, text: x.text }; });
@@ -6707,7 +6717,13 @@
     bindAdminTable(body);
     bindDeskResizer();
     var deskMl = body.querySelector('.desk-messages');
-    if (deskMl) deskMl.scrollTop = state.deskScrollAtBottom === false ? (state.deskScrollTop || 0) : deskMl.scrollHeight;
+    if (deskMl) {
+      deskMl.scrollTop = state.deskScrollAtBottom === false ? (state.deskScrollTop || 0) : deskMl.scrollHeight;
+      deskMl.addEventListener('click', function (e) {
+        var cardBtn = e.target.closest('[data-card-url]');
+        if (cardBtn) handleCardAction(cardBtn.getAttribute('data-card-url'));
+      });
+    }
     var searchInp = $('assistantSearchKey');
     if (searchInp) searchInp.addEventListener('input', function () { state.deskSearchDraft = searchInp.value; });
     var findBtn = $('btnAssistantFind');
