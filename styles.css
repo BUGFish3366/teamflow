@@ -577,7 +577,29 @@ html[data-theme="dark"] .medal-badge.granted { background: #2f3250; color: #b6be
 .setting-row strong { font-weight: 500; color: var(--ink); font-size: 12.5px; }
 .setting-row small { font-size: 11px; color: var(--text-faint); line-height: 1.45; }
 .setting-row.column { flex-direction: column; align-items: stretch; gap: 8px; }
-.setting-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--brand); flex: 0 0 auto; }
+/* 统一滑块开关（设置页与群设置全部勾选框） */
+.settings-pane input[type="checkbox"], .setting-row input[type="checkbox"],
+.detail-panel .setting-row input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; position: relative;
+  width: 40px; height: 22px; flex: 0 0 40px; margin: 0;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface-hover); cursor: pointer;
+  transition: background .18s ease, border-color .18s ease;
+}
+.settings-pane input[type="checkbox"]::after, .setting-row input[type="checkbox"]::after,
+.detail-panel .setting-row input[type="checkbox"]::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(20,36,70,.24);
+  transition: transform .18s ease;
+}
+.settings-pane input[type="checkbox"]:checked, .setting-row input[type="checkbox"]:checked,
+.detail-panel .setting-row input[type="checkbox"]:checked {
+  background: var(--brand); border-color: var(--brand);
+}
+.settings-pane input[type="checkbox"]:checked::after, .setting-row input[type="checkbox"]:checked::after,
+.detail-panel .setting-row input[type="checkbox"]:checked::after { transform: translateX(18px); }
+.settings-pane input[type="checkbox"]:disabled, .setting-row input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 .inline-input { display: flex; align-items: center; gap: 8px; }
 .inline-input .text-input { flex: 1; min-width: 0; max-width: 280px; }
 .inline-input > .ghost-btn, .inline-input > .primary-btn { flex: 0 0 auto; }
@@ -963,13 +985,13 @@ html[data-theme="dark"] .rail-btn.active[data-nav="teams"] { background: #262d4a
 
 /* 设置：身份名片 + 图标导航 + 卡片内容（TeamFlow 自有风格） */
 .settings-shell { flex: 1; min-height: 0; display: flex; }
-.settings-sidebar { width: 200px; flex: 0 0 200px; background: var(--panel-bg); border-right: 1px solid var(--line); padding: 18px 12px; overflow-y: auto; }
-.settings-side-brand { display: flex; align-items: center; gap: 9px; padding: 2px 8px 18px; font-size: 12.5px; font-weight: 600; color: var(--ink); border-bottom: 1px solid var(--line); margin-bottom: 10px; }
-.settings-brand-mark { width: 26px; height: 26px; border-radius: 8px; background: var(--brand); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; letter-spacing: .04em; }
-.settings-side-group { margin-top: 12px; }
-.settings-side-group > span { display: block; padding: 4px 10px; font-size: 10.5px; color: var(--text-faint); letter-spacing: .06em; }
-.settings-side-btn { position: relative; width: 100%; text-align: left; display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 9px; font-size: 12.5px; color: var(--text-sub); }
-.settings-side-btn svg { flex: 0 0 15px; opacity: .8; }
+.settings-sidebar { width: 218px; flex: 0 0 218px; background: var(--panel-bg); border-right: 1px solid var(--line); padding: 18px 12px; overflow-y: auto; }
+.settings-side-brand { display: flex; align-items: center; gap: 9px; padding: 2px 8px 18px; font-size: 13.5px; font-weight: 600; color: var(--ink); border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.settings-brand-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--brand); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; letter-spacing: .04em; }
+.settings-side-group { margin-top: 14px; }
+.settings-side-group > span { display: block; padding: 4px 10px; font-size: 11.5px; color: var(--text-faint); letter-spacing: .06em; }
+.settings-side-btn { position: relative; width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 9px; font-size: 13.5px; color: var(--text-sub); }
+.settings-side-btn svg { flex: 0 0 17px; width: 17px; height: 17px; opacity: .8; }
 .settings-side-btn:hover { background: var(--surface-hover); color: var(--ink); }
 .settings-side-btn.active { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 .settings-side-btn.active::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--brand); }
@@ -1845,3 +1867,12 @@ html[data-theme="dark"] .ccw-detail-note { background: #352721; }
 .fb-phrase-chip:hover { border-color: var(--text-faint); color: var(--ink); background: var(--surface-hover); }
 .fb-seen-foot { margin-top: 8px; font-size: 11.5px; }
 .composer-more button.quota-full { opacity: .46; }
+
+/* ===== v2.1.6：账号安全告警与共创世界绑定 ===== */
+.security-alert-box { margin: 8px 0; padding: 10px 12px; border: 1px solid rgba(224,82,77,.28); border-radius: 9px; background: rgba(224,82,77,.08); color: #d14944; font-size: 11.5px; line-height: 1.55; }
+.security-alert-box strong { display: block; margin-bottom: 3px; color: #d14944; font-size: 12px; }
+.ccw-bind-steps { display: flex; flex-direction: column; gap: 7px; margin: 12px 0; }
+.ccw-bind-step { display: flex; align-items: flex-start; gap: 8px; font-size: 11.5px; color: var(--text-sub); line-height: 1.5; }
+.ccw-bind-step b { width: 18px; height: 18px; flex: 0 0 18px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-size: 10.5px; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+.ccw-bind-code-box { padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); }
+.ccw-bind-code-box .code-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }

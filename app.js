@@ -1151,7 +1151,7 @@
           });
       })
       .then(function (profile) {
-        state.currentUser = { id: profile.id, code: profile.member_code || '', name: profile.display_name, email: email, group: profile.group_name, bio: profile.bio, color: profile.color || '#3370ff', status: profile.online_status || 'online', role: profile.role || 'member', coins: profile.coins || 0, banned: !!profile.is_banned, title: profile.member_title || '', createdAt: profile.created_at, lastLogin: profile.last_login_at, chatBackground: profile.chat_background || '', avatarUrl: profile.avatar_url || '', adminTermStart: profile.admin_term_start || '', adminTermEnd: profile.admin_term_end || null, showEmailToOthers: profile.show_email_to_others !== false, showEmailToAdmin: profile.show_email_to_admin !== false };
+        state.currentUser = { id: profile.id, code: profile.member_code || '', name: profile.display_name, email: email, group: profile.group_name, bio: profile.bio, color: profile.color || '#3370ff', status: profile.online_status || 'online', role: profile.role || 'member', coins: profile.coins || 0, banned: !!profile.is_banned, title: profile.member_title || '', createdAt: profile.created_at, lastLogin: profile.last_login_at, chatBackground: profile.chat_background || '', avatarUrl: profile.avatar_url || '', adminTermStart: profile.admin_term_start || '', adminTermEnd: profile.admin_term_end || null, showEmailToOthers: profile.show_email_to_others !== false, showEmailToAdmin: profile.show_email_to_admin !== false, securityEmailAlert: profile.security_email_alert !== false, passwordChangedAt: profile.password_changed_at || '' };
         state.activeChatBg = profile.chat_background || '';
         applyChatBackground();
         state.status = state.currentUser.status;
@@ -1367,6 +1367,7 @@
         state.todos = (res[3] || []).map(todoFromRow);
         // 通知栏只保留重要事项，次要互动不归入此页
         state.notifications = (res[4] || []).filter(isNoticeImportant).map(noticeFromRow);
+        checkSecurityAlert();
         refreshDepartments();
         var ids = links.map(function (x) { return x.conversation_id; });
         if (ids.indexOf(LOBBY_ID) < 0) ids.push(LOBBY_ID);
@@ -5157,7 +5158,8 @@
   function bindEmailVisibilitySettings() {
     var pairs = [
       ['setShowEmailOthers', 'showEmailToOthers', 'show_email_to_others'],
-      ['setShowEmailAdmin', 'showEmailToAdmin', 'show_email_to_admin']
+      ['setShowEmailAdmin', 'showEmailToAdmin', 'show_email_to_admin'],
+      ['setSecurityEmailAlert', 'securityEmailAlert', 'security_email_alert']
     ];
     pairs.forEach(function (p) {
       var el = $(p[0]); if (!el) return;
@@ -5170,8 +5172,11 @@
           state.currentUser[p[1]] = next;
           var idx = state.members.findIndex(function (m) { return m.id === state.currentUser.id; });
           if (idx >= 0) { state.members[idx][p[1]] = next; state.members[idx].email = state.currentUser.email; }
-          showToast('已保存', next ? '邮箱展示已开启' : '邮箱展示已关闭');
+          showToast('已保存', p[1] === 'securityEmailAlert'
+            ? (next ? '低安全等级告警已开启' : '低安全等级告警已关闭')
+            : (next ? '邮箱展示已开启' : '邮箱展示已关闭'));
           renderSettingsPane(); renderMembers(state.activeDept);
+          if (p[1] === 'securityEmailAlert' && next) checkSecurityAlert();
           if (!$('pageAdmin').classList.contains('hidden')) renderAdmin();
           updateBadges();
         }).catch(function (err) {
@@ -5182,6 +5187,57 @@
     });
   }
   /* 设置分区切换与动态内容 */
+  function recordPasswordChanged() {
+    var nowIso = new Date().toISOString();
+    if (state.currentUser) state.currentUser.passwordChangedAt = nowIso;
+    if (isCloud && state.currentUser) {
+      cloudUpsert('profiles', { id: state.currentUser.id, password_changed_at: nowIso }).catch(function () {});
+    }
+    renderSettingsPane();
+  }
+  function accountSecurityStatus() {
+    var me = state.currentUser;
+    if (!me) return { level: 'high', label: '高', reason: '' };
+    var now = Date.now();
+    var lastPwd = me.passwordChangedAt ? new Date(me.passwordChangedAt).getTime() : 0;
+    var created = me.createdAt ? new Date(me.createdAt).getTime() : now;
+    var days = (now - (lastPwd || created)) / 86400000;
+    var banned = (state.bans || []).some(function (b) { return b.userId === me.id || b.name === me.name; });
+    if (banned || days > 180) {
+      return { level: 'low', label: '低', reason: banned ? '账号存在处罚或封禁记录，请尽快核对账号安全' : '密码已超过 180 天未更换，建议立即修改密码并核对注册邮箱' };
+    }
+    if (days > 90 || (!lastPwd && days > 30)) {
+      return { level: 'medium', label: '中', reason: '密码较长时间未更换，建议定期更新密码' };
+    }
+    return { level: 'high', label: '高', reason: '密码近期已更新，暂未发现明显风险' };
+  }
+  function renderSecurityStatus() {
+    var me = state.currentUser;
+    var s = accountSecurityStatus();
+    var badge = $('securityLevelBadge'), text = $('securityLevelText'), box = $('securityAlertBox');
+    if (badge) {
+      badge.textContent = s.label;
+      badge.className = 'tag-badge ' + (s.level === 'low' ? 'urgent' : (s.level === 'medium' ? 'admin' : 'success'));
+    }
+    if (text) text.textContent = s.reason;
+    if (box) {
+      var show = s.level === 'low' && me && me.securityEmailAlert !== false;
+      box.classList.toggle('hidden', !show);
+      if (show) {
+        box.innerHTML = '<strong>账户安全警告</strong>' + escapeHtml(s.reason) +
+          '。已开启低安全等级告警，当前通过站内强提醒与小助手消息送达；接入服务端邮件网关后将同步发送至你的注册邮箱。';
+      }
+    }
+  }
+  function checkSecurityAlert() {
+    var me = state.currentUser; if (!me || !isCloud) return;
+    var s = accountSecurityStatus();
+    if (s.level !== 'low' || me.securityEmailAlert === false) return;
+    var key = 'tf_security_alert_' + todayDateKey() + '_' + me.id;
+    if (readJson(key, false)) return;
+    writeJson(key, true);
+    pushNotice({ type: 'urge', title: '账户安全警告', body: s.reason + '（前往「设置 → 账号与安全」处理）', urgent: true });
+  }
   function renderSettingsPane() {
     var tab = state.settingsTab || 'profile';
     Array.prototype.forEach.call(document.querySelectorAll('[data-settings-tab]'), function (b) {
@@ -5200,9 +5256,16 @@
       $('settingsMemberTitle').textContent = me.title === '官方' ? '官方' : '暂无';
       var pwdEmail = $('settingsPwdEmail');
       if (pwdEmail && !pwdEmail.value && me.email) pwdEmail.value = me.email;
-      var seo = $('setShowEmailOthers'), sea = $('setShowEmailAdmin');
+      var seo = $('setShowEmailOthers'), sea = $('setShowEmailAdmin'), seaAlert = $('setSecurityEmailAlert');
       if (seo) seo.checked = me.showEmailToOthers !== false;
       if (sea) sea.checked = me.showEmailToAdmin !== false;
+      if (seaAlert) seaAlert.checked = me.securityEmailAlert !== false;
+      var bind = state.ccwBindings && state.ccwBindings[me.id];
+      var bindText = $('settingsCcwBindText'), bindBtn = $('btnBindCcw');
+      if (bindText) bindText.textContent = bind
+        ? ('已绑定：' + (bind.ccw_name || '共创世界账号') + ' · ' + bind.ccw_uid + '（累计已核准 ' + (bind.verified_donated || 0) + ' 币）')
+        : '尚未绑定，绑定后可用于投币核验与账号展示';
+      if (bindBtn) bindBtn.textContent = bind ? '查看绑定' : '去绑定';
       var heroTitle = $('settingsHeroTitle');
       if (heroTitle) {
         heroTitle.classList.toggle('hidden', me.title !== '官方');
@@ -5241,6 +5304,7 @@
         return '<div class="ledger-row"><span>' + escapeHtml(b.reason || '违规封禁') + ' <span class="muted">' + escapeHtml(b.time) + '</span></span><span class="tag-badge banned">封禁</span></div>';
       }).join('') : '<div class="admin-empty">没有处罚记录</div>';
     }
+    renderSecurityStatus();
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-settings-tab]'), function (b) {
     b.addEventListener('click', function () { state.settingsTab = b.getAttribute('data-settings-tab'); renderSettingsPane(); });
@@ -5281,6 +5345,7 @@
       return cloudSetPassword(pass, token);
     }).then(function () {
       $('settingsOldPassword').value = ''; $('settingsNewPassword').value = '';
+      recordPasswordChanged();
       showToast('密码已更新', '下次登录请使用新密码');
     }).catch(function (err) {
       var msg = String(err && err.message || '');
@@ -5307,6 +5372,7 @@
       return cloudSetPassword(pass, token);
     }).then(function () {
       $('settingsPwdCode').value = ''; $('settingsPwdNewPassword').value = '';
+      recordPasswordChanged();
       showToast('密码已更新', '下次登录请使用新密码');
     }).catch(function (err) { showAlert('操作失败', '更新失败：' + (err && err.message || ''), { tone: 'danger' }); });
   });
@@ -5363,7 +5429,7 @@
     else if (/Safari\//.test(ua)) br = 'Safari ' + (ua.match(/Version\/([\d.]+)/) || [])[1];
     var theme = document.documentElement.getAttribute('data-theme') || 'default';
     var themeLabel = { default: '浅色', slate: '石板灰', dark: '深色' }[theme] || theme;
-    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.5 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
+    return os + ' · ' + br + ' · 主题：' + themeLabel + ' · TeamFlow v2.1.6 · ' + (window.innerWidth || 0) + '×' + (window.innerHeight || 0);
   }
   function feedbackImagesHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
@@ -5518,7 +5584,7 @@
       return { url: a.url, name: a.name || '图片' };
     });
     var typeLabel = state.feedbackType + (bugLevel ? ' · ' + BUG_LEVEL_LABELS[bugLevel] : '');
-    var fullSubject = '[' + typeLabel + ' / v2.1.5] ' + subject;
+    var fullSubject = '[' + typeLabel + ' / v2.1.6] ' + subject;
     var payload = { p_type: 'feedback', p_subject: fullSubject, p_content: content,
       p_bug_level: bugLevel, p_feedback_type: state.feedbackType,
       p_client_info: clientInfo, p_attachments: attachments };
@@ -5539,7 +5605,7 @@
       state.feedbackAttachments = []; renderFbAttachPreview(); $('fbAttachHint').textContent = '支持 PNG / JPG / WebP，单张不超过 5 MB';
       $('fbHint').textContent = '已提交，管理员会在后台受理并回复；处理状态会实时同步到这里。';
       renderFeedbackPage();
-      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.5 的意见与想法');
+      showToast('反馈已提交', '感谢你对 TeamFlow v2.1.6 的意见与想法');
     }).catch(function (err) {
       btn.disabled = false; $('fbHint').textContent = '提交失败：' + err.message;
     });
@@ -7710,6 +7776,96 @@
       (visibleEmail(target) || target.name) + ' ' + (delta > 0 ? '+' : '') + delta + ' → ' + (target.coins || 0) + ' · ' + reason);
     $('adminCoinModal').classList.add('hidden'); renderAdmin();
   });
+  /* 共创世界账号绑定：评论口令核验（与 KukeChat 同原理） */
+  var ccwBindPollTimer = null, ccwBindPollLeft = 0;
+  function stopCcwBindPoll() {
+    if (ccwBindPollTimer) { clearInterval(ccwBindPollTimer); ccwBindPollTimer = null; }
+    ccwBindPollLeft = 0;
+  }
+  function openCcwBindModal() {
+    stopCcwBindPoll();
+    var me = state.currentUser;
+    var bind = me && state.ccwBindings && state.ccwBindings[me.id];
+    var codeInput = $('ccwBindCode'), status = $('ccwBindStatus');
+    var newBtn = $('btnNewCcwCode'), verifyBtn = $('btnVerifyCcwBind');
+    if (bind) {
+      if (codeInput) codeInput.value = '';
+      if (status) status.textContent = '已绑定共创世界账号：' + (bind.ccw_name || '共创账号') + '（' + bind.ccw_uid + '），不可换绑。';
+      if (newBtn) newBtn.disabled = true;
+      if (verifyBtn) verifyBtn.disabled = true;
+    } else {
+      if (status) status.textContent = '';
+      if (newBtn) newBtn.disabled = false;
+      if (verifyBtn) verifyBtn.disabled = false;
+      requestCcwBindCode();
+    }
+    $('ccwBindModal').classList.remove('hidden');
+  }
+  function requestCcwBindCode() {
+    var status = $('ccwBindStatus');
+    if (status) status.textContent = '正在生成专属绑定口令…';
+    callRpc('create_ccw_bind_challenge', {}, '', '', function (code) {
+      if (typeof code !== 'string') { if (status) status.textContent = '获取口令失败，请稍后重试'; return; }
+      var codeInput = $('ccwBindCode');
+      if (codeInput) codeInput.value = code;
+      if (status) status.textContent = '口令已生成。请打开共创世界作品，在评论区发送包含「' + code + '」的评论，然后点击「核验并绑定」。';
+    });
+  }
+  function verifyCcwBind(manual) {
+    var codeInput = $('ccwBindCode'), status = $('ccwBindStatus');
+    var code = codeInput ? codeInput.value.trim().toUpperCase() : '';
+    if (!/^TF-[A-F0-9]{6}$/.test(code)) { requestCcwBindCode(); return; }
+    if ($('ccwBindModal').classList.contains('hidden')) { stopCcwBindPoll(); return; }
+    if (status) status.textContent = '正在读取共创世界公开评论核验…';
+    fetch('https://community-web.ccw.site/comment/page_by_topic?page=1&perPage=30&sortType=DESC&sortField=createdAt', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sectionType: 'COMMENT', subjectOid: CCW_WORK_OID, subjectType: 'CREATION' })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      var rows = (j && j.body && j.body.data) || [];
+      var hit = rows.find(function (c) {
+        var txt = String(c.content || '').toUpperCase();
+        var ts = Number(c.createdAt || 0);
+        return txt.indexOf(code) >= 0 && (!ts || Date.now() - ts < 16 * 60000);
+      });
+      if (!hit || !hit.commenter || !hit.commenter.accountOid) {
+        if (manual && status) status.textContent = '暂未匹配到含该口令的公开评论。评论可能仍在审核，请稍候（系统将每 8 秒自动重试）。';
+        return;
+      }
+      var oid = String(hit.commenter.accountOid).toLowerCase();
+      var name = hit.commenter.name || '';
+      stopCcwBindPoll();
+      callRpc('bind_ccw_account', { p_code: code, p_ccw_uid: oid, p_ccw_name: name }, '绑定成功', '已绑定共创世界账号 ' + name, function (b) {
+        var me = state.currentUser;
+        if (b && me) state.ccwBindings[me.id] = b;
+        $('ccwBindModal').classList.add('hidden');
+        renderSettingsPane();
+      });
+    }).catch(function (err) {
+      if (manual && status) status.textContent = '核验请求失败：' + String(err && err.message || '网络异常') + '，请稍后重试';
+      if (!manual) stopCcwBindPoll();
+    });
+  }
+  $('btnBindCcw').addEventListener('click', openCcwBindModal);
+  $('btnNewCcwCode').addEventListener('click', function () { requestCcwBindCode(); });
+  $('btnCopyCcwCode').addEventListener('click', function () {
+    var val = $('ccwBindCode').value.trim();
+    if (!val) { showToast('提示', '请先获取绑定口令', { tone: 'warn' }); return; }
+    try { navigator.clipboard.writeText(val).then(function () { showToast('已复制', '口令 ' + val); }); }
+    catch (e) { showToast('复制失败', '请手动选中口令复制', { tone: 'warn' }); }
+  });
+  $('btnVerifyCcwBind').addEventListener('click', function () {
+    stopCcwBindPoll();
+    verifyCcwBind(true);
+    ccwBindPollLeft = 15;
+    ccwBindPollTimer = setInterval(function () {
+      ccwBindPollLeft--;
+      if (ccwBindPollLeft <= 0 || $('ccwBindModal').classList.contains('hidden')) { stopCcwBindPoll(); return; }
+      verifyCcwBind(false);
+    }, 8000);
+  });
   $('btnCcwTopup').addEventListener('click', function () {
     var bind = state.ccwBindings[state.currentUser.id];
     $('ccwUidInput').value = bind ? bind.ccw_uid : '';
@@ -9025,6 +9181,7 @@
   function closeModalById(id) {
     var el = document.getElementById(id);
     if (el) el.classList.add('hidden');
+    if (id === 'ccwBindModal') stopCcwBindPoll();
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (btn) {
     btn.addEventListener('click', function () { closeModalById(btn.getAttribute('data-close')); });

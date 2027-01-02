@@ -401,7 +401,7 @@
           <div class="page hidden" id="pageFeedback">
             <main class="settings-main feedback-main">
               <div class="feedback-hero">
-                <div><span class="feedback-version">v2.1.5 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
+                <div><span class="feedback-version">v2.1.6 版本反馈</span><h3>把想法告诉 TeamFlow</h3><p>对这个版本的更新有什么意见、建议或新点子？直接写下来，管理员会在后台逐条受理并回复。</p></div>
                 <button type="button" class="ghost-btn" id="btnRefreshMyFeedback">刷新我的反馈</button>
               </div>
               <div class="settings-block">
@@ -599,6 +599,7 @@
                     <div class="setting-row"><span><strong>成员 ID</strong><small id="settingsMemberCode">—</small></span></div>
                     <div class="setting-row"><span><strong>官方头衔</strong><small id="settingsMemberTitle">暂无</small></span></div>
                     <div class="setting-row"><span><strong>个人主页</strong><small>查看自己的资料卡与公开动态</small></span><button type="button" class="ghost-btn" id="btnViewMyProfile">查看主页</button></div>
+                    <div class="setting-row"><span><strong>绑定共创世界账号</strong><small id="settingsCcwBindText">尚未绑定，绑定后可用于投币核验与账号展示</small></span><button type="button" class="ghost-btn" id="btnBindCcw">去绑定</button></div>
                   </div>
                 </div>
                 <div class="settings-pane hidden" data-settings-pane="security">
@@ -624,6 +625,22 @@
                         <button type="button" class="primary-btn" id="btnChangePasswordByEmail">验证并更新密码</button>
                       </div>
                     </div>
+                  </div>
+                  <div class="settings-block">
+                    <div class="settings-block-head"><span>安全告警</span></div>
+                    <div class="setting-row"><span><strong>账号安全等级</strong><small id="securityLevelText">正在评估…</small></span><span class="tag-badge success" id="securityLevelBadge">高</span></div>
+                    <div id="securityAlertBox" class="security-alert-box hidden"></div>
+                    <label class="setting-row"><span><strong>当账号安全等级较低时允许通过发送邮箱来警告您的账户</strong><small>开启后，若密码长期未更换或出现风险，将发出账户安全警告（当前通过站内强提醒与小助手消息送达，接入邮件网关后同步发信）</small></span><input type="checkbox" id="setSecurityEmailAlert" checked /></label>
+                  </div>
+                  <div class="settings-block">
+                    <div class="settings-block-head"><span>隐私与受理</span></div>
+                    <label class="setting-row"><span><strong>向其他成员展示邮箱</strong><small>关闭后普通成员无法看见你的邮箱，仅管理员可见（需同时开启下项）</small></span><input type="checkbox" id="setShowEmailOthers" checked /></label>
+                    <label class="setting-row"><span><strong>向管理员展示邮箱</strong><small>关闭后所有人都不可见，仅在小助手会话内仍可见</small></span><input type="checkbox" id="setShowEmailAdmin" checked /></label>
+                    <div class="setting-row"><span><strong>共创广场</strong><small>推荐共创世界编程作品、点赞评论与每日 Star</small></span><button type="button" class="ghost-btn" id="btnOpenChannels">打开</button></div>
+                    <div class="setting-row"><span><strong>意见反馈</strong><small>前往「版本反馈」提交建议、问题与完整报错</small></span><button type="button" class="ghost-btn" id="btnOpenFeedback">提交反馈</button></div>
+                    <div class="setting-row"><span><strong>消息保留</strong><small>聊天记录长期云端保存，超过 90 天自动清理</small></span></div>
+                  </div>
+                  <div class="settings-block">
                     <div class="setting-row"><span><strong>退出登录</strong><small>退出当前账号，回到登录页</small></span><button type="button" class="ghost-btn danger-text" id="btnLogout">退出登录</button></div>
                   </div>
                 </div>
@@ -644,7 +661,7 @@
                 </div>
                 <div class="settings-pane hidden" data-settings-pane="general">
                   <h3>聊天与提醒</h3>
-                  <p class="settings-lead">调整消息输入、提醒方式、隐私与渠道受理。</p>
+                  <p class="settings-lead">调整消息输入与提醒方式；隐私与邮箱展示请前往「账号与安全」。</p>
                   <div class="settings-block">
                     <div class="settings-block-head"><span>消息与输入</span></div>
                     <label class="setting-row"><span><strong>Ctrl + Enter 发送</strong><small>默认开启：Enter 换行、Ctrl + Enter 或「发送」按钮发出；关闭则 Enter 直接发送</small></span><input type="checkbox" id="setCtrlEnter" /></label>
@@ -658,14 +675,6 @@
                     <label class="setting-row"><span><strong>震动强度</strong><small>调整窗口震动幅度</small></span><select id="setShakeStrength" class="mini-input"><option value="light">轻微</option><option value="normal" selected>标准</option><option value="strong">明显</option></select></label>
                     <div class="setting-row column"><span><strong>免打扰时段</strong><small>该时段内仅放行特别关心与强提醒</small></span><div class="inline-input"><input type="time" id="setMuteStart" class="mini-input" value="22:00" /><span class="muted">至</span><input type="time" id="setMuteEnd" class="mini-input" value="08:00" /></div></div>
                     <div class="setting-row"><span><strong>预览震动效果</strong><small>立即打开震动提醒界面查看样式</small></span><button type="button" class="ghost-btn" id="btnPreviewShake">预览</button></div>
-                  </div>
-                  <div class="settings-block">
-                    <div class="settings-block-head"><span>隐私与受理</span></div>
-                    <label class="setting-row"><span><strong>向其他成员展示邮箱</strong><small>关闭后普通成员无法看见你的邮箱，仅管理员可见（需同时开启下项）</small></span><input type="checkbox" id="setShowEmailOthers" checked /></label>
-                    <label class="setting-row"><span><strong>向管理员展示邮箱</strong><small>关闭后所有人都不可见，仅在小助手会话内仍可见</small></span><input type="checkbox" id="setShowEmailAdmin" checked /></label>
-                    <div class="setting-row"><span><strong>共创广场</strong><small>推荐共创世界编程作品、点赞评论与每日 Star</small></span><button type="button" class="ghost-btn" id="btnOpenChannels">打开</button></div>
-                    <div class="setting-row"><span><strong>意见反馈</strong><small>前往「版本反馈」提交建议、问题与完整报错</small></span><button type="button" class="ghost-btn" id="btnOpenFeedback">提交反馈</button></div>
-                    <div class="setting-row"><span><strong>消息保留</strong><small>聊天记录长期云端保存，超过 90 天自动清理</small></span></div>
                   </div>
                 </div>
                 <div class="settings-pane hidden" data-settings-pane="background">
@@ -700,7 +709,7 @@
                 <div class="settings-pane hidden" data-settings-pane="about">
                   <h3>更多</h3>
                   <div class="settings-block">
-                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.1.5</small></span></div>
+                    <div class="setting-row"><span><strong>当前版本</strong><small>v2.1.6</small></span></div>
                     <div class="setting-row"><span><strong>用户服务协议与隐私政策</strong></span><button type="button" class="ghost-btn" id="btnAboutTerms">查看协议</button></div>
                   </div>
                   <div class="settings-block">
@@ -1162,6 +1171,30 @@
         <button type="button" class="ghost-btn" id="btnCancelAdminCoin">取消</button>
         <button type="button" class="primary-btn" id="btnConfirmAdminCoin">确认</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 绑定共创世界账号（评论口令核验） -->
+  <div class="modal-backdrop hidden" id="ccwBindModal">
+    <div class="modal-card" style="width:460px">
+      <div class="modal-header"><h3>绑定共创世界账号</h3><button type="button" class="icon-btn" data-close="ccwBindModal" title="关闭">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button></div>
+      <p class="hint" style="margin-top:0">采用与 KukeChat 相同的评论口令核验：用你的共创世界账号在指定作品评论区发一条包含专属口令的评论，系统读取公开评论即可确认归属，无需提供账号密码。</p>
+      <div class="ccw-bind-steps">
+        <div class="ccw-bind-step"><b>1</b><span>点击「获取绑定口令」，复制生成的口令</span></div>
+        <div class="ccw-bind-step"><b>2</b><span>打开共创世界作品，用要绑定的账号在评论区发送包含该口令的评论</span></div>
+        <div class="ccw-bind-step"><b>3</b><span>点击「核验并绑定」，系统自动匹配评论者（评论可能需数秒审核）</span></div>
+      </div>
+      <div class="ccw-bind-code-box">
+        <span class="field-label" style="margin:0">专属绑定口令（15 分钟内有效）</span>
+        <div class="inline-input" style="margin-top:6px"><input id="ccwBindCode" class="text-input code-input" readonly placeholder="点击「获取绑定口令」生成" /><button type="button" class="ghost-btn" id="btnCopyCcwCode">复制</button></div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <a class="ghost-btn" href="https://www.ccw.site/detail/6b2fdb43d78cdf713ad1ac67?inviteCode=Vr6Daox4N60EtmDF" target="_blank" rel="noopener">打开共创世界作品</a>
+        <span style="display:flex;gap:8px"><button type="button" class="ghost-btn" id="btnNewCcwCode">获取绑定口令</button><button type="button" class="primary-btn" id="btnVerifyCcwBind">核验并绑定</button></span>
+      </div>
+      <p class="hint" id="ccwBindStatus" style="margin-bottom:0"></p>
     </div>
   </div>
 
